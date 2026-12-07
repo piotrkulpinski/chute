@@ -56,9 +56,10 @@ export const ACCENT_COLOR_RULE = "Use a hex color such as #0f766e."
 /**
  * Font names, single quotes, commas, dots, hyphens and spaces. A layout writes the stack into a
  * double-quoted `style` attribute, so a double quote, a semicolon or a parenthesis would let a
- * value break out of the font declaration.
+ * value break out of the font declaration. Each quote must close, or the open string would
+ * swallow the declarations after it.
  */
-const FONT_FAMILY_PATTERN = /^[\w\s,'.-]+$/
+const FONT_FAMILY_PATTERN = /^[\w ,.-]*(?:'[\w ,.-]*'[\w ,.-]*)*$/
 
 /** What a valid font stack is, as a form or an API refusal says it. */
 export const FONT_FAMILY_RULE =
@@ -157,7 +158,7 @@ export function isAccentColor(value: string) {
 
 /** Whether a value is a CSS font stack a layout can write into a `style` attribute. */
 export function isFontFamily(value: string) {
-  return FONT_FAMILY_PATTERN.test(value)
+  return value.length > 0 && FONT_FAMILY_PATTERN.test(value)
 }
 
 /** Whether a value is a whole number of pixels a logo may be tall. */

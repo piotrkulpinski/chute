@@ -33,4 +33,26 @@ describe("renderConfirmSubscriptionEmail", () => {
 
     expect(email.text).toContain("get email from Example News. To confirm")
   })
+
+  test("colors the button, text and heading from the branding", async () => {
+    const email = await renderConfirmSubscriptionEmail({
+      branding: {
+        name: "Example News",
+        accentColor: "#0f766e",
+        buttonColor: "#111827",
+        buttonTextColor: "#f9fafb",
+        textColor: "#1c1917",
+        headingColor: "#0c0a09",
+      },
+      confirmUrl: CONFIRM_URL,
+      topicNames: [],
+      expiresInDays: 7,
+    })
+
+    expect(email.html).toContain("background-color:#111827")
+    expect(email.html).toContain("color:#f9fafb")
+    expect(email.html).toContain("color:#1c1917")
+    expect(email.html).toContain("color:#0c0a09")
+    expect(email.html).not.toContain("background-color:#0f766e")
+  })
 })

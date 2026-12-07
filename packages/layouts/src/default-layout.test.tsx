@@ -59,6 +59,16 @@ describe("DefaultLayout with branding", () => {
     expect(html).toContain('height="20"')
   })
 
+  test("keeps the linked name in the heading color when the branding sets none", async () => {
+    const html = await render(
+      <DefaultLayout branding={{ name: "Example News", siteUrl: "https://example.com" }}>
+        Body
+      </DefaultLayout>,
+    )
+
+    expect(html).toMatch(/href="https:\/\/example.com" style="color:#18181b/)
+  })
+
   test("shows the footer note in place of the name", async () => {
     const html = await render(
       <DefaultLayout branding={{ name: "Example News" }} footerNote="Why you get this">

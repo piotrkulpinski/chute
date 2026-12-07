@@ -43,6 +43,8 @@ const DEFAULT_LOGO_HEIGHT = 32
 
 const DEFAULT_BACKGROUND_COLOR = "#f4f4f5"
 
+const DEFAULT_HEADING_COLOR = "#18181b"
+
 const CONTAINER_STYLE = {
   backgroundColor: "#ffffff",
   borderRadius: "8px",
@@ -63,6 +65,8 @@ interface BrandProps {
 /** The logo, or the name without one, linked to the workspace's site when it has one. */
 function Brand({ branding }: BrandProps) {
   const height = branding.logoHeight ?? DEFAULT_LOGO_HEIGHT
+  // An email client colors a link without its own color, so the name keeps the heading color.
+  const color = branding.headingColor ?? DEFAULT_HEADING_COLOR
   const brand = branding.logoUrl ? (
     // Only the height is fixed, so a logo of any shape keeps its proportions.
     <Img
@@ -72,13 +76,13 @@ function Brand({ branding }: BrandProps) {
       style={{ height: `${height}px`, marginBottom: "24px", width: "auto" }}
     />
   ) : (
-    <Text style={{ ...NAME_STYLE, color: branding.headingColor }}>{branding.name}</Text>
+    <Text style={{ ...NAME_STYLE, color }}>{branding.name}</Text>
   )
 
   if (!branding.siteUrl) return brand
 
   return (
-    <Link href={branding.siteUrl} style={{ color: branding.headingColor }}>
+    <Link href={branding.siteUrl} style={{ color }}>
       {brand}
     </Link>
   )

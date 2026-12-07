@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  isFontFamily,
   formatWorkspaceSlug,
   isAccentColor,
   isHttpsUrl,
@@ -158,6 +159,22 @@ describe("readWorkspaceBranding", () => {
     expect(readWorkspaceBranding(null)).toEqual({})
     expect(readWorkspaceBranding("brand")).toEqual({})
     expect(readWorkspaceBranding(["#fff"])).toEqual({})
+  })
+})
+
+describe("isFontFamily", () => {
+  test("accepts a stack of plain and single-quoted names", () => {
+    expect(isFontFamily("'Example Sans', Helvetica, Arial, sans-serif")).toBe(true)
+    expect(isFontFamily("system-ui")).toBe(true)
+  })
+
+  test("rejects an unclosed quote, a line break and anything that ends the declaration", () => {
+    expect(isFontFamily("'Example Sans, sans-serif")).toBe(false)
+    expect(isFontFamily("'Example\nSans', sans-serif")).toBe(false)
+    expect(isFontFamily('"Example Sans", sans-serif')).toBe(false)
+    expect(isFontFamily("Inter; color: red")).toBe(false)
+    expect(isFontFamily("url(https://example.com/font)")).toBe(false)
+    expect(isFontFamily("")).toBe(false)
   })
 })
 
