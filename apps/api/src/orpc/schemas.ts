@@ -4,10 +4,16 @@ import { isMailbox } from "@chute/core/email"
 import {
   ACCENT_COLOR_RULE,
   BRANDING_ADDRESS_MAX_LENGTH,
+  BRANDING_FONT_FAMILY_MAX_LENGTH,
   BRANDING_NAME_MAX_LENGTH,
   BRANDING_URL_MAX_LENGTH,
+  FONT_FAMILY_RULE,
   isAccentColor,
+  isFontFamily,
   isHttpsUrl,
+  isLogoHeight,
+  LOGO_HEIGHT_MAX,
+  LOGO_HEIGHT_MIN,
   isPublicDomain,
   isWorkspaceSlug,
   PUBLIC_DOMAIN_RULE,
@@ -86,6 +92,11 @@ export const confirmRedirectUrl = z
 
 export const apiKeyScope = z.enum(API_KEY_SCOPES)
 
+/** An optional hex color field of the branding. */
+function getBrandingColor(description: string) {
+  return z.string().trim().refine(isAccentColor, ACCENT_COLOR_RULE).optional().describe(description)
+}
+
 /** What a workspace's emails show of its brand, as a write sets it. */
 export const workspaceBranding = z
   .object({
@@ -103,12 +114,33 @@ export const workspaceBranding = z
       .refine(isHttpsUrl, "Use an HTTPS URL.")
       .optional()
       .describe("An HTTPS URL of the logo the email header shows."),
-    accentColor: z
+    logoHeight: z
+      .number()
+      .refine(isLogoHeight, `Use a whole number from ${LOGO_HEIGHT_MIN} to ${LOGO_HEIGHT_MAX}.`)
+      .optional()
+      .describe("The logo's height in pixels. Its width follows the file's proportions."),
+    siteUrl: z
       .string()
       .trim()
-      .refine(isAccentColor, ACCENT_COLOR_RULE)
+      .max(BRANDING_URL_MAX_LENGTH)
+      .refine(isHttpsUrl, "Use an HTTPS URL.")
       .optional()
-      .describe("A hex color for buttons and links, such as `#0f766e`."),
+      .describe("An HTTPS URL the email header's logo or name links to."),
+    accentColor: getBrandingColor(
+      "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`.",
+    ),
+    textColor: getBrandingColor("A hex color for body text."),
+    headingColor: getBrandingColor("A hex color for headings."),
+    buttonColor: getBrandingColor("A hex color for the background of buttons."),
+    buttonTextColor: getBrandingColor("A hex color for the label of buttons."),
+    backgroundColor: getBrandingColor("A hex color for the page around the email's content."),
+    fontFamily: z
+      .string()
+      .trim()
+      .max(BRANDING_FONT_FAMILY_MAX_LENGTH)
+      .refine(isFontFamily, FONT_FAMILY_RULE)
+      .optional()
+      .describe("A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."),
     footerAddress: z
       .string()
       .trim()

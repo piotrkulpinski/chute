@@ -102,13 +102,29 @@ describe("readWorkspaceBranding", () => {
       readWorkspaceBranding({
         name: " Acme ",
         logoUrl: "https://example.com/logo.png",
+        logoHeight: 24,
+        siteUrl: "https://example.com",
         accentColor: "#0f766e",
+        textColor: "#1c1917",
+        headingColor: "#0c0a09",
+        buttonColor: "#111827",
+        buttonTextColor: "#fff",
+        backgroundColor: "#fefce8",
+        fontFamily: " 'Example Sans', Helvetica, sans-serif ",
         footerAddress: "1 Example Street, 00-001 Warsaw",
       }),
     ).toEqual({
       name: "Acme",
       logoUrl: "https://example.com/logo.png",
+      logoHeight: 24,
+      siteUrl: "https://example.com",
       accentColor: "#0f766e",
+      textColor: "#1c1917",
+      headingColor: "#0c0a09",
+      buttonColor: "#111827",
+      buttonTextColor: "#fff",
+      backgroundColor: "#fefce8",
+      fontFamily: "'Example Sans', Helvetica, sans-serif",
       footerAddress: "1 Example Street, 00-001 Warsaw",
     })
   })
@@ -118,7 +134,11 @@ describe("readWorkspaceBranding", () => {
       readWorkspaceBranding({
         name: "",
         logoUrl: "http://example.com/logo.png",
+        logoHeight: 12.5,
+        siteUrl: "javascript:alert(1)",
         accentColor: "red",
+        buttonColor: "#12345",
+        fontFamily: "Inter; color: red",
         footerAddress: 42,
       }),
     ).toEqual({})

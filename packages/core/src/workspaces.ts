@@ -11,8 +11,24 @@ export interface WorkspaceBranding {
   name?: string
   /** An HTTPS URL of the logo the email header shows. */
   logoUrl?: string
-  /** A hex color, such as `#0f766e`, for buttons and links. */
+  /** The logo's height in pixels. Its width follows the file's proportions. */
+  logoHeight?: number
+  /** An HTTPS URL the logo, or the name standing in for it, links to. */
+  siteUrl?: string
+  /** A hex color, such as `#0f766e`, for links, and for buttons unless `buttonColor` is set. */
   accentColor?: string
+  /** A hex color for body text. */
+  textColor?: string
+  /** A hex color for headings. */
+  headingColor?: string
+  /** A hex color for the background of buttons. */
+  buttonColor?: string
+  /** A hex color for the label of buttons. */
+  buttonTextColor?: string
+  /** A hex color for the page around the content. */
+  backgroundColor?: string
+  /** A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`. */
+  fontFamily?: string
   /** The postal address the footer shows, which marketing email must carry by law. */
   footerAddress?: string
 }
@@ -23,6 +39,12 @@ export const BRANDING_URL_MAX_LENGTH = 2048
 
 export const BRANDING_ADDRESS_MAX_LENGTH = 500
 
+export const BRANDING_FONT_FAMILY_MAX_LENGTH = 200
+
+export const LOGO_HEIGHT_MIN = 16
+
+export const LOGO_HEIGHT_MAX = 96
+
 // The longest value `ACCENT_COLOR_PATTERN` matches, `#rrggbb`.
 const ACCENT_COLOR_MAX_LENGTH = 7
 
@@ -30,6 +52,17 @@ const ACCENT_COLOR_PATTERN = /^#(?:[\da-f]{3}|[\da-f]{6})$/i
 
 /** What a valid accent color is, as a form or an API refusal says it. */
 export const ACCENT_COLOR_RULE = "Use a hex color such as #0f766e."
+
+/**
+ * Font names, single quotes, commas, dots, hyphens and spaces. A layout writes the stack into a
+ * double-quoted `style` attribute, so a double quote, a semicolon or a parenthesis would let a
+ * value break out of the font declaration.
+ */
+const FONT_FAMILY_PATTERN = /^[\w\s,'.-]+$/
+
+/** What a valid font stack is, as a form or an API refusal says it. */
+export const FONT_FAMILY_RULE =
+  "Use font names separated by commas, such as 'Inter', Helvetica, Arial, sans-serif. Quote a name with single quotes."
 
 // Lowercase letters and digits in hyphen-separated runs.
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -122,6 +155,16 @@ export function isAccentColor(value: string) {
   return ACCENT_COLOR_PATTERN.test(value)
 }
 
+/** Whether a value is a CSS font stack a layout can write into a `style` attribute. */
+export function isFontFamily(value: string) {
+  return FONT_FAMILY_PATTERN.test(value)
+}
+
+/** Whether a value is a whole number of pixels a logo may be tall. */
+export function isLogoHeight(value: number) {
+  return Number.isInteger(value) && value >= LOGO_HEIGHT_MIN && value <= LOGO_HEIGHT_MAX
+}
+
 /** Whether a value is an HTTPS URL, which is what an email may load a logo from. */
 export function isHttpsUrl(value: string) {
   if (!URL.canParse(value)) return false
@@ -145,6 +188,19 @@ function findText(
   return trimmed
 }
 
+/** A stored hex color, when it is one `isAccentColor` accepts. */
+function findColor(record: Record<string, unknown>, key: string) {
+  return findText(record, key, ACCENT_COLOR_MAX_LENGTH, isAccentColor)
+}
+
+/** A stored logo height, when it is one `isLogoHeight` accepts. */
+function findLogoHeight(record: Record<string, unknown>) {
+  const value = record.logoHeight
+  if (typeof value !== "number" || !isLogoHeight(value)) return
+
+  return value
+}
+
 /**
  * A stored `branding` value as `WorkspaceBranding`. A field that is missing, empty, too long or
  * invalid, such as in a hand-edited row, is left out, so the layout falls back to its default
@@ -157,7 +213,15 @@ export function readWorkspaceBranding(value: unknown): WorkspaceBranding {
   const branding: WorkspaceBranding = {
     name: findText(record, "name", BRANDING_NAME_MAX_LENGTH),
     logoUrl: findText(record, "logoUrl", BRANDING_URL_MAX_LENGTH, isHttpsUrl),
-    accentColor: findText(record, "accentColor", ACCENT_COLOR_MAX_LENGTH, isAccentColor),
+    logoHeight: findLogoHeight(record),
+    siteUrl: findText(record, "siteUrl", BRANDING_URL_MAX_LENGTH, isHttpsUrl),
+    accentColor: findColor(record, "accentColor"),
+    textColor: findColor(record, "textColor"),
+    headingColor: findColor(record, "headingColor"),
+    buttonColor: findColor(record, "buttonColor"),
+    buttonTextColor: findColor(record, "buttonTextColor"),
+    backgroundColor: findColor(record, "backgroundColor"),
+    fontFamily: findText(record, "fontFamily", BRANDING_FONT_FAMILY_MAX_LENGTH, isFontFamily),
     footerAddress: findText(record, "footerAddress", BRANDING_ADDRESS_MAX_LENGTH),
   }
 

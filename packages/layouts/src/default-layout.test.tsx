@@ -40,4 +40,32 @@ describe("DefaultLayout with branding", () => {
     expect(html).toContain('src="https://example.com/logo.png"')
     expect(html).toContain('alt="Example News"')
   })
+
+  test("links the logo to the site and sizes it by the branding's height", async () => {
+    const html = await render(
+      <DefaultLayout
+        branding={{
+          name: "Example News",
+          logoUrl: "https://example.com/logo.png",
+          logoHeight: 20,
+          siteUrl: "https://example.com",
+        }}
+      >
+        Body
+      </DefaultLayout>,
+    )
+
+    expect(html).toContain('href="https://example.com"')
+    expect(html).toContain('height="20"')
+  })
+
+  test("shows the footer note in place of the name", async () => {
+    const html = await render(
+      <DefaultLayout branding={{ name: "Example News" }} footerNote="Why you get this">
+        Body
+      </DefaultLayout>,
+    )
+
+    expect(html).toContain("Why you get this")
+  })
 })

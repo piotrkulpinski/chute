@@ -9,8 +9,12 @@ import {
   renderMarkdownText,
   type TrackLink,
 } from "./broadcast-markdown"
-import { DEFAULT_ACCENT_COLOR, DefaultLayout, type LayoutBranding } from "./default-layout"
-import { getOpenAlternativeTheme, OpenAlternativeLayout } from "./openalternative-layout"
+import {
+  DEFAULT_ACCENT_COLOR,
+  DEFAULT_FONT_FAMILY,
+  DefaultLayout,
+  type LayoutBranding,
+} from "./default-layout"
 
 /**
  * A broadcast as email: its Markdown and blocks in the layout the workspace's layout key names,
@@ -42,23 +46,37 @@ interface BroadcastEmailOptions {
   trackLink?: TrackLink
 }
 
+/** The default layout, with the reason the reader gets the email as its footer note. */
+function BroadcastDefaultLayout(props: BroadcastLayoutProps) {
+  return (
+    <DefaultLayout
+      {...props}
+      footerNote={`You get this email because you subscribed to the ${props.branding.name} newsletter.`}
+    />
+  )
+}
+
+/**
+ * The layouts a workspace's layout key can name. A layout takes its look from the workspace's
+ * branding, so none is tied to one brand.
+ */
 const BROADCAST_LAYOUTS = {
   default: {
-    Layout: DefaultLayout,
-    getTheme: branding => ({
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
-      textColor: "#27272a",
-      mutedColor: "#71717a",
-      headingColor: "#18181b",
-      linkColor: branding.accentColor ?? DEFAULT_ACCENT_COLOR,
-      borderColor: "#e4e4e7",
-      buttonColor: branding.accentColor ?? DEFAULT_ACCENT_COLOR,
-      buttonTextColor: "#ffffff",
-    }),
-  },
-  openalternative: {
-    Layout: OpenAlternativeLayout,
-    getTheme: branding => getOpenAlternativeTheme(branding.accentColor),
+    Layout: BroadcastDefaultLayout,
+    getTheme: branding => {
+      const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
+
+      return {
+        fontFamily: branding.fontFamily ?? DEFAULT_FONT_FAMILY,
+        textColor: branding.textColor ?? "#27272a",
+        mutedColor: "#71717a",
+        headingColor: branding.headingColor ?? "#18181b",
+        linkColor: accentColor,
+        borderColor: "#e4e4e7",
+        buttonColor: branding.buttonColor ?? accentColor,
+        buttonTextColor: branding.buttonTextColor ?? "#ffffff",
+      }
+    },
   },
 } satisfies Record<string, BroadcastLayout>
 
