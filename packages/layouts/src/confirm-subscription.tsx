@@ -36,20 +36,23 @@ function ConfirmSubscriptionEmail({
   topicNames,
   expiresInDays,
 }: ConfirmSubscriptionEmailProps) {
-  const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
+  const textStyle = { ...TEXT_STYLE, color: branding.textColor ?? TEXT_STYLE.color }
 
   return (
     <DefaultLayout preview="Confirm your subscription on the next page." branding={branding}>
-      <Heading as="h1" style={{ fontSize: "22px", margin: "0 0 16px" }}>
+      <Heading
+        as="h1"
+        style={{ color: branding.headingColor, fontSize: "22px", margin: "0 0 16px" }}
+      >
         Confirm your subscription
       </Heading>
-      <Text style={TEXT_STYLE}>{getRequestSentence(branding.name, topicNames)}</Text>
+      <Text style={textStyle}>{getRequestSentence(branding.name, topicNames)}</Text>
       <Button
         href={confirmUrl}
         style={{
-          backgroundColor: accentColor,
+          backgroundColor: branding.buttonColor ?? branding.accentColor ?? DEFAULT_ACCENT_COLOR,
           borderRadius: "6px",
-          color: "#ffffff",
+          color: branding.buttonTextColor ?? "#ffffff",
           fontSize: "15px",
           fontWeight: "600",
           margin: "8px 0 24px",

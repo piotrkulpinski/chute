@@ -311,11 +311,13 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     expect(refused.status).toBe(409)
   })
 
-  test("previews a stored broadcast and unsaved content in the workspace's layout", async () => {
+  test("previews a stored broadcast and unsaved content in the workspace's branding", async () => {
     await using client = await createClient()
     await db.workspace.update({
       where: { id: client.workspace.id },
-      data: { layoutKey: "openalternative" },
+      data: {
+        branding: { logoUrl: "https://example.com/logo.png", siteUrl: "https://example.com" },
+      },
     })
     const created = await client.send("POST", "", DRAFT)
 
@@ -328,7 +330,8 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       body: "Unsaved **words**",
     })
 
-    expect(stored.body.html).toContain("https://openalternative.co/logo.png")
+    expect(stored.body.html).toContain('src="https://example.com/logo.png"')
+    expect(stored.body.html).toContain('href="https://example.com"')
     expect(stored.body.html).toContain('href="https://example.com/list"')
     expect(stored.body.text).toContain("Browse: https://example.com/list")
     expect(unsaved.body.html).toContain("<strong>words</strong>")

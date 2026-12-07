@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  isFontFamily,
   formatWorkspaceSlug,
   isAccentColor,
   isHttpsUrl,
@@ -102,13 +103,29 @@ describe("readWorkspaceBranding", () => {
       readWorkspaceBranding({
         name: " Acme ",
         logoUrl: "https://example.com/logo.png",
+        logoHeight: 24,
+        siteUrl: "https://example.com",
         accentColor: "#0f766e",
+        textColor: "#1c1917",
+        headingColor: "#0c0a09",
+        buttonColor: "#111827",
+        buttonTextColor: "#fff",
+        backgroundColor: "#fefce8",
+        fontFamily: " 'Example Sans', Helvetica, sans-serif ",
         footerAddress: "1 Example Street, 00-001 Warsaw",
       }),
     ).toEqual({
       name: "Acme",
       logoUrl: "https://example.com/logo.png",
+      logoHeight: 24,
+      siteUrl: "https://example.com",
       accentColor: "#0f766e",
+      textColor: "#1c1917",
+      headingColor: "#0c0a09",
+      buttonColor: "#111827",
+      buttonTextColor: "#fff",
+      backgroundColor: "#fefce8",
+      fontFamily: "'Example Sans', Helvetica, sans-serif",
       footerAddress: "1 Example Street, 00-001 Warsaw",
     })
   })
@@ -118,7 +135,11 @@ describe("readWorkspaceBranding", () => {
       readWorkspaceBranding({
         name: "",
         logoUrl: "http://example.com/logo.png",
+        logoHeight: 12.5,
+        siteUrl: "javascript:alert(1)",
         accentColor: "red",
+        buttonColor: "#12345",
+        fontFamily: "Inter; color: red",
         footerAddress: 42,
       }),
     ).toEqual({})
@@ -138,6 +159,22 @@ describe("readWorkspaceBranding", () => {
     expect(readWorkspaceBranding(null)).toEqual({})
     expect(readWorkspaceBranding("brand")).toEqual({})
     expect(readWorkspaceBranding(["#fff"])).toEqual({})
+  })
+})
+
+describe("isFontFamily", () => {
+  test("accepts a stack of plain and single-quoted names", () => {
+    expect(isFontFamily("'Example Sans', Helvetica, Arial, sans-serif")).toBe(true)
+    expect(isFontFamily("system-ui")).toBe(true)
+  })
+
+  test("rejects an unclosed quote, a line break and anything that ends the declaration", () => {
+    expect(isFontFamily("'Example Sans, sans-serif")).toBe(false)
+    expect(isFontFamily("'Example\nSans', sans-serif")).toBe(false)
+    expect(isFontFamily('"Example Sans", sans-serif')).toBe(false)
+    expect(isFontFamily("Inter; color: red")).toBe(false)
+    expect(isFontFamily("url(https://example.com/font)")).toBe(false)
+    expect(isFontFamily("")).toBe(false)
   })
 })
 
