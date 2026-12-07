@@ -1,0 +1,116 @@
+# Production for Dokploy: the Chute image and its own Postgres in one compose. The image serves
+# the API, the MCP server, the workers and the web app from one Bun process (apps/api/Dockerfile).
+#
+# Nothing is published to the host: on a shared Dokploy box every port would be a potential
+# conflict. Traefik reaches the app over `dokploy-network`, by the domain set in Dokploy. The
+# sending apps reach the API by service name (`http://chute:3000`) over `chute-internal`, an
+# attachable overlay network created once on the host
+# (`docker network create --driver overlay --attachable chute-internal`). Postgres joins neither,
+# so only Chute can reach it.
+#
+# Values come from the `.env` Dokploy writes beside this file. A variable listed by name alone
+# passes through only when set, so an optional one stays unset rather than empty.
+
+# Every container's log is capped at three files of 20 MB, rotated by Docker. Without a cap a
+# chatty container fills the host's disk, and that host runs other apps too.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "3"
+
+services:
+  chute:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      # Unset, the Dockerfile's own base applies. See BUN_IMAGE there.
+      args:
+        - BUN_IMAGE
+    restart: unless-stopped
+    logging: *logging
+    # The root filesystem is read-only, so nothing running in the container can rewrite the code
+    # it serves: a change ships only as a new image. /tmp is scratch space in memory.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # SIGTERM stops taking requests, then lets the jobs and event batches in flight finish
+    # (apps/api/src/index.ts). An SES call may take up to 60 seconds, and Docker's 10-second
+    # default would kill the process during that drain.
+    stop_grace_period: 70s
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-chute}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chute}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:?set BETTER_AUTH_URL}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      - AUTH_ALLOWED_EMAILS=${AUTH_ALLOWED_EMAILS:?set AUTH_ALLOWED_EMAILS}
+      - TRANSACTIONAL_SES_REGION=${TRANSACTIONAL_SES_REGION:?set TRANSACTIONAL_SES_REGION}
+      - TRANSACTIONAL_SES_CONFIGURATION_SET
+      - TRANSACTIONAL_AWS_ACCESS_KEY_ID
+      - TRANSACTIONAL_AWS_SECRET_ACCESS_KEY
+      - TRANSACTIONAL_SEND_AWS_ACCESS_KEY_ID
+      - TRANSACTIONAL_SEND_AWS_SECRET_ACCESS_KEY
+      - TRANSACTIONAL_SQS_QUEUE_URL
+      - MARKETING_SES_REGION
+      - MARKETING_SES_CONFIGURATION_SET
+      - MARKETING_AWS_ACCESS_KEY_ID
+      - MARKETING_AWS_SECRET_ACCESS_KEY
+      - MARKETING_SEND_AWS_ACCESS_KEY_ID
+      - MARKETING_SEND_AWS_SECRET_ACCESS_KEY
+      - MARKETING_SQS_QUEUE_URL
+      - ALERTS_SLACK_ENABLED
+      - ALERTS_SLACK_WEBHOOK_URL
+      - ALERTS_TELEGRAM_ENABLED
+      - ALERTS_TELEGRAM_BOT_TOKEN
+      - ALERTS_TELEGRAM_CHAT_ID
+      - PRIVATE_HOSTS
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Boot applies the migrations before the server listens.
+      start_period: 30s
+    networks:
+      - default # reach postgres
+      - chute-internal # reached by the sending apps
+      - dokploy-network # reached by Traefik
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chute}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-chute}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chute}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - default
+
+volumes:
+  postgres_data:
+
+networks:
+  chute-internal:
+    name: chute-internal
+    external: true
+  # Created by Dokploy on the host. Traefik lives here and routes by domain.
+  dokploy-network:
+    external: true

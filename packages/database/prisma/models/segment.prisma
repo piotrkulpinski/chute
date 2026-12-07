@@ -1,0 +1,33 @@
+enum SegmentSortField {
+  signedUpAt
+  lastClickedAt
+}
+
+enum SegmentSortDirection {
+  asc
+  desc
+}
+
+/// A saved filter over the workspace's contacts, such as "verified, subscribed to the newsletter,
+/// newest 1,000". A broadcast resolves it to its recipients when it sends.
+model Segment {
+  id            String            @id @default(cuid())
+  name          String
+  description   String?
+  /// The tree of conditions, a `SegmentFilter` from `@chute/core/segments`. Checked against the
+  /// property schema and the topics on every write and again on every count, since a property
+  /// or a topic it names may be gone since.
+  filter        Json
+  /// The order the segment lists its contacts in. Null lists the newest signups first.
+  sortField     SegmentSortField?
+  sortDirection SegmentSortDirection?
+  /// How many contacts the segment keeps, the first in its order. Null keeps every match.
+  limit         Int?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+}

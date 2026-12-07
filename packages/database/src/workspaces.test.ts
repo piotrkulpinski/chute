@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test"
+import { db } from "./index"
+import { skipWithoutPostgres } from "./test-postgres"
+import { createTestWorkspace, findRejection } from "./test-workspace"
+import {
+  createWorkspace,
+  findWorkspace,
+  findWorkspaceByHost,
+  findWorkspaceBySlug,
+  listWorkspaces,
+  updateWorkspace,
+} from "./workspaces"
+
+describe.skipIf(skipWithoutPostgres)("workspaces", () => {
+  test("creates a workspace with a prefixed id", async () => {
+    await using fixture = await createTestWorkspace()
+
+    expect(fixture.workspace.id).toMatch(/^ws_/)
+    expect(await findWorkspaceBySlug(fixture.workspace.slug)).toEqual(fixture.workspace)
+  })
+
+  test("finds a workspace by its id or its slug", async () => {
+    await using fixture = await createTestWorkspace()
+
+    expect(await findWorkspace(fixture.workspace.id)).toEqual(fixture.workspace)
+    expect(await findWorkspace(fixture.workspace.slug)).toEqual(fixture.workspace)
+    expect(await findWorkspace("no-such-workspace")).toBeUndefined()
+  })
+
+  test("derives the slug from the name when none is given", async () => {
+    const name = `Slug ${crypto.randomUUID()}`
+    const workspace = await createWorkspace({ name })
+
+    try {
+      expect(workspace.slug).toBe(name.toLowerCase().replaceAll(" ", "-"))
+    } finally {
+      await db.workspace.delete({ where: { id: workspace.id } })
+    }
+  })
+
+  test("refuses an invalid slug, a taken slug and an empty name", async () => {
+    await using fixture = await createTestWorkspace()
+
+    expect(await findRejection(createWorkspace({ name: "Bad", slug: "Not Valid" }))).toContain(
+      '"Not Valid" is not a valid workspace slug',
+    )
+    expect(
+      await findRejection(createWorkspace({ name: "Taken", slug: fixture.workspace.slug })),
+    ).toContain("Unique constraint failed")
+    expect(await findRejection(createWorkspace({ name: "  " }))).toContain("needs a name")
+  })
+
+  test("lists every workspace", async () => {
+    await using first = await createTestWorkspace()
+    await using second = await createTestWorkspace()
+
+    const ids = (await listWorkspaces()).map(workspace => workspace.id)
+
+    expect(ids).toContain(first.workspace.id)
+    expect(ids).toContain(second.workspace.id)
+  })
+
+  test("renames a workspace and changes its slug", async () => {
+    await using fixture = await createTestWorkspace()
+    const slug = `renamed-${crypto.randomUUID()}`
+
+    const workspace = await updateWorkspace({ id: fixture.workspace.id, name: " Renamed ", slug })
+
+    expect(workspace).toMatchObject({ name: "Renamed", slug })
+  })
+
+  test("refuses an empty name, an invalid slug and a taken slug on update", async () => {
+    await using fixture = await createTestWorkspace()
+    await using other = await createTestWorkspace()
+    const { id } = fixture.workspace
+
+    expect(await findRejection(updateWorkspace({ id, name: " " }))).toContain("needs a name")
+    expect(await findRejection(updateWorkspace({ id, slug: "Not Valid" }))).toContain(
+      "not a valid workspace slug",
+    )
+    expect(await findRejection(updateWorkspace({ id, slug: other.workspace.slug }))).toContain(
+      "Unique constraint failed",
+    )
+  })
+
+  test("sets, finds and clears a public domain and a confirmation redirect", async () => {
+    await using fixture = await createTestWorkspace()
+    const publicDomain = `${fixture.workspace.slug}.news.example.com`
+
+    const updated = await updateWorkspace({
+      id: fixture.workspace.id,
+      publicDomain,
+      confirmRedirectUrl: "https://example.com/thanks",
+    })
+
+    expect(updated).toMatchObject({
+      publicDomain,
+      confirmRedirectUrl: "https://example.com/thanks",
+    })
+    expect((await findWorkspaceByHost(publicDomain))?.id).toBe(fixture.workspace.id)
+
+    await updateWorkspace({
+      id: fixture.workspace.id,
+      publicDomain: null,
+      confirmRedirectUrl: null,
+    })
+
+    expect(await findWorkspaceByHost(publicDomain)).toBeUndefined()
+  })
+
+  test("refuses an invalid public domain, a taken one and a redirect that is not HTTPS", async () => {
+    await using first = await createTestWorkspace()
+    await using second = await createTestWorkspace()
+    const publicDomain = `${first.workspace.slug}.news.example.com`
+    await updateWorkspace({ id: first.workspace.id, publicDomain })
+
+    expect(
+      await findRejection(
+        updateWorkspace({ id: second.workspace.id, publicDomain: "https://x.co" }),
+      ),
+    ).toContain("not a valid public domain")
+    expect(
+      await findRejection(updateWorkspace({ id: second.workspace.id, publicDomain })),
+    ).toContain("Unique constraint failed")
+    expect(
+      await findRejection(
+        updateWorkspace({ id: second.workspace.id, confirmRedirectUrl: "http://example.com" }),
+      ),
+    ).toContain("not an HTTPS URL")
+  })
+
+  test("finds a workspace by its marketing domain and clears it", async () => {
+    await using fixture = await createTestWorkspace()
+    const marketingDomain = `${fixture.workspace.slug}.marketing.example.com`
+
+    const updated = await updateWorkspace({
+      id: fixture.workspace.id,
+      marketingDomain,
+      marketingFrom: "Example News <news@news.example.com>",
+      marketingReplyTo: "hello@example.com",
+      transactionalFrom: "Example <hello@example.com>",
+    })
+
+    expect(updated).toMatchObject({
+      marketingDomain,
+      marketingFrom: "Example News <news@news.example.com>",
+      marketingReplyTo: "hello@example.com",
+      transactionalFrom: "Example <hello@example.com>",
+      transactionalReplyTo: null,
+    })
+    expect((await findWorkspaceByHost(marketingDomain))?.id).toBe(fixture.workspace.id)
+
+    await updateWorkspace({ id: fixture.workspace.id, marketingDomain: null, marketingFrom: null })
+
+    expect(await findWorkspaceByHost(marketingDomain)).toBeUndefined()
+    expect((await findWorkspace(fixture.workspace.id))?.marketingFrom).toBeNull()
+  })
+
+  test("refuses an invalid or taken marketing domain", async () => {
+    await using first = await createTestWorkspace()
+    await using second = await createTestWorkspace()
+    const marketingDomain = `${first.workspace.slug}.marketing.example.com`
+    await updateWorkspace({ id: first.workspace.id, marketingDomain })
+
+    expect(
+      await findRejection(updateWorkspace({ id: second.workspace.id, marketingDomain: "x" })),
+    ).toContain("not a valid public domain")
+    expect(
+      await findRejection(updateWorkspace({ id: second.workspace.id, marketingDomain })),
+    ).toContain("Unique constraint failed")
+  })
+})

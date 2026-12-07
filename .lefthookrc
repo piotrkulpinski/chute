@@ -1,0 +1,4 @@
+# Sourced by the git hook before lefthook runs. GUI git clients (T3 Code, editors) start hooks
+# with a bare PATH, so neither `bunx` (hook commands) nor `node` (the lefthook launcher's
+# fallback once a worktree's hardcoded binary path is gone) resolve. Make both reachable.
+export PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"

@@ -1,0 +1,9 @@
+import { expect, test } from "bun:test"
+import { db } from "./index"
+import { skipWithoutPostgres } from "./test-postgres"
+
+test.skipIf(skipWithoutPostgres)("the client runs a query against Postgres", async () => {
+  const rows = await db.$queryRaw<{ answer: number }[]>`SELECT 1::int AS answer`
+
+  expect(rows).toEqual([{ answer: 1 }])
+})

@@ -1,0 +1,43 @@
+enum EventType {
+  delivery
+  bounce
+  complaint
+  click
+}
+
+/// SES's classification of a bounce. Only a permanent bounce suppresses the address.
+enum BounceType {
+  permanent
+  transient
+  undetermined
+}
+
+/// Something that happened to a sent message: an SES delivery, bounce or complaint, or a click.
+model Event {
+  id         String      @id @default(cuid())
+  type       EventType
+  /// The stream whose SES account reported the event: the queue it arrived on.
+  stream     Stream
+  bounceType BounceType?
+  /// SES's finer reason, such as `NoEmail` for a bounce or `abuse` for a complaint.
+  subType    String?
+  /// The id the source gave the event, so a duplicate delivery of it is stored once.
+  externalId String
+  /// The event as received.
+  payload    Json
+  occurredAt DateTime
+  createdAt  DateTime    @default(now())
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  messageId   String
+  message     Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  contactId   String?
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  suppressions Suppression[]
+
+  @@unique([workspaceId, externalId])
+  @@index([messageId])
+  @@index([contactId])
+}

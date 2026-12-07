@@ -1,0 +1,70 @@
+enum ContactStatus {
+  pending
+  active
+  unsubscribed
+  bounced
+  complained
+}
+
+/// A recipient of the workspace, unique by address.
+model Contact {
+  id            String        @id @default(cuid())
+  /// Normalized with `normalizeEmail` from `@chute/core/email`.
+  email         String
+  firstName     String?
+  lastName      String?
+  status        ContactStatus @default(active)
+  /// Values keyed by the name of a `ContactProperty` of the workspace, checked against it on
+  /// every write (`@chute/core/contact-properties`). A date is a full ISO 8601 string in UTC.
+  properties    Json          @default("{}")
+  /// Where the contact came from, such as `newsletter-form` or `import`. Set when the contact is
+  /// created and kept after.
+  source        String?
+  lastClickedAt DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  messages      Message[]
+  events        Event[]
+  subscriptions Subscription[]
+  consents      Consent[]
+
+  @@unique([workspaceId, email])
+  // The contacts table lists newest first.
+  // A hard bounce updates the address's contacts in every workspace.
+  @@index([email])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status, createdAt])
+}
+
+enum ContactPropertyType {
+  string
+  number
+  boolean
+  date
+  enum
+}
+
+/// One field of a workspace's contact property schema. A contact's `properties` hold only the
+/// names defined here, each in its type. Segments and list filters read only these.
+model ContactProperty {
+  id        String              @id @default(cuid())
+  /// The key in `properties`, from `isContactPropertyName` in `@chute/core/contact-properties`.
+  /// Fixed once created, as is the type, since stored values are keyed and typed by them.
+  name      String
+  type      ContactPropertyType
+  /// How the web app names the property.
+  label     String
+  /// The allowed values of an `enum` property, in the order a menu lists them. Empty otherwise.
+  options   String[]
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+}

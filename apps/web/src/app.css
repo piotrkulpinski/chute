@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "@underpin/ui/styles.css";
+
+/*
+ * The app's own base styles. The fonts, the design tokens, the dark palette (`light-dark()`
+ * driven by `color-scheme`, forced with `data-theme` on <html>), `tailwindcss-animate` and
+ * reduced motion come from `@underpin/ui/styles.css`.
+ */
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  /* Inline code, such as a scope name in a description. */
+  code {
+    @apply rounded-sm bg-fill-subtle px-1 py-0.5 font-mono text-[0.9em];
+  }
+
+  ::placeholder {
+    @apply text-ink-muted;
+  }
+}

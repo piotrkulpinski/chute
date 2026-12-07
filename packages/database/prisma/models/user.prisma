@@ -1,0 +1,86 @@
+// Better Auth's core schema: users, their sessions, their sign-in methods and the tokens that
+// verify an address or reset a password. These are the only tables without a `workspaceId`: a
+// person signs in once and works in every workspace.
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  emailVerified    Boolean  @default(false)
+  image            String?
+  // Set once the person confirmed a code from their authenticator app. Every session needs it.
+  twoFactorEnabled Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  accounts  Account[]
+  sessions  Session[]
+  twoFactor TwoFactor?
+  apiKeys   ApiKey[]
+
+  suppressionRemovals SuppressionRemoval[]
+  blocks              Block[]
+  approvedBroadcasts  Broadcast[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// The authenticator app's secret and the backup codes of Better Auth's two-factor plugin, both
+// encrypted with `BETTER_AUTH_SECRET`. `verified` stays false until the first code confirms the
+// setup.
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String
+  userId                  String    @unique
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Better Auth looks every token up by its identifier.
+  @@index([identifier])
+}

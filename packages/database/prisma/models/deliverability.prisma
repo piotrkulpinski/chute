@@ -1,0 +1,59 @@
+/// SES's enforcement status for an account: healthy, on probation (under review) or shut down.
+enum SesEnforcementStatus {
+  healthy
+  probation
+  shutdown
+  /// A status SES added after this schema, kept rather than dropped.
+  unknown
+}
+
+/// The sending status, reputation and quota of one stream's SES account, as the SES v2
+/// `GetAccount` call answered at `checkedAt`. A row is added on every check, so the overview reads
+/// the latest and a change shows against the one before. An AWS account serves every workspace on
+/// its stream, which is why this is the one table besides `users` without a `workspaceId`.
+model SesAccountSnapshot {
+  id                      String               @id @default(cuid())
+  stream                  Stream
+  /// The AWS region the account was read in.
+  region                  String
+  sendingEnabled          Boolean
+  productionAccessEnabled Boolean
+  enforcementStatus       SesEnforcementStatus
+  /// The most emails the account may send in 24 hours.
+  max24HourSend           Float
+  /// The most emails the account may send per second.
+  maxSendRate             Float
+  sentLast24Hours         Float
+  checkedAt               DateTime             @default(now())
+
+  @@index([stream, checkedAt])
+}
+
+/// A rate SES judges an account by. A bounce rate counts hard (permanent) bounces only.
+enum RateMetric {
+  bounce
+  complaint
+}
+
+/// A rate past Chute's alert line for one workspace and stream. It opens when the rate crosses the
+/// line, which sends the alert, and resolves when the rate falls back, so an alert goes out once
+/// per crossing rather than on every check.
+model RateAlert {
+  id         String     @id @default(cuid())
+  stream     Stream
+  metric     RateMetric
+  /// The rate that opened the alert, as a fraction.
+  rate       Float
+  sends      Int
+  openedAt   DateTime   @default(now())
+  /// When the alert reached its channels. Null while every post has failed, so the next check retries.
+  notifiedAt DateTime?
+  resolvedAt DateTime?
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // The migration adds a partial unique index on the open alert of each workspace, stream and
+  // metric, which Prisma cannot express, so two checks running at once cannot both open one.
+  @@index([workspaceId, stream, metric, resolvedAt])
+}

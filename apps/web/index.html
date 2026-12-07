@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Keeps every page of the app out of search results. -->
+    <meta name="robots" content="noindex" />
+    <!-- Applies the saved theme before the first paint. Unset follows the system through
+         light-dark(). `@underpin/ui`'s theme control writes the same key. -->
+    <script>
+      try {
+        var theme = localStorage.theme
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme
+      } catch (error) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "@chute/layouts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.tsx"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chute/core": "workspace:*",
+    "@react-email/components": "^1.0.12",
+    "@underpin/utils": "^3.8.0",
+    "marked": "^15.0.12",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@chute/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "rc": ".lefthookrc",
+  "extends": [
+    "node_modules/@underpin/config/configs/lefthook-oxlint.json",
+    "node_modules/@underpin/config/configs/lefthook-oxfmt.json",
+    "node_modules/@underpin/config/configs/lefthook-commitlint.json"
+  ]
+}

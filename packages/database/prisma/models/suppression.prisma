@@ -1,0 +1,63 @@
+enum SuppressionReason {
+  bounce
+  complaint
+  manual
+}
+
+/// An address a workspace never sends to. Every send checks it first. A row without a workspace
+/// is account-wide and holds in every workspace and stream: a permanent bounce is one, since an
+/// address that does not exist is gone for every sender. A complaint and a manual entry belong to
+/// one workspace.
+model Suppression {
+  id        String            @id @default(cuid())
+  /// Normalized with `normalizeEmail` from `@chute/core/email`.
+  email     String
+  reason    SuppressionReason
+  /// Where an address added through the API came from, in the caller's words.
+  note      String?
+  createdAt DateTime          @default(now())
+
+  /// Null for an account-wide suppression. A partial unique index in the migration keeps one
+  /// account-wide row per address, since Postgres counts nulls as distinct in the unique below.
+  workspaceId       String?
+  workspace         Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The workspace whose email bounced or complained, or that reported the address through the
+  /// API. Null once that workspace is deleted: an account-wide bounce outlives the workspace
+  /// that found it.
+  sourceWorkspaceId String?
+  sourceWorkspace   Workspace? @relation("SuppressionSource", fields: [sourceWorkspaceId], references: [id], onDelete: SetNull)
+  /// The SES bounce or complaint that added or last raised it. Null for a manual or API one.
+  eventId           String?
+  event             Event?     @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, email])
+  // The suppressions page lists newest first.
+  @@index([workspaceId, createdAt])
+  @@index([eventId])
+  @@index([sourceWorkspaceId])
+  // A send looks an address up in its workspace and account-wide at once.
+  @@index([email])
+}
+
+/// A suppression a person removed, kept as the log of who lifted it and why.
+model SuppressionRemoval {
+  id                String            @id @default(cuid())
+  /// The address that was suppressed, normalized like the suppression's.
+  email             String
+  /// Why the address was suppressed.
+  suppressionReason SuppressionReason
+  suppressedAt      DateTime
+  /// Why the person removed it, in their words. Required.
+  note              String
+  createdAt         DateTime          @default(now())
+
+  /// Null when the suppression was account-wide.
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The person who removed it. Null once that account is deleted.
+  removedById String?
+  removedBy   User?      @relation(fields: [removedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([removedById])
+}

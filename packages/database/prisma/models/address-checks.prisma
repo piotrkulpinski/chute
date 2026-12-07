@@ -1,0 +1,19 @@
+/// A domain that hands out throwaway addresses, from the public list the
+/// `addresses.refresh-disposable-domains` job copies every day.
+model DisposableDomain {
+  id        String   @id @default(cuid())
+  /// Lowercased, such as `mailinator.com`.
+  domain    String   @unique
+  createdAt DateTime @default(now())
+}
+
+/// What a DNS lookup found about a domain's mail host, kept for a day so a send does not wait on
+/// DNS each time. Only a definite answer is stored: a lookup that timed out is asked again.
+model MailHostCheck {
+  id          String   @id @default(cuid())
+  /// Lowercased, such as `example.com`.
+  domain      String   @unique
+  /// Whether the domain has an MX record, or an A or AAAA record to fall back on, and no null MX.
+  hasMailHost Boolean
+  checkedAt   DateTime
+}

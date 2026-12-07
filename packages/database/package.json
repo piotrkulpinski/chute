@@ -1,0 +1,40 @@
+{
+  "name": "@chute/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate --no-hints",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "bun --env-file=../../.env src/seed.ts",
+    "db:seed:messages": "bun --env-file=../../.env src/seed-messages.ts",
+    "db:studio": "prisma studio",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chute/core": "workspace:*",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@t3-oss/env-core": "^0.13.11",
+    "@underpin/utils": "^3.8.0",
+    "dotenv": "^18.0.10",
+    "nanoid": "^6.0.2",
+    "prisma": "^7.10.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@chute/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "trustedDependencies": [
+    "@prisma/client",
+    "@prisma/engines",
+    "prisma"
+  ]
+}

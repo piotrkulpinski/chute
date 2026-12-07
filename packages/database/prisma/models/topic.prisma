@@ -1,0 +1,77 @@
+/// What a topic carries: a newsletter or other marketing, or notifications an app sends a user.
+enum TopicKind {
+  marketing
+  notification
+}
+
+/// A subscription category of the workspace, such as `newsletter` or `comment-replies`. A send
+/// that names a topic goes out only to a contact subscribed to it. Never deleted for real: see
+/// `deletedAt`.
+model Topic {
+  id                String    @id @default(cuid())
+  /// How the API and the apps name the topic. Fixed once created, since sends name it.
+  key               String
+  name              String
+  description       String?
+  kind              TopicKind
+  /// Whether a contact without a subscription row counts as subscribed. False makes the topic
+  /// opt-in: the contact must subscribe first.
+  defaultSubscribed Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  /// Set when a person deletes the topic. A deleted topic is hidden and keeps its key and its
+  /// subscriptions, so a new topic can never take the key and reset everyone's choices.
+  deletedAt         DateTime?
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  subscriptions Subscription[]
+  messages      Message[]
+  broadcasts    Broadcast[]
+
+  @@unique([workspaceId, key])
+}
+
+enum SubscriptionStatus {
+  subscribed
+  unsubscribed
+}
+
+/// Who or what changed a subscription last.
+enum SubscriptionSource {
+  /// An app or an agent, through the API or the MCP server.
+  api
+  /// A person in the web app.
+  person
+  /// A spam complaint, which unsubscribes the contact from every topic.
+  complaint
+  /// The contact confirmed a double opt-in request through its link.
+  confirmation
+  /// The contact's mail client, through the one-click unsubscribe the `List-Unsubscribe` header
+  /// offers.
+  one_click
+  /// The contact, on the preferences page a link in an email opens.
+  preferences
+}
+
+/// A contact's choice for one topic. No row means the topic's default applies.
+model Subscription {
+  id        String             @id @default(cuid())
+  status    SubscriptionStatus
+  source    SubscriptionSource
+  /// When the status last changed. A write that repeats the status leaves it.
+  changedAt DateTime           @default(now())
+  createdAt DateTime           @default(now())
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contactId   String
+  contact     Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  topicId     String
+  topic       Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, topicId])
+  @@index([topicId, status])
+  @@index([workspaceId])
+}

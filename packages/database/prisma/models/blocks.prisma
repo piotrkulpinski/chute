@@ -1,0 +1,37 @@
+/// What a block covers.
+enum BlockKind {
+  /// One address.
+  address
+  /// A domain and every subdomain under it.
+  domain
+}
+
+/// What a block does to the addresses it covers.
+enum BlockAction {
+  /// No workspace sends to them, and a send fails with the reason `blocked`.
+  block
+  /// They pass the disposable domain check. A block on the same address or domain still wins.
+  allow
+}
+
+/// The account's own decision about an address or a domain, added by a person or an admin key,
+/// for every workspace. Unlike a suppression, which records what a recipient's mail server or the
+/// recipient did, it is set by hand.
+model Block {
+  id          String      @id @default(cuid())
+  action      BlockAction @default(block)
+  kind        BlockKind
+  /// A normalized address (`normalizeEmail`) or a lowercased domain.
+  value       String
+  /// Why it was blocked, in the words of whoever added it.
+  note        String?
+  createdAt   DateTime  @default(now())
+  /// The person who added it. Null for an API key, or once that account is deleted.
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([action, kind, value])
+  // The blocks page lists newest first.
+  @@index([createdAt])
+  @@index([createdById])
+}

@@ -1,0 +1,42 @@
+/// How a contact agreed to receive email.
+enum ConsentMethod {
+  /// The contact asked through an app's form and confirmed through the link Chute sent.
+  double_opt_in
+  /// The contact came from a list imported from another tool.
+  import
+  /// An app or an agent stated the agreement through the API.
+  api
+}
+
+/// Evidence that a contact agreed to receive email, kept for the workspace's legal record. A row
+/// is written once per request and never deleted with its contact. The one later write fills
+/// `confirmedAt`, once: a confirmation link is single-use because that write only applies to a
+/// row where it is still null.
+model Consent {
+  id          String        @id @default(cuid())
+  /// The address the request named, normalized with `normalizeEmail`. Kept when the contact is
+  /// deleted, so the record still says whose request it was.
+  email       String
+  method      ConsentMethod
+  /// The keys of the topics the request named, as they were when it arrived.
+  topicKeys   String[]
+  /// The address, browser and page the request came from, as the app reported them.
+  ipAddress   String?
+  userAgent   String?
+  pageUrl     String?
+  requestedAt DateTime      @default(now())
+  /// When Chute queued the confirmation email. Null for a double opt-in request that went over
+  /// the per-address limit, which is kept as evidence but mailed nothing, and for other methods.
+  emailedAt   DateTime?
+  /// When the contact confirmed. Null while a double opt-in request waits for its link.
+  confirmedAt DateTime?
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// Null once the contact is deleted, such as a pending contact that never confirmed.
+  contactId   String?
+  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([contactId, requestedAt])
+  @@index([workspaceId, email])
+}

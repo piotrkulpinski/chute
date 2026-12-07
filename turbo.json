@@ -1,0 +1,36 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "tui",
+  // `devport run` puts each worktree on its own ports through these variables, and strict env
+  // mode would hide them from the dev servers.
+  "globalPassThroughEnv": ["API_PORT", "WEB_PORT", "BETTER_AUTH_URL"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**"]
+    },
+    // Every package is consumed as source, so no type check waits for another's.
+    "check-types": {},
+    // Strict env mode would also hide a value exported in the shell, so the dev servers see the
+    // apps' own variables, every AWS and SES one for the SES work, and the alert channels. Local settings still belong in
+    // the root `.env`, which the apps read themselves.
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "ALERTS_*",
+        "AUTH_ALLOWED_EMAILS",
+        "BETTER_AUTH_SECRET",
+        "DATABASE_URL",
+        "DISPOSABLE_DOMAINS_URL",
+        "MAIL_HOST_LOOKUP",
+        "NODE_ENV",
+        "PRIVATE_HOSTS",
+        "AWS_*",
+        "TRANSACTIONAL_*",
+        "MARKETING_*"
+      ]
+    }
+  }
+}

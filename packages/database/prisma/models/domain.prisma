@@ -1,0 +1,31 @@
+/// Where SES stands on verifying a domain, its DKIM records or its MAIL FROM domain. Mirrors
+/// SES's own statuses.
+enum VerificationStatus {
+  not_started
+  pending
+  success
+  failed
+  temporary_failure
+}
+
+/// A sending domain as an SES identity, with the DNS records it needs.
+model Domain {
+  id             String             @id @default(cuid())
+  /// The domain as SES knows it, such as `example.com`.
+  name           String
+  stream         Stream
+  identityStatus VerificationStatus @default(not_started)
+  dkimStatus     VerificationStatus @default(not_started)
+  mailFromDomain String?
+  mailFromStatus VerificationStatus @default(not_started)
+  /// The records to publish, as `{ type, name, value }` objects.
+  dnsRecords     Json               @default("[]")
+  lastCheckedAt  DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name, stream])
+}

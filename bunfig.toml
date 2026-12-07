@@ -1,0 +1,4 @@
+[test]
+# Gives a clean clone without a `.env` the local database URL and a throwaway auth secret (see
+# each file).
+preload = ["./packages/database/src/test-preload.ts", "./apps/api/src/test-preload.ts"]

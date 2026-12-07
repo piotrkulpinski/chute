@@ -1,0 +1,93 @@
+enum MessageStatus {
+  /// Stored and waiting for a worker.
+  queued
+  /// Accepted by SES.
+  sent
+  delivered
+  bounced
+  complained
+  /// SES refused it for good, or the retries ran out. `statusReason` says why.
+  failed
+  /// Never sent: a suppression or a subscription blocked it. `skipReason` says which.
+  skipped
+}
+
+/// Why a message was never sent.
+enum SkipReason {
+  /// The address is on the workspace's suppression list.
+  suppressed
+  /// The send named a topic the contact is not subscribed to.
+  unsubscribed
+}
+
+/// Why Chute refused to send to an address. The send is stored `failed` and never queued.
+enum RejectReason {
+  /// The address is not one a mail server accepts.
+  invalid_format
+  /// The domain has no MX record and no A or AAAA record, or publishes a null MX.
+  no_mail_host
+  /// The domain hands out throwaway addresses.
+  disposable
+  /// A person blocked the address or its domain for every workspace.
+  blocked
+}
+
+/// One email to one recipient, transactional or from a broadcast.
+model Message {
+  id           String        @id @default(cuid())
+  stream       Stream
+  /// The recipient's address, normalized with `normalizeEmail` from `@chute/core/email`.
+  to           String
+  /// The recipient's display name exactly as the `To` header carried it, such as an RFC 2047
+  /// encoded word (`=?UTF-8?B?6JKL?=`), which is case-sensitive. Null for a bare address.
+  toName       String?
+  from         String
+  replyTo      String?
+  subject      String
+  html         String?
+  text         String?
+  /// The sending app's name for the template, such as `password-reset`.
+  templateKey  String?
+  /// The caller's key for this send. A repeated key returns the existing message.
+  dedupeKey    String?
+  status       MessageStatus @default(queued)
+  statusReason String?
+  /// Set on a `skipped` message, for an app to act on. `statusReason` says it for a person.
+  skipReason   SkipReason?
+  /// Set on a `failed` message that Chute refused before sending, for an app to act on.
+  rejectReason RejectReason?
+  sesMessageId String?       @unique
+  attempts     Int           @default(0)
+  sentAt       DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  workspaceId String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contactId   String?
+  contact     Contact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  /// The topic the send named. Null for a send without one.
+  topicId     String?
+  topic       Topic?     @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  /// The broadcast this copy belongs to. Its bodies stay on the broadcast, so `html` and `text`
+  /// are null here.
+  broadcastId String?
+  broadcast   Broadcast? @relation(fields: [broadcastId], references: [id], onDelete: SetNull)
+
+  events Event[]
+
+  // Postgres treats nulls as distinct, so messages without a dedupe key never collide.
+  @@unique([workspaceId, dedupeKey])
+  // The log's filters: each narrows a workspace's messages and keeps them newest first.
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, stream, createdAt])
+  // A transactional send asks whether the address had a delivery in the workspace before.
+  @@index([workspaceId, to, status])
+  @@index([contactId])
+  @@index([topicId])
+  // The broadcast sender reads a broadcast's queued copies in order.
+  @@index([broadcastId, status, id])
+  // The rate alerts read every workspace's messages in one window.
+  @@index([createdAt])
+}

@@ -1,0 +1,25 @@
+/// A credential for the API and the MCP server. Only the SHA-256 of the token is stored: the
+/// token is shown once, when the key is created.
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  keyHash    String    @unique
+  /// The token's last four characters, so a list can tell keys apart without exposing them.
+  keyHint    String
+  /// What the key may do, from `API_KEY_SCOPES` in `@chute/core/api-keys`. Strings rather than
+  /// a Postgres enum, since a scope such as `broadcasts:draft` is no valid enum name.
+  scopes     String[]
+  lastUsedAt DateTime?
+  /// Set when the key is revoked. A revoked key authenticates nothing and stays listed.
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// Null for a key the seed script made, or once its author's account is deleted. The key
+  /// belongs to the workspace and keeps working either way.
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+}

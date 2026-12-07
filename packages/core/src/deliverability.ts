@@ -1,0 +1,175 @@
+import { formatNumber } from "@underpin/utils"
+
+/**
+ * The rates that decide whether SES keeps sending for an account, and the lines they are judged
+ * against. AWS reviews an account whose hard bounce rate reaches 5% and may pause it at 10%. For
+ * complaints the lines are 0.1% and 0.5%. Chute alerts well before either review, at 2% and 0.05%.
+ */
+
+/** A rate SES judges an account by. */
+export type DeliverabilityMetric = "bounce" | "complaint"
+
+/** Where a rate stands against AWS's lines: fine, under review, or at risk of a pause. */
+export const RATE_LEVELS = ["healthy", "review", "pause"] as const
+
+export type RateLevel = (typeof RATE_LEVELS)[number]
+
+interface RateThresholds {
+  /** Chute's own early warning, below AWS's review line. */
+  alert: number
+  /** AWS puts the account under review. */
+  review: number
+  /** AWS may pause sending for the account. */
+  pause: number
+}
+
+/** Each metric's lines, as fractions (0.05 is 5%). Bounces count only hard (permanent) ones. */
+export const RATE_THRESHOLDS = {
+  bounce: { alert: 0.02, review: 0.05, pause: 0.1 },
+  complaint: { alert: 0.0005, review: 0.001, pause: 0.005 },
+} as const satisfies Record<DeliverabilityMetric, RateThresholds>
+
+/**
+ * The fewest sends a period needs before its rates can raise an alert. Below it, one bounce in
+ * a handful of sends reads as a double-digit rate that says nothing about the account.
+ */
+export const ALERT_MIN_SENDS = 100
+
+/**
+ * How far under the alert line a rate must fall before its alert resolves, as a share of the
+ * line. A rate that hovers at the line would otherwise open and resolve an alert on every check.
+ */
+const ALERT_RESOLVE_RATIO = 0.8
+
+/** The periods the overview reads, as the number of days up to now. */
+export const OVERVIEW_PERIODS = [7, 30, 90] as const
+
+export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number]
+
+export const DEFAULT_OVERVIEW_PERIOD: OverviewPeriod = 30
+
+/**
+ * What a period's messages came to. `sends` counts the messages SES accepted, and each other
+ * figure counts the messages among them with at least one such event, so a rate never passes 100%.
+ */
+export interface DeliverabilityCounts {
+  sends: number
+  deliveries: number
+  /** Permanent bounces only: a transient bounce may still deliver, and AWS leaves it out. */
+  hardBounces: number
+  complaints: number
+}
+
+const EMPTY_COUNTS: DeliverabilityCounts = {
+  sends: 0,
+  deliveries: 0,
+  hardBounces: 0,
+  complaints: 0,
+}
+
+/** The share of `total` that `count` is, as a fraction. Zero when nothing was sent. */
+export function getRate(count: number, total: number) {
+  if (total <= 0) return 0
+  return count / total
+}
+
+/**
+ * A rate as a percentage with up to two decimals ("2.41%", "0.05%"), which is as fine as the
+ * complaint lines go.
+ */
+export function formatRate(rate: number) {
+  return formatNumber(rate, { style: "percent", maximumFractionDigits: 2 })
+}
+
+/** Where a rate stands against AWS's review and pause lines for its metric. */
+export function getRateLevel(metric: DeliverabilityMetric, rate: number): RateLevel {
+  const { review, pause } = RATE_THRESHOLDS[metric]
+  if (rate >= pause) return "pause"
+  if (rate >= review) return "review"
+  return "healthy"
+}
+
+/**
+ * Whether a rate is past Chute's alert line. A period with fewer than `ALERT_MIN_SENDS` sends
+ * never alerts, whatever its rate.
+ */
+export function isAlertRate(metric: DeliverabilityMetric, rate: number, sends: number) {
+  return sends >= ALERT_MIN_SENDS && rate > RATE_THRESHOLDS[metric].alert
+}
+
+/**
+ * Whether a rate has fallen far enough under Chute's alert line to resolve an open alert. A
+ * period with fewer than `ALERT_MIN_SENDS` sends never resolves one: too few sends say nothing
+ * about the account, so the alert stays open until the volume returns.
+ */
+export function isResolvedRate(metric: DeliverabilityMetric, rate: number, sends: number) {
+  return sends >= ALERT_MIN_SENDS && rate <= RATE_THRESHOLDS[metric].alert * ALERT_RESOLVE_RATIO
+}
+
+/** Adds up the counts of several buckets, such as the days of a period. */
+export function sumCounts(buckets: DeliverabilityCounts[]): DeliverabilityCounts {
+  return buckets.reduce(
+    (total, bucket) => ({
+      sends: total.sends + bucket.sends,
+      deliveries: total.deliveries + bucket.deliveries,
+      hardBounces: total.hardBounces + bucket.hardBounces,
+      complaints: total.complaints + bucket.complaints,
+    }),
+    EMPTY_COUNTS,
+  )
+}
+
+/** A period's counts with its rates, as fractions of its sends, and where each rate stands. */
+export function summarizeCounts(counts: DeliverabilityCounts) {
+  const deliveryRate = getRate(counts.deliveries, counts.sends)
+  const bounceRate = getRate(counts.hardBounces, counts.sends)
+  const complaintRate = getRate(counts.complaints, counts.sends)
+
+  return {
+    ...counts,
+    deliveryRate,
+    bounceRate,
+    complaintRate,
+    bounceLevel: getRateLevel("bounce", bounceRate),
+    complaintLevel: getRateLevel("complaint", complaintRate),
+  }
+}
+
+/**
+ * The automatic stop of a sending broadcast: it pauses itself once its hard bounce or complaint
+ * rate passes the line, measured as a share of its sent copies and only after enough deliveries
+ * that one early bounce cannot stop a send. The lines are Chute's alert lines, so a broadcast
+ * stops where the account would start alerting.
+ */
+export const BROADCAST_SAFETY_STOP = {
+  minDeliveries: 500,
+  bounce: RATE_THRESHOLDS.bounce.alert,
+  complaint: RATE_THRESHOLDS.complaint.alert,
+} as const
+
+const SAFETY_STOP_LABELS: Record<DeliverabilityMetric, string> = {
+  bounce: "hard bounce rate",
+  complaint: "complaint rate",
+}
+
+/**
+ * Why a broadcast's copies stop its send, for a person to read, or undefined while they do not:
+ * fewer than `BROADCAST_SAFETY_STOP.minDeliveries` deliveries, or both rates at or under their
+ * lines.
+ */
+export function findSafetyStopReason(counts: DeliverabilityCounts) {
+  if (counts.deliveries < BROADCAST_SAFETY_STOP.minDeliveries) return
+
+  const metrics = [
+    ["bounce", counts.hardBounces],
+    ["complaint", counts.complaints],
+  ] as const
+
+  for (const [metric, count] of metrics) {
+    const rate = getRate(count, counts.sends)
+    const line = BROADCAST_SAFETY_STOP[metric]
+    if (rate <= line) continue
+
+    return `Its ${SAFETY_STOP_LABELS[metric]} reached ${formatRate(rate)} (${formatNumber(count)} of ${formatNumber(counts.sends)} sent), past the safety stop at ${formatRate(line)}.`
+  }
+}

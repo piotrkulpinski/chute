@@ -1,0 +1,81 @@
+/// Where a broadcast stands. The moves between them are in `@chute/core/broadcasts`.
+enum BroadcastStatus {
+  /// Being written. Agents and people may change it.
+  draft
+  /// Scheduled and waiting for a person to approve it. A change moves it back to `draft`.
+  awaiting_approval
+  /// Approved to send as soon as the sender picks it up.
+  approved
+  /// Approved to send at `scheduledAt`.
+  scheduled
+  /// Its recipients are frozen and the workers send their copies.
+  sending
+  /// Stopped by a person, or because SES paused the account. `statusReason` says why. Only a
+  /// person resumes it.
+  paused
+  /// Every copy left the queue: sent, failed or skipped.
+  sent
+  cancelled
+}
+
+/// A marketing email to a topic's subscribers, written as Markdown with blocks and rendered in the
+/// workspace's layout. Nothing reaches a list until a signed-in person approves it.
+model Broadcast {
+  id             String          @id @default(cuid())
+  subject        String
+  /// The line an inbox shows after the subject.
+  preheader      String?
+  /// Markdown with blocks (button, image, tool card), as `@chute/core/broadcasts` reads it.
+  body           String
+  status         BroadcastStatus @default(draft)
+  /// When to send. Null sends as soon as it is approved.
+  scheduledAt    DateTime?
+  /// The most recipients this send reaches, for a warm-up. Null sends to everyone it selects.
+  warmupCap      Int?
+  /// The segment that narrows the topic's subscribers. A plain id rather than a relation, so
+  /// deleting a segment never quietly widens an approved broadcast to the whole topic: the sender
+  /// pauses a broadcast whose segment is gone. Null sends to every subscriber of the topic.
+  segmentId      String?
+  approvedAt     DateTime?
+  cancelledAt    DateTime?
+  /// Why it paused, for a person to read. Null in every other status.
+  statusReason   String?
+  /// The copy as it went out, rendered once when its recipients were frozen. Each reader's copy
+  /// fills `{{unsubscribe_url}}` with their own link. Null until then.
+  html           String?
+  text           String?
+  /// The content links of the copy, in the order their redirect tokens number them. Each copy
+  /// links to `/click/<token>` on the marketing domain instead, and the redirect forwards only to
+  /// a URL listed here. A later cohort appends, so a number never changes once a copy carries it.
+  links          String[]        @default([])
+  /// How many recipients were frozen, one message each.
+  recipientCount Int?
+  /// When its recipients were frozen and the first copy queued.
+  startedAt      DateTime?
+  /// When its last copy left the queue.
+  sentAt         DateTime?
+  /// The safety stop counts only the copies sent since then. A person's resume sets it when the
+  /// rates are past the stop's lines, so a stop they overrode does not fire again on the same
+  /// copies. Null counts every copy.
+  safetyStopFrom DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The marketing topic whose subscribers get it. Required before it is scheduled.
+  topicId      String?
+  topic        Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  /// The person who approved it. Null until then, or once their account is deleted.
+  approvedById String?
+  approvedBy   User?     @relation(fields: [approvedById], references: [id], onDelete: SetNull)
+
+  messages Message[]
+
+  // The list's filter: a workspace's broadcasts in one status, newest first.
+  @@index([workspaceId, status, createdAt])
+  @@index([topicId])
+  @@index([approvedById])
+  // The sender's tick: broadcasts due to start or still sending.
+  @@index([status, scheduledAt])
+}

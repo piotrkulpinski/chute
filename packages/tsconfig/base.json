@@ -1,0 +1,3 @@
+{
+  "extends": "@underpin/config/tsconfig/base.json"
+}

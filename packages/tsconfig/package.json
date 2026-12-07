@@ -1,0 +1,9 @@
+{
+  "name": "@chute/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "@underpin/config": "1.16.1"
+  }
+}
