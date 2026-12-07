@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_ACCENT_COLOR,
   DEFAULT_FONT_FAMILY,
+  DEFAULT_HEADING_COLOR,
   DefaultLayout,
   type LayoutBranding,
 } from "./default-layout"
@@ -70,7 +71,7 @@ const BROADCAST_LAYOUTS = {
         fontFamily: branding.fontFamily ?? DEFAULT_FONT_FAMILY,
         textColor: branding.textColor ?? "#27272a",
         mutedColor: "#71717a",
-        headingColor: branding.headingColor ?? "#18181b",
+        headingColor: branding.headingColor ?? DEFAULT_HEADING_COLOR,
         linkColor: accentColor,
         borderColor: "#e4e4e7",
         buttonColor: branding.buttonColor ?? accentColor,

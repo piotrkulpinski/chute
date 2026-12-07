@@ -43,7 +43,8 @@ const DEFAULT_LOGO_HEIGHT = 32
 
 const DEFAULT_BACKGROUND_COLOR = "#f4f4f5"
 
-const DEFAULT_HEADING_COLOR = "#18181b"
+/** The heading color when a workspace sets none. */
+export const DEFAULT_HEADING_COLOR = "#18181b"
 
 const CONTAINER_STYLE = {
   backgroundColor: "#ffffff",
