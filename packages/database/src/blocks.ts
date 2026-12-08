@@ -4,6 +4,7 @@ import { getParentDomains } from "@underpin/utils"
 import type { Prisma } from "./generated/client/client"
 import type { BlockAction, BlockKind } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
+import { getPageArgs, type PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 
 /**
@@ -12,13 +13,11 @@ import { escapeLikePattern } from "./search"
  * workspace.
  */
 
-interface ListBlocksOptions {
+interface ListBlocksOptions extends PageOptions {
   action?: BlockAction
   /** Part of the address or the domain. */
   query?: string
   kinds?: BlockKind[]
-  page: number
-  perPage: number
 }
 
 interface CreateBlockOptions {
@@ -114,8 +113,7 @@ export async function listBlocks({ query, action, kinds, page, perPage }: ListBl
       where,
       select: BLOCK_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
+      ...getPageArgs({ page, perPage }),
     }),
     db.block.count({ where }),
   ])

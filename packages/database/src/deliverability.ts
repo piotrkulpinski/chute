@@ -1,7 +1,7 @@
 import type { DeliverabilityCounts } from "@chute/core/deliverability"
 import { isUniqueViolation } from "./errors"
-import { Prisma } from "./generated/client/client"
-import type { RateMetric, SesEnforcementStatus, Stream } from "./generated/client/enums"
+import { Prisma, type SesAccountSnapshot } from "./generated/client/client"
+import type { RateMetric, Stream } from "./generated/client/enums"
 import { db } from "./index"
 
 /**
@@ -39,16 +39,7 @@ export interface WorkspaceStreamCounts extends DeliverabilityCounts {
   stream: Stream
 }
 
-export interface SesAccountSnapshotInput {
-  stream: Stream
-  region: string
-  sendingEnabled: boolean
-  productionAccessEnabled: boolean
-  enforcementStatus: SesEnforcementStatus
-  max24HourSend: number
-  maxSendRate: number
-  sentLast24Hours: number
-}
+export type SesAccountSnapshotInput = Omit<SesAccountSnapshot, "id" | "checkedAt">
 
 interface RateAlertKey {
   workspaceId: string
@@ -57,7 +48,7 @@ interface RateAlertKey {
 }
 
 // The statuses of a message SES accepted. `queued`, `failed` and `skipped` never reached it.
-const SENT_STATUSES = Prisma.sql`('sent', 'delivered', 'bounced', 'complained')`
+export const SENT_STATUSES = Prisma.sql`('sent', 'delivered', 'bounced', 'complained')`
 
 /** One row per workspace, stream and UTC day, with the counts of that day's sends. */
 async function queryCounts({ since, until }: CountsWindow, workspaceId?: string) {

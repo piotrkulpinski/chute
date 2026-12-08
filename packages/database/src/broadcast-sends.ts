@@ -1,5 +1,5 @@
 import { isSubscribed } from "@chute/core/topics"
-import { MINUTE_MS } from "@underpin/utils"
+import { chunk, MINUTE_MS } from "@underpin/utils"
 import { getMatchedEmails } from "./blocks"
 import { Prisma } from "./generated/client/client"
 import { db } from "./index"
@@ -149,9 +149,8 @@ async function listAudience({
 async function getBlockedEmails(emails: readonly string[]) {
   const blocked = new Set<string>()
 
-  for (let index = 0; index < emails.length; index += BLOCK_CHUNK_SIZE) {
-    const chunk = emails.slice(index, index + BLOCK_CHUNK_SIZE)
-    for (const email of await getMatchedEmails("block", chunk)) blocked.add(email)
+  for (const batch of chunk(emails, BLOCK_CHUNK_SIZE)) {
+    for (const email of await getMatchedEmails("block", batch)) blocked.add(email)
   }
 
   return blocked
@@ -270,9 +269,9 @@ export async function freezeBroadcast({
       })
       if (count === 0) return false
 
-      for (let index = 0; index < recipients.length; index += INSERT_CHUNK_SIZE) {
+      for (const batch of chunk(recipients, INSERT_CHUNK_SIZE)) {
         await transaction.message.createMany({
-          data: recipients.slice(index, index + INSERT_CHUNK_SIZE).map(recipient => ({
+          data: batch.map(recipient => ({
             workspaceId,
             stream: "marketing" as const,
             to: recipient.email,

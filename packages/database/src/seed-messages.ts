@@ -1,9 +1,9 @@
-import { DAY_MS, HOUR_MS, MINUTE_MS } from "@underpin/utils"
+import { chunk, DAY_MS, HOUR_MS, MINUTE_MS } from "@underpin/utils"
 import type { Prisma } from "./generated/client/client"
 import type { MessageStatus, Stream } from "./generated/client/enums"
 import { generateId } from "./ids"
 import { db } from "./index"
-import { createWorkspace, findWorkspaceBySlug } from "./workspaces"
+import { getLocalWorkspace } from "./seed-workspace"
 
 /**
  * Fills the `local` workspace with 90 days of made-up mail, so the overview and the messages log
@@ -34,7 +34,6 @@ interface StreamProfile {
   failureRate: number
 }
 
-const WORKSPACE_SLUG = "local"
 const DAYS = 90
 const SEED_KEY_PREFIX = "seed:"
 
@@ -155,9 +154,7 @@ function getTransactionalVolume(day: Date, index: number) {
 const now = new Date()
 const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
 
-const workspace =
-  (await findWorkspaceBySlug(WORKSPACE_SLUG)) ??
-  (await createWorkspace({ name: "Local", slug: WORKSPACE_SLUG }))
+const workspace = await getLocalWorkspace()
 
 const messages: Prisma.MessageCreateManyInput[] = []
 const events: Prisma.EventCreateManyInput[] = []
@@ -233,11 +230,11 @@ await db.message.deleteMany({
   where: { workspaceId: workspace.id, dedupeKey: { startsWith: SEED_KEY_PREFIX } },
 })
 
-for (let start = 0; start < messages.length; start += BATCH_SIZE) {
-  await db.message.createMany({ data: messages.slice(start, start + BATCH_SIZE) })
+for (const batch of chunk(messages, BATCH_SIZE)) {
+  await db.message.createMany({ data: batch })
 }
-for (let start = 0; start < events.length; start += BATCH_SIZE) {
-  await db.event.createMany({ data: events.slice(start, start + BATCH_SIZE) })
+for (const batch of chunk(events, BATCH_SIZE)) {
+  await db.event.createMany({ data: batch })
 }
 
 const sentToday = messages.filter(

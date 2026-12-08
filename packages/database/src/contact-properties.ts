@@ -1,23 +1,14 @@
 import type { ContactProperty } from "./generated/client/client"
-import type { ContactPropertyType } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 
 /** The queries for a workspace's contact property schema. */
 
-interface PropertyKey {
-  workspaceId: string
-  id: string
-}
+type CreateContactPropertyOptions = Pick<
+  ContactProperty,
+  "workspaceId" | "name" | "type" | "label" | "options"
+>
 
-interface CreateContactPropertyOptions {
-  workspaceId: string
-  name: string
-  type: ContactPropertyType
-  label: string
-  options: string[]
-}
-
-interface UpdateContactPropertyOptions extends PropertyKey {
+interface UpdateContactPropertyOptions extends WorkspaceRecordKey {
   label?: string
   options?: string[]
 }
@@ -34,7 +25,7 @@ export async function listContactProperties(workspaceId: string) {
 }
 
 /** A property of the workspace, or undefined. */
-export async function findContactProperty({ workspaceId, id }: PropertyKey) {
+export async function findContactProperty({ workspaceId, id }: WorkspaceRecordKey) {
   const property = await db.contactProperty.findFirst({ where: { id, workspaceId } })
   return property ?? undefined
 }
@@ -109,7 +100,7 @@ export async function updateContactProperty({
  * transaction, so no contact keeps a value the schema does not define. Undefined when the
  * property is gone.
  */
-export async function deleteContactProperty({ workspaceId, id }: PropertyKey) {
+export async function deleteContactProperty({ workspaceId, id }: WorkspaceRecordKey) {
   const property = await findContactProperty({ workspaceId, id })
   if (!property) return
 

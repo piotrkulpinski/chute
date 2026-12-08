@@ -1,14 +1,10 @@
 import { hasOptedOut, isSubscribed } from "@chute/core/topics"
 import { getNewContactStatus } from "./contacts"
+import type { Prisma } from "./generated/client/client"
 import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 
 /** The queries for a workspace's topics and its contacts' subscriptions to them. */
-
-interface TopicKey {
-  workspaceId: string
-  id: string
-}
 
 interface CreateTopicOptions {
   workspaceId: string
@@ -19,7 +15,7 @@ interface CreateTopicOptions {
   defaultSubscribed: boolean
 }
 
-interface UpdateTopicOptions extends TopicKey {
+interface UpdateTopicOptions extends WorkspaceRecordKey {
   name?: string
   /** Null clears it. */
   description?: string | null
@@ -56,12 +52,26 @@ const TOPIC_SELECT = {
   workspaceId: true,
 } as const
 
+/** Oldest first, so the order a person added the topics in holds. */
+const TOPIC_ORDER = [
+  { createdAt: "asc" },
+  { key: "asc" },
+] satisfies Prisma.TopicOrderByWithRelationInput[]
+
+/** The same change to each of these topics. */
+export function getSubscriptionChanges(
+  topics: readonly { id: string }[],
+  status: SubscriptionStatus,
+): SubscriptionChange[] {
+  return topics.map(topic => ({ topicId: topic.id, status }))
+}
+
 /** The workspace's topics, oldest first, so the order a person added them in holds. */
 export async function listTopics(workspaceId: string) {
   return await db.topic.findMany({
     where: { workspaceId, deletedAt: null },
     select: TOPIC_SELECT,
-    orderBy: [{ createdAt: "asc" }, { key: "asc" }],
+    orderBy: TOPIC_ORDER,
   })
 }
 
@@ -116,7 +126,7 @@ export async function updateTopic({ workspaceId, id, name, description }: Update
  * row keeps its key and its subscriptions. A topic created later can then never take the key and
  * count the contacts who unsubscribed as subscribed again. Undefined when the topic is gone.
  */
-export async function deleteTopic({ workspaceId, id }: TopicKey) {
+export async function deleteTopic({ workspaceId, id }: WorkspaceRecordKey) {
   const { count } = await db.topic.updateMany({
     where: { id, workspaceId, deletedAt: null },
     data: { deletedAt: new Date() },
@@ -140,7 +150,7 @@ export async function listContactSubscriptions(workspaceId: string, contact: Sub
         select: { status: true, source: true, changedAt: true },
       },
     },
-    orderBy: [{ createdAt: "asc" }, { key: "asc" }],
+    orderBy: TOPIC_ORDER,
   })
 
   return topics.map(({ subscriptions, ...topic }) => {
@@ -215,6 +225,17 @@ export async function writeSubscriptions(
 }
 
 /**
+ * Locks the workspace's contact for the rest of the caller's transaction, and answers its status,
+ * or undefined when the contact is gone.
+ */
+async function lockContactStatus(transaction: Transaction, workspaceId: string, contactId: string) {
+  const [contact] = await transaction.$queryRaw<{ status: string }[]>`
+    SELECT "status"::text AS status FROM "Contact"
+    WHERE "id" = ${contactId} AND "workspaceId" = ${workspaceId} FOR UPDATE`
+  return contact?.status
+}
+
+/**
  * Sets a contact's subscriptions to the topics named, in one transaction that holds the contact's
  * row. A contact that complained or unsubscribed from everything cannot be subscribed here, since
  * only the contact can take that back: the answer is then its status, and nothing changes. The
@@ -227,14 +248,12 @@ export async function setContactSubscriptions(
   const { workspaceId, contactId, changes } = options
 
   return await db.$transaction(async transaction => {
-    const [contact] = await transaction.$queryRaw<{ status: string }[]>`
-      SELECT "status"::text AS status FROM "Contact"
-      WHERE "id" = ${contactId} AND "workspaceId" = ${workspaceId} FOR UPDATE`
-    if (!contact) return
+    const contactStatus = await lockContactStatus(transaction, workspaceId, contactId)
+    if (contactStatus === undefined) return
 
     const subscribes = changes.some(change => change.status === "subscribed")
-    if (subscribes && hasOptedOut(contact.status)) {
-      return { status: "blocked" as const, contactStatus: contact.status }
+    if (subscribes && hasOptedOut(contactStatus)) {
+      return { status: "blocked" as const, contactStatus }
     }
 
     await writeSubscriptions(transaction, options)
@@ -260,7 +279,7 @@ export async function unsubscribeFromEveryTopic(
     select: { id: true },
   })
 
-  const changes = topics.map(topic => ({ topicId: topic.id, status: "unsubscribed" as const }))
+  const changes = getSubscriptionChanges(topics, "unsubscribed")
   for (const contact of contacts) {
     await writeSubscriptions(transaction, {
       workspaceId,
@@ -284,12 +303,10 @@ export async function unsubscribeFromEverything(
   source: SubscriptionSource,
 ) {
   return await db.$transaction(async transaction => {
-    const [contact] = await transaction.$queryRaw<{ status: string }[]>`
-      SELECT "status"::text AS status FROM "Contact"
-      WHERE "id" = ${contactId} AND "workspaceId" = ${workspaceId} FOR UPDATE`
-    if (!contact) return false
+    const contactStatus = await lockContactStatus(transaction, workspaceId, contactId)
+    if (contactStatus === undefined) return false
 
-    if (contact.status === "active" || contact.status === "pending") {
+    if (contactStatus === "active" || contactStatus === "pending") {
       await transaction.contact.update({
         where: { id: contactId },
         data: { status: "unsubscribed" },
@@ -303,7 +320,7 @@ export async function unsubscribeFromEverything(
     await writeSubscriptions(transaction, {
       workspaceId,
       contactId,
-      changes: topics.map(topic => ({ topicId: topic.id, status: "unsubscribed" as const })),
+      changes: getSubscriptionChanges(topics, "unsubscribed"),
       source,
     })
     return true

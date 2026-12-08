@@ -24,6 +24,12 @@ const db = globalForPrisma.prismaGlobal ?? createClient()
 
 if (env.NODE_ENV === "development") globalForPrisma.prismaGlobal = db
 
+/** A row named by its id, within the workspace that owns it. */
+export interface WorkspaceRecordKey {
+  workspaceId: string
+  id: string
+}
+
 /** The client an interactive transaction hands its callback. */
 export type Transaction = Omit<
   typeof db,

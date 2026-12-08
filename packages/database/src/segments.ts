@@ -11,7 +11,7 @@ import { listContactProperties } from "./contact-properties"
 import { getPropertyConditionSql } from "./contacts"
 import { Prisma } from "./generated/client/client"
 import type { SegmentSortDirection, SegmentSortField } from "./generated/client/enums"
-import { db } from "./index"
+import { db, type WorkspaceRecordKey } from "./index"
 import { listTopics } from "./topics"
 
 /**
@@ -19,11 +19,6 @@ import { listTopics } from "./topics"
  * a tree carries reaches Postgres as a bound parameter. The only SQL the compiler writes itself
  * is its fixed operators and column names.
  */
-
-interface SegmentKey {
-  workspaceId: string
-  id: string
-}
 
 /** What a write sets on a segment. A field left out stays as it is, and a null clears it. */
 interface SegmentFields {
@@ -112,7 +107,7 @@ export async function listSegments(workspaceId: string) {
 }
 
 /** A segment of the workspace, or undefined. */
-export async function findSegment({ workspaceId, id }: SegmentKey) {
+export async function findSegment({ workspaceId, id }: WorkspaceRecordKey) {
   const row = await db.segment.findFirst({ where: { id, workspaceId }, select: SEGMENT_SELECT })
   return row ? toSegment(row) : undefined
 }
@@ -139,7 +134,11 @@ export async function createSegment({ workspaceId, ...fields }: CreateSegmentOpt
  * Changes a segment. The caller checks a new tree first. Undefined when the segment is gone.
  * Throws a unique violation when another segment of the workspace has the new name.
  */
-export async function updateSegment({ workspaceId, id, ...fields }: SegmentKey & SegmentFields) {
+export async function updateSegment({
+  workspaceId,
+  id,
+  ...fields
+}: WorkspaceRecordKey & SegmentFields) {
   const { count } = await db.segment.updateMany({
     where: { id, workspaceId },
     data: getSegmentData(fields),
@@ -150,7 +149,7 @@ export async function updateSegment({ workspaceId, id, ...fields }: SegmentKey &
 }
 
 /** Deletes a segment of the workspace. Undefined when it is gone. */
-export async function deleteSegment(key: SegmentKey) {
+export async function deleteSegment(key: WorkspaceRecordKey) {
   const segment = await findSegment(key)
   if (!segment) return
 
@@ -181,7 +180,7 @@ export async function resolveWorkspaceSegmentFilter(
  * since, and undefined when the segment is.
  */
 export async function findSegmentQuery(
-  key: SegmentKey,
+  key: WorkspaceRecordKey,
   now?: Date,
 ): Promise<{ query: SegmentQuery } | { issues: SegmentIssue[] } | undefined> {
   const segment = await findSegment(key)

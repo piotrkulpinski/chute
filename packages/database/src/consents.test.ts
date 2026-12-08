@@ -4,8 +4,9 @@ import { confirmConsent, deleteUnconfirmedContacts, requestSubscription } from "
 import { createContactProperty } from "./contact-properties"
 import { db } from "./index"
 import { skipWithoutPostgres } from "./test-postgres"
+import { createTestTopics } from "./test-topics"
 import { createTestWorkspace } from "./test-workspace"
-import { createTopic, deleteTopic } from "./topics"
+import { deleteTopic } from "./topics"
 
 const EMAIL = "reader@example.com"
 
@@ -19,20 +20,7 @@ const EVIDENCE = {
 async function createFixture() {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
-    const newsletter = await createTopic({
-      workspaceId,
-      key: "newsletter",
-      name: "Newsletter",
-      kind: "marketing",
-      defaultSubscribed: false,
-    })
-    const weeklyReport = await createTopic({
-      workspaceId,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed: true,
-    })
+    const { newsletter, weeklyReport } = await createTestTopics(workspaceId)
 
     function request(email = EMAIL, topics = [newsletter]) {
       return requestSubscription({

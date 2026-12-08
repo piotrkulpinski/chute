@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { DeliverabilityCounts } from "@chute/core/deliverability"
+import { SENT_STATUSES } from "./deliverability"
 import { Prisma } from "./generated/client/client"
 import { db } from "./index"
 
@@ -41,26 +42,8 @@ interface ClickKey {
   linkIndex: number
 }
 
-interface ResultsRow {
-  recipients: bigint
-  sent: bigint
-  delivered: bigint
-  bounced: bigint
-  complained: bigint
-  clicked: bigint
-  unsubscribed: bigint
-  failed: bigint
-  queued: bigint
-}
-
-interface SafetyRow {
-  sends: bigint
-  deliveries: bigint
-  hardBounces: bigint
-  complaints: bigint
-}
-
-const SENT_STATUSES = Prisma.sql`('sent', 'delivered', 'bounced', 'complained')`
+/** A row of counts as Postgres answers `count(*)`. */
+type BigintCounts<T> = Record<keyof T, bigint>
 
 /** Whether a copy, as `"Message"`, has an event of this type. */
 function hasEventSql(condition: Prisma.Sql) {
@@ -98,7 +81,7 @@ const UNSUBSCRIBED = Prisma.sql`EXISTS (
 
 /** A broadcast's results, counted from its copies and their events. */
 export async function getBroadcastResults(broadcastId: string): Promise<BroadcastResults> {
-  const [row] = await db.$queryRaw<ResultsRow[]>`
+  const [row] = await db.$queryRaw<BigintCounts<BroadcastResults>[]>`
     SELECT
       count(*) AS recipients,
       count(*) FILTER (WHERE "status" IN ${SENT_STATUSES}) AS sent,
@@ -131,7 +114,7 @@ export async function getBroadcastResults(broadcastId: string): Promise<Broadcas
  * and complaints among them.
  */
 export async function getBroadcastSafetyCounts(broadcastId: string): Promise<DeliverabilityCounts> {
-  const [row] = await db.$queryRaw<SafetyRow[]>`
+  const [row] = await db.$queryRaw<BigintCounts<DeliverabilityCounts>[]>`
     SELECT
       count(*) AS sends,
       count(*) FILTER (WHERE ${DELIVERED}) AS deliveries,

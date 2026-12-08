@@ -2,10 +2,10 @@ import type { BlockAction, BlockKind } from "./generated/client/enums"
 import { db } from "./index"
 
 /**
- * Account-wide rows for one test: a block or an allow, a disposable domain and a unique domain to put them on.
- * They belong to no workspace, so deleting a test workspace leaves them: each helper deletes its
- * row when the test ends. Every worktree shares the database, so a test names a domain of its
- * own.
+ * Account-wide rows for one test: a block or an allow, a disposable domain and a unique domain to
+ * put them on. They belong to no workspace, so deleting a test workspace leaves them: each helper
+ * deletes its row when the test ends. Every worktree shares the database, so a test names a
+ * domain of its own.
  */
 
 /** A domain no other test uses, under `.example`, which RFC 2606 reserves. */

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { SegmentCondition, SegmentFilter, SegmentSort } from "@chute/core/segments"
+import { DAY_MS } from "@underpin/utils"
 import { createContactProperty, deleteContactProperty } from "./contact-properties"
 import { isUniqueViolation } from "./errors"
 import type { ContactStatus } from "./generated/client/enums"
@@ -20,7 +21,6 @@ import { createTestWorkspace } from "./test-workspace"
 import { createTopic, deleteTopic } from "./topics"
 
 const NOW = new Date("2026-12-07T12:00:00Z")
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The moment a number of days before `NOW`, as an ISO string. */
 function daysAgo(days: number) {
