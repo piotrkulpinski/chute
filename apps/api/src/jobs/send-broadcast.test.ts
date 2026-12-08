@@ -25,6 +25,7 @@ import { createFakeSesTransport, PERMANENT_FAILURE, TRANSIENT_FAILURE } from "..
 import { createClickToken } from "../lib/link-tokens"
 import type { MarketingAccountState } from "../lib/send-rate"
 import { createTestKey, requestApp } from "../test-api"
+import { tamper } from "../test-tokens"
 import { runBroadcastSend } from "./send-broadcast"
 
 type Failure = Exclude<EmailSendResult, { status: "accepted" }>
@@ -681,7 +682,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
 
     const page = await requestDomain(webVersionUrl)
     const html = await page.text()
-    const tampered = await requestDomain(`${webVersionUrl.slice(0, -1)}A`)
+    const tampered = await requestDomain(tamper(webVersionUrl))
 
     expect(webVersionUrl.startsWith(`https://${fixture.marketingDomain}/view/`)).toBe(true)
     expect(page.status).toBe(200)
@@ -757,7 +758,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
     const [message] = await fixture.listMessages(broadcast.id).then(map => [...map.values()])
     const unknownLink = createClickToken(secret, { messageId: message?.id ?? "", linkIndex: 1 })
 
-    const tampered = await requestDomain(`${clickUrl.slice(0, -1)}A`)
+    const tampered = await requestDomain(tamper(clickUrl))
     const unknown = await requestDomain(getClickUrl(fixture.marketingDomain, unknownLink))
     const elsewhere = await requestDomain(
       clickUrl.replace(fixture.marketingDomain, other.marketingDomain),

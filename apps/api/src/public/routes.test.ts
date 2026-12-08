@@ -10,16 +10,11 @@ import { createConfirmToken } from "../lib/link-tokens"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
 import { createTestKey, requestApp } from "../test-api"
 import { createPublicClient } from "../test-public"
+import { tamper } from "../test-tokens"
 
 const ONE_CLICK: [string, string][] = [["List-Unsubscribe", "One-Click"]]
 
 const TEN_YEARS_MS = 10 * 365 * DAY_MS
-
-/** A token with one character of its signature changed. */
-function tamper(token: string) {
-  const [payload, signature = ""] = token.split(".")
-  return `${payload}.${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`
-}
 
 /** A page's HTML with each run of whitespace collapsed to one space, as a browser reads it. */
 async function readPage(response: Response) {
