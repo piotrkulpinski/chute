@@ -10,20 +10,11 @@ import {
   marketingSchema,
   transactionalSenderSchema,
   type Workspace,
+  useUpdateWorkspace,
 } from "~/lib/workspaces"
 
 interface SendingSectionProps {
   workspace: Workspace
-}
-
-function useUpdateWorkspace() {
-  const queryClient = useQueryClient()
-
-  return useMutation(
-    orpc.workspaces.update.mutationOptions({
-      onSuccess: () => invalidateWorkspaces(queryClient),
-    }),
-  )
 }
 
 function useUpdateSenders() {
