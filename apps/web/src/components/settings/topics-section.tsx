@@ -8,6 +8,7 @@ import { Form } from "@underpin/ui/form"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { RowAction } from "~/components/row-action"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
@@ -142,20 +143,10 @@ interface NewTopicButtonProps {
 
 /** The page header's New topic button and the dialog it opens. */
 export function NewTopicButton({ workspace }: NewTopicButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        New topic…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <NewTopicForm workspace={workspace} onDone={() => setOpen(false)} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New topic…</Button>}>
+      {close => <NewTopicForm workspace={workspace} onDone={close} />}
+    </FormDialogButton>
   )
 }
 

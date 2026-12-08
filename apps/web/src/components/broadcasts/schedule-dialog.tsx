@@ -1,11 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
-import { DisabledReason } from "@underpin/ui/disabled-reason"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { invalidateBroadcasts, scheduleSchema } from "~/lib/broadcasts"
 import { submit, useAppForm } from "~/lib/forms"
@@ -82,23 +80,9 @@ interface ScheduleButtonProps {
 
 /** The Schedule button and the dialog it opens. */
 export function ScheduleButton({ workspace, broadcastId, disabledReason }: ScheduleButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <DisabledReason reason={disabledReason}>
-        <Button onClick={() => setOpen(true)}>Schedule…</Button>
-      </DisabledReason>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <ScheduleForm
-            workspace={workspace}
-            broadcastId={broadcastId}
-            onDone={() => setOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button>Schedule…</Button>} disabledReason={disabledReason}>
+      {close => <ScheduleForm workspace={workspace} broadcastId={broadcastId} onDone={close} />}
+    </FormDialogButton>
   )
 }
