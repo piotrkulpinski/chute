@@ -8,6 +8,7 @@ import { Form } from "@underpin/ui/form"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { RowAction } from "~/components/row-action"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
@@ -131,20 +132,10 @@ interface NewPropertyButtonProps {
 
 /** The page header's New property button and the dialog it opens. */
 export function NewPropertyButton({ workspace }: NewPropertyButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        New property…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <NewPropertyForm workspace={workspace} onDone={() => setOpen(false)} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New property…</Button>}>
+      {close => <NewPropertyForm workspace={workspace} onDone={close} />}
+    </FormDialogButton>
   )
 }
 

@@ -9,18 +9,12 @@ import { parseCsv } from "@chute/core/csv"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
 import { Callout, CalloutText } from "@underpin/ui/callout"
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-} from "@underpin/ui/dialog"
+import { DialogBody, DialogClose, DialogFooter, DialogHeader } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { formatNumber, getErrorMessage } from "@underpin/utils"
 import { type ChangeEvent, useRef, useState } from "react"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { type ContactProperty, contactPropertiesQuery } from "~/lib/contact-properties"
 import { type ContactImportResult, invalidateContacts } from "~/lib/contacts"
@@ -269,19 +263,16 @@ interface ImportContactsButtonProps {
 
 /** The page header's Import button and the dialog it opens. */
 export function ImportContactsButton({ workspace }: ImportContactsButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button variant="secondary" prefix={<UploadIcon />} onClick={() => setOpen(true)}>
-        Import…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="lg">
-          <ImportContactsBody workspace={workspace} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton
+      size="lg"
+      trigger={
+        <Button variant="secondary" prefix={<UploadIcon />}>
+          Import…
+        </Button>
+      }
+    >
+      {() => <ImportContactsBody workspace={workspace} />}
+    </FormDialogButton>
   )
 }

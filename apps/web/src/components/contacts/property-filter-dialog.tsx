@@ -4,11 +4,10 @@ import {
   isValueOperator,
 } from "@chute/core/contact-properties"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
 import { z } from "zod"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { type ContactCondition, formatDay, getOperatorLabel } from "~/lib/contacts"
 import { useAppForm } from "~/lib/forms"
@@ -144,30 +143,23 @@ interface PropertyFilterButtonProps {
 
 /** The toolbar's Property button, which adds one property condition to the table's filters. */
 export function PropertyFilterButton({ properties, onAdd }: PropertyFilterButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button
-        variant="secondary"
-        prefix={<FilterIcon />}
-        disabled={properties.length === 0}
-        onClick={() => setOpen(true)}
-      >
-        Property…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <PropertyFilterForm
-            properties={properties}
-            onAdd={condition => {
-              onAdd(condition)
-              setOpen(false)
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton
+      trigger={
+        <Button variant="secondary" prefix={<FilterIcon />} disabled={properties.length === 0}>
+          Property…
+        </Button>
+      }
+    >
+      {close => (
+        <PropertyFilterForm
+          properties={properties}
+          onAdd={condition => {
+            onAdd(condition)
+            close()
+          }}
+        />
+      )}
+    </FormDialogButton>
   )
 }

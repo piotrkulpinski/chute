@@ -4,13 +4,13 @@ import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { CopySecret } from "@underpin/ui/copy-secret"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { RowAction } from "~/components/row-action"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
@@ -112,20 +112,10 @@ interface NewApiKeyButtonProps {
 
 /** The page header's New API key button and the dialog it opens. */
 export function NewApiKeyButton({ workspace }: NewApiKeyButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        New API key…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <ApiKeyForm workspace={workspace} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New API key…</Button>}>
+      {() => <ApiKeyForm workspace={workspace} />}
+    </FormDialogButton>
   )
 }
 

@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { BLOCK_ACTIONS, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
 import { submit, useAppForm } from "~/lib/forms"
@@ -84,19 +83,9 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
 
 /** The page header's Add button and the dialog it opens. */
 export function NewBlockButton() {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        Add…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <NewBlockForm onDone={() => setOpen(false)} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>Add…</Button>}>
+      {close => <NewBlockForm onDone={close} />}
+    </FormDialogButton>
   )
 }
