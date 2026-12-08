@@ -1,12 +1,14 @@
 import { formatRejectReason, type RejectReason } from "@chute/core/address-checks"
 import { normalizeEmail } from "@chute/core/email"
 import { isSubscribed } from "@chute/core/topics"
+import { getPagination } from "@underpin/utils"
 import { isBlocked } from "./blocks"
 import { upsertContact } from "./contacts"
 import { isUniqueViolation } from "./errors"
 import type { Prisma } from "./generated/client/client"
 import type { MessageStatus, Stream } from "./generated/client/enums"
-import { db } from "./index"
+import { db, type WorkspaceRecordKey } from "./index"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
 
@@ -46,13 +48,11 @@ interface SendTopic {
   defaultSubscribed: boolean
 }
 
-interface MessageKey {
-  workspaceId: string
-  id: string
-}
-
 /** The template key of a broadcast's test copy, which tells it apart from a copy sent to a list. */
 const BROADCAST_TEST_TEMPLATE_KEY = "broadcast-test"
+
+/** Why a broadcast's copy still queued when the broadcast was cancelled never went out. */
+export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
 
 /** The columns a message is answered with. The bodies stay in the database. */
 const MESSAGE_SELECT = {
@@ -287,7 +287,7 @@ export async function createBroadcastTestMessage(
 }
 
 /** A message of the workspace, or undefined. */
-export async function findMessage({ workspaceId, id }: MessageKey) {
+export async function findMessage({ workspaceId, id }: WorkspaceRecordKey) {
   const message = await db.message.findFirst({ where: { id, workspaceId }, select: MESSAGE_SELECT })
   return message ?? undefined
 }
@@ -361,9 +361,6 @@ export async function startMessageAttempt(id: string) {
   return message ?? undefined
 }
 
-/** Why a broadcast's copy still queued when the broadcast was cancelled never went out. */
-export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
-
 /**
  * Records that SES accepted the message, under the id SES gave it. The status moves to `sent`
  * only from `queued`: an SES event that found the message by its tags may already have moved it
@@ -403,7 +400,7 @@ export async function recordMessageError(id: string, reason: string) {
   await db.message.updateMany({ where: { id, status: "queued" }, data: { statusReason: reason } })
 }
 
-interface ListMessagesOptions {
+interface ListMessagesOptions extends PageOptions {
   workspaceId: string
   /** A message id or an SES message id matches exactly. Anything else searches the recipient. */
   query?: string
@@ -413,8 +410,6 @@ interface ListMessagesOptions {
   to?: string
   /** Only messages created at or after this time. */
   since?: Date
-  page: number
-  perPage: number
 }
 
 /** The filters a search adds: an exact id, or part of the recipient's address. */
@@ -459,8 +454,7 @@ export async function listMessages({
       where,
       select: MESSAGE_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
+      ...getPagination({ page, perPage }),
     }),
     db.message.count({ where }),
   ])
@@ -472,7 +466,7 @@ export async function listMessages({
  * A message of the workspace with its bodies and its events, oldest event first, or undefined.
  * An event's raw payload stays out: it repeats the recipient list and the headers.
  */
-export async function findMessageWithEvents({ workspaceId, id }: MessageKey) {
+export async function findMessageWithEvents({ workspaceId, id }: WorkspaceRecordKey) {
   const message = await db.message.findFirst({
     where: { id, workspaceId },
     select: {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp } from "../test-api"
+import { createTestKey, requestApp, requestJson } from "../test-api"
 
 interface ListBody {
   data: { id: string; status: string }[]
@@ -38,33 +38,28 @@ async function createReader() {
   })
 }
 
-async function getJson<T>(path: string, token: string) {
-  const response = await requestApp(path, { token })
-  return { status: response.status, body: (await response.json()) as T }
-}
-
 describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/messages", () => {
   test("lists the workspace's messages with the total, filtered by status", async () => {
     await using reader = await createReader()
     const bounced = await createTestMessage(reader.workspace.id, { status: "bounced" })
     await createTestMessage(reader.workspace.id, { status: "delivered" })
 
-    const all = await getJson<ListBody>(`${reader.path}/messages`, reader.token)
+    const all = await requestJson<ListBody>(`${reader.path}/messages`, { token: reader.token })
     expect(all.status).toBe(200)
     expect(all.body.total).toBe(2)
 
-    const filtered = await getJson<ListBody>(
+    const filtered = await requestJson<ListBody>(
       `${reader.path}/messages?status=bounced&perPage=10`,
-      reader.token,
+      { token: reader.token },
     )
     expect(filtered.body).toEqual({
       data: [expect.objectContaining({ id: bounced.id, status: "bounced" })],
       total: 1,
     })
 
-    const several = await getJson<ListBody>(
+    const several = await requestJson<ListBody>(
       `${reader.path}/messages?status[]=bounced&status[]=delivered`,
-      reader.token,
+      { token: reader.token },
     )
     expect(several.body.total).toBe(2)
   })
@@ -88,9 +83,9 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/messages/{i
       events: [{ type: "bounce", bounceType: "permanent" }],
     })
 
-    const { status, body } = await getJson<DetailBody>(
+    const { status, body } = await requestJson<DetailBody>(
       `${reader.path}/messages/${message.id}`,
-      reader.token,
+      { token: reader.token },
     )
 
     expect(status).toBe(200)
@@ -125,10 +120,9 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
       events: [{ type: "bounce", bounceType: "permanent" }],
     })
 
-    const { status, body } = await getJson<OverviewBody>(
-      `${reader.path}/overview?period=7`,
-      reader.token,
-    )
+    const { status, body } = await requestJson<OverviewBody>(`${reader.path}/overview?period=7`, {
+      token: reader.token,
+    })
 
     expect(status).toBe(200)
     expect(body.period).toBe(7)
@@ -147,7 +141,9 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
   test("keeps the shared SES account figures from an API key", async () => {
     await using reader = await createReader()
 
-    const { body } = await getJson<OverviewBody>(`${reader.path}/overview`, reader.token)
+    const { body } = await requestJson<OverviewBody>(`${reader.path}/overview`, {
+      token: reader.token,
+    })
 
     expect(body.period).toBe(30)
     expect(body.accounts).toEqual([])

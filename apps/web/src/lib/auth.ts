@@ -13,7 +13,7 @@ import { toastFailure } from "~/lib/toast"
  * authenticator app, on the app's own origin at `/api/auth`, so the session cookie is
  * first-party.
  */
-export const authClient = createAuthClient({ plugins: [twoFactorClient()] })
+const authClient = createAuthClient({ plugins: [twoFactorClient()] })
 
 export const { useSession } = authClient
 
@@ -102,6 +102,14 @@ export function readSession() {
   })
 }
 
+/**
+ * Reloads the session into the store, so the guard sees a sign-in before the navigation that
+ * follows it. Better Auth refreshes the store on its own a moment later, too late for that.
+ */
+async function refreshSession() {
+  await sessionStore.get().refetch()
+}
+
 /** What the password step of a sign-in led to: a session, or the code step. */
 type PasswordSignIn = "signedIn" | "codeRequired"
 
@@ -110,16 +118,27 @@ type PasswordSignIn = "signedIn" | "codeRequired"
  * `twoFactorRedirect` with no session, and the code step finishes the sign-in. Better Auth
  * answers a failure as `{ error }`, so it is thrown here for `submit` to place.
  */
-export async function signInWithPassword(value: {
-  email: string
-  password: string
-}): Promise<PasswordSignIn> {
+export async function signInWithPassword(
+  value: z.infer<typeof signInSchema>,
+): Promise<PasswordSignIn> {
   const { data, error } = await authClient.signIn.email(value)
   if (error) throw new Error(error.message ?? "Couldn’t sign in. Try again.")
   if ("twoFactorRedirect" in data && data.twoFactorRedirect) return "codeRequired"
 
   await refreshSession()
   return "signedIn"
+}
+
+/**
+ * Creates the account, which signs it in, and loads the session the guard reads. The API
+ * refuses an address `AUTH_ALLOWED_EMAILS` leaves out.
+ */
+export async function signUp(value: z.output<typeof signUpSchema>) {
+  const { error } = await authClient.signUp.email(value)
+  if (error) throw new Error(error.message ?? "Couldn’t create the account. Try again.")
+
+  await refreshSession()
+  return true
 }
 
 /** The code step of a sign-in, with a code from the app or, when `backup` is set, a backup code. */
@@ -161,14 +180,6 @@ export async function finishTwoFactorSetup(code: string) {
 export async function skipIfSignedIn(target: string | undefined) {
   const { data: session } = await readSession()
   if (session) throw redirect({ href: target ?? "/", replace: true })
-}
-
-/**
- * Reloads the session into the store, so the guard sees a sign-in before the navigation that
- * follows it. Better Auth refreshes the store on its own a moment later, too late for that.
- */
-export async function refreshSession() {
-  await sessionStore.get().refetch()
 }
 
 /**

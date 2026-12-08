@@ -9,6 +9,7 @@ import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { findPreferencesUrl } from "../../lib/preferences"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { contactKeyInput, subscriptionOutput, subscriptionStatus } from "../schemas"
 
 /**
@@ -26,20 +27,8 @@ const changeInput = z.object({
   status: subscriptionStatus,
 })
 
-function getMissingContactError(contact: string) {
-  return new ORPCError("NOT_FOUND", { message: `No contact "${contact}".` })
-}
-
 function isEmailAddress(contact: string) {
   return z.email().safeParse(contact).success
-}
-
-/** The contact the input names, or a 404. */
-async function getContact(workspaceId: string, contact: string) {
-  const found = await findContact({ workspaceId, contact })
-  if (!found) throw getMissingContactError(contact)
-
-  return found
 }
 
 /**
@@ -50,7 +39,7 @@ async function getContact(workspaceId: string, contact: string) {
 async function getOrCreateContact(workspaceId: string, contact: string) {
   const found = await findContact({ workspaceId, contact })
   if (found) return found
-  if (!isEmailAddress(contact)) throw getMissingContactError(contact)
+  if (!isEmailAddress(contact)) throw getNotFoundError("contact", contact)
 
   const result = await upsertContact(workspaceId, { email: contact, source: "api" })
   if ("issues" in result) throw new Error("An upsert without properties is never refused")
@@ -79,7 +68,7 @@ export const subscriptionsRouter = {
       const workspaceId = context.workspace.id
       const contact = await findContact({ workspaceId, contact: input.contact })
       if (contact) return { data: await listContactSubscriptions(workspaceId, contact) }
-      if (!isEmailAddress(input.contact)) throw getMissingContactError(input.contact)
+      if (!isEmailAddress(input.contact)) throw getNotFoundError("contact", input.contact)
 
       return { data: await listDefaultSubscriptions(workspaceId, input.contact) }
     }),
@@ -133,7 +122,7 @@ export const subscriptionsRouter = {
         }),
         source: context.caller.kind === "person" ? "person" : "api",
       })
-      if (!result) throw getMissingContactError(input.contact)
+      if (!result) throw getNotFoundError("contact", input.contact)
       if (result.status === "blocked") {
         throw new ORPCError("CONFLICT", {
           message: `The contact is ${result.contactStatus}, so only the contact can subscribe again.`,
@@ -141,7 +130,9 @@ export const subscriptionsRouter = {
       }
 
       // Read again, as the status may have changed since the contact was first read.
-      const current = await getContact(workspaceId, contact.id)
+      const current = await findContact({ workspaceId, contact: contact.id })
+      if (!current) throw getNotFoundError("contact", contact.id)
+
       return { data: await listContactSubscriptions(workspaceId, current) }
     }),
 

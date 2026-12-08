@@ -1,6 +1,6 @@
-import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader } from "@underpin/ui/card"
 import { formatDateTime } from "@underpin/utils"
+import { StatusBadge } from "~/components/status-badge"
 import { getTimeline, type MessageDetail } from "~/lib/messages"
 
 interface MessageTimelineProps {
@@ -28,9 +28,7 @@ export function MessageTimeline({ message }: MessageTimelineProps) {
             className="flex items-start justify-between gap-4 border-t py-3 first:border-t-0"
           >
             <div className="flex min-w-0 flex-col gap-1">
-              <Badge tone={entry.tone} variant="outline" size="sm" dot className="self-start">
-                {entry.label}
-              </Badge>
+              <StatusBadge label={entry.label} tone={entry.tone} className="self-start" />
               {entry.detail && (
                 <span className="break-words text-ink-muted text-xs">{entry.detail}</span>
               )}

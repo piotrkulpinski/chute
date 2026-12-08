@@ -1,4 +1,6 @@
+import { DAY_MS } from "@underpin/utils"
 import {
+  type ContactPropertyCondition,
   type ContactPropertyDefinition,
   type ContactPropertyOperator,
   resolveContactPropertyConditions,
@@ -53,12 +55,8 @@ export const SEGMENT_SORT_DIRECTIONS = ["asc", "desc"] as const
 type SegmentSortDirection = (typeof SEGMENT_SORT_DIRECTIONS)[number]
 
 /** A condition on a property of the workspace's schema. */
-interface SegmentPropertyCondition {
+interface SegmentPropertyCondition extends ContactPropertyCondition {
   field: "property"
-  property: string
-  operator: ContactPropertyOperator
-  /** Ignored by `exists` and `notExists`. A string is read as the property's type. */
-  value?: string | number | boolean
 }
 
 /**
@@ -130,6 +128,9 @@ export interface SegmentIssue {
   message: string
 }
 
+/** How a resolved date condition compares: the date property operators a date field can end as. */
+type ResolvedDateOperator = Exclude<ContactPropertyOperator, "neq" | "contains">
+
 /** A condition checked against the schema and ready to compile. */
 export type ResolvedSegmentCondition =
   | { field: "property"; condition: ResolvedContactPropertyCondition }
@@ -137,7 +138,7 @@ export type ResolvedSegmentCondition =
   | { field: "status"; statuses: string[]; negate: boolean }
   | {
       field: SegmentDateField
-      operator: "eq" | "gt" | "gte" | "lt" | "lte" | "exists" | "notExists"
+      operator: ResolvedDateOperator
       /** A full ISO string in UTC. */
       value?: string
       /** The end of the day, exclusive, for `eq` on a calendar date. */
@@ -164,8 +165,6 @@ export const SEGMENT_MAX_LIMIT = 10_000_000
 export const SEGMENT_NAME_MAX_LENGTH = 100
 
 export const SEGMENT_DESCRIPTION_MAX_LENGTH = 500
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The date operators each field allows, in the order a menu lists them. */
 const DATE_OPERATORS_BY_FIELD: Record<SegmentDateField, readonly SegmentDateOperator[]> = {
@@ -264,7 +263,7 @@ function resolveDateCondition(
 
   return {
     field,
-    operator: condition.operator as Exclude<ContactPropertyOperator, "neq" | "contains">,
+    operator: condition.operator as ResolvedDateOperator,
     value: typeof condition.value === "string" ? condition.value : undefined,
     until: condition.until,
   }

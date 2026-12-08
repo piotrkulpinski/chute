@@ -1,7 +1,6 @@
 import { isBroadcastCancellable } from "@chute/core/broadcasts"
-import { ORPCError } from "@orpc/client"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, notFound } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
@@ -15,7 +14,7 @@ import { ResultsCard } from "~/components/broadcasts/results-card"
 import { ScheduleButton } from "~/components/broadcasts/schedule-dialog"
 import { TestSendButton } from "~/components/broadcasts/test-send-dialog"
 import { WorkspacePage } from "~/components/layout/workspace-page"
-import { orpc } from "~/lib/api"
+import { orpc, rethrowNotFound } from "~/lib/api"
 import { BROADCAST_STATUS_COPY, broadcastQuery, invalidateBroadcasts } from "~/lib/broadcasts"
 import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
@@ -26,15 +25,10 @@ export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastI
   loader: async ({ params, context }) => {
     const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
 
-    try {
-      await Promise.all([
-        context.queryClient.ensureQueryData(broadcastQuery(workspace.id, params.broadcastId)),
-        context.queryClient.ensureQueryData(topicsQuery(workspace.id)),
-      ])
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    await Promise.all([
+      context.queryClient.ensureQueryData(broadcastQuery(workspace.id, params.broadcastId)),
+      context.queryClient.ensureQueryData(topicsQuery(workspace.id)),
+    ]).catch(rethrowNotFound)
   },
   component: BroadcastPage,
 })

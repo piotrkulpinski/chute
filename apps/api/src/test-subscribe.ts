@@ -1,6 +1,6 @@
 import { db } from "@chute/database"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp } from "./test-api"
+import { createTestKey, requestJson } from "./test-api"
 
 /** A workspace and key set up for double opt-in, for the subscribe and confirm suites. */
 
@@ -43,15 +43,10 @@ export async function createSubscribeClient() {
     const { token } = await createTestKey(workspaceId, ["contacts"])
 
     async function subscribe(body: object) {
-      const response = await requestApp(
+      return await requestJson<SubscribeBody>(
         `/v1/workspaces/${fixture.workspace.slug}/contacts/subscribe`,
-        {
-          method: "POST",
-          token,
-          body,
-        },
+        { method: "POST", token, body },
       )
-      return { status: response.status, body: (await response.json()) as SubscribeBody }
     }
 
     /** The token in the confirmation link of a stored message. */

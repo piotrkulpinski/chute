@@ -1,6 +1,7 @@
 import {
   type ContactPropertiesPatch,
   type ContactPropertyIssue,
+  mergeContactProperties,
   validateContactProperties,
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
@@ -12,6 +13,7 @@ import {
   type Contact,
   CONTACT_SELECT,
   type ContactInput,
+  lockContactByEmail,
   type StoredContact,
   toContact,
 } from "./contacts"
@@ -20,7 +22,7 @@ import { Prisma } from "./generated/client/client"
 import type { ContactStatus } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
 import { findSuppression } from "./suppression-checks"
-import { writeSubscriptions } from "./topics"
+import { getSubscriptionChanges, writeSubscriptions } from "./topics"
 
 /**
  * The queries for consent and double opt-in. A request through an app's form stores a `Consent`
@@ -192,7 +194,7 @@ function getNewContactData(
     email,
     firstName: input.firstName ?? null,
     lastName: input.lastName ?? null,
-    properties: Object.fromEntries(Object.entries(properties).filter(entry => entry[1] !== null)),
+    properties: mergeContactProperties({}, properties),
     source: input.source,
   }
 }
@@ -263,7 +265,7 @@ async function writeImmediateSubscription(
   await writeSubscriptions(transaction, {
     workspaceId,
     contactId: contact.id,
-    changes: topics.map(topic => ({ topicId: topic.id, status: "subscribed" as const })),
+    changes: getSubscriptionChanges(topics, "subscribed"),
     source: "api",
   })
 
@@ -282,8 +284,7 @@ async function writeRequest(
   const { workspaceId, contact: input, topics, evidence } = options
   const email = normalizeEmail(input.email)
 
-  await transaction.$queryRaw`
-    SELECT 1 FROM "Contact" WHERE "workspaceId" = ${workspaceId} AND "email" = ${email} FOR UPDATE`
+  await lockContactByEmail(transaction, workspaceId, email)
 
   // Checked first, so a request can never send a confirmation to a bounced or complaining address.
   if (await isSuppressed(transaction, workspaceId, email)) return { result: "suppressed" }
@@ -453,8 +454,8 @@ export async function confirmConsent(options: ConfirmConsentOptions): Promise<Co
       workspaceId,
       contactId,
       changes: [
-        ...subscribed.map(topic => ({ topicId: topic.id, status: "subscribed" as const })),
-        ...unsubscribed.map(topic => ({ topicId: topic.id, status: "unsubscribed" as const })),
+        ...getSubscriptionChanges(subscribed, "subscribed"),
+        ...getSubscriptionChanges(unsubscribed, "unsubscribed"),
       ],
       source: "confirmation",
     })

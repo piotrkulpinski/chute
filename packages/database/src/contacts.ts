@@ -7,11 +7,13 @@ import {
   validateContactProperties,
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
+import { getPagination } from "@underpin/utils"
 import { listContactProperties } from "./contact-properties"
 import { isUniqueViolation } from "./errors"
 import { Prisma } from "./generated/client/client"
 import type { ContactStatus, SuppressionReason } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
 
@@ -132,8 +134,8 @@ const SUPPRESSED_STATUSES: Partial<Record<SuppressionReason, ContactStatus>> = {
 /**
  * The status a new contact at the address starts in. An address suppressed by a complaint starts
  * `complained`, so no topic counts it, even when the complaint arrived before the contact did. An
- * address with an account-wide bounce starts `bounced`.
- * Runs inside the caller's transaction when it passes one.
+ * address with an account-wide bounce starts `bounced`. Runs inside the caller's transaction when
+ * it passes one.
  */
 export async function getNewContactStatus(
   workspaceId: string,
@@ -144,6 +146,20 @@ export async function getNewContactStatus(
   if (!suppression) return "active"
 
   return SUPPRESSED_STATUSES[suppression.reason] ?? "active"
+}
+
+/**
+ * Locks the workspace's contact at the address for the rest of the caller's transaction, and
+ * answers its id, or undefined when the address has no contact. Expects a normalized address.
+ */
+export async function lockContactByEmail(
+  transaction: Transaction,
+  workspaceId: string,
+  email: string,
+) {
+  const [contact] = await transaction.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Contact" WHERE "workspaceId" = ${workspaceId} AND "email" = ${email} FOR UPDATE`
+  return contact?.id
 }
 
 /**
@@ -159,8 +175,7 @@ async function writeContact(
 ): Promise<WriteResult> {
   const email = normalizeEmail(input.email)
 
-  await transaction.$queryRaw`
-    SELECT 1 FROM "Contact" WHERE "workspaceId" = ${workspaceId} AND "email" = ${email} FOR UPDATE`
+  await lockContactByEmail(transaction, workspaceId, email)
   const current = await transaction.contact.findUnique({
     where: { workspaceId_email: { workspaceId, email } },
     select: CONTACT_SELECT,
@@ -391,10 +406,7 @@ export async function countContacts(filter: ContactFilter) {
   return Number(row?.count ?? 0)
 }
 
-interface ListContactsOptions extends ContactFilter {
-  page: number
-  perPage: number
-}
+interface ListContactsOptions extends ContactFilter, PageOptions {}
 
 /**
  * The workspace's contacts, newest first, one page at a time, with how many match across every
@@ -402,11 +414,12 @@ interface ListContactsOptions extends ContactFilter {
  * since Prisma's JSON filters cannot say "has no value" or compare a date.
  */
 export async function listContacts({ page, perPage, ...filter }: ListContactsOptions) {
+  const { skip, take } = getPagination({ page, perPage })
   const [rows, total] = await Promise.all([
     db.$queryRaw<StoredContact[]>`
       SELECT ${CONTACT_COLUMNS} FROM "Contact" WHERE ${getFilterSql(filter)}
       ORDER BY "createdAt" DESC, "id" DESC
-      LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`,
+      LIMIT ${take} OFFSET ${skip}`,
     countContacts(filter),
   ])
 

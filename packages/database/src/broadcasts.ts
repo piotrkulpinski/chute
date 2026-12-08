@@ -5,23 +5,19 @@ import {
   SEGMENT_HOLDING_BROADCAST_STATUSES,
 } from "@chute/core/broadcasts"
 import { findSafetyStopReason } from "@chute/core/deliverability"
-import { MINUTE_MS } from "@underpin/utils"
+import { getPagination, MINUTE_MS } from "@underpin/utils"
 import { getBroadcastSafetyCounts } from "./broadcast-results"
 import type { Prisma } from "./generated/client/client"
 import type { BroadcastStatus } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 import { CANCELLED_COPY_REASON } from "./messages"
+import type { PageOptions } from "./pagination"
 
 /**
  * The queries for a workspace's broadcasts. Each move between statuses is one conditional
  * update, so two callers racing on one broadcast never both win: the loser learns the status it
  * found instead.
  */
-
-interface BroadcastKey {
-  workspaceId: string
-  id: string
-}
 
 /** What a draft holds besides its body. A null clears a field. */
 interface BroadcastFields {
@@ -40,14 +36,12 @@ interface CreateBroadcastOptions extends BroadcastFields {
   body: string
 }
 
-interface ListBroadcastsOptions {
+interface ListBroadcastsOptions extends PageOptions {
   workspaceId: string
   statuses?: BroadcastStatus[]
-  page: number
-  perPage: number
 }
 
-interface ApproveBroadcastOptions extends BroadcastKey {
+interface ApproveBroadcastOptions extends WorkspaceRecordKey {
   userId: string
   /**
    * The `updatedAt` of the version the person approved. A broadcast changed since answers
@@ -99,7 +93,10 @@ export async function createBroadcast(options: CreateBroadcastOptions) {
 }
 
 /** A broadcast of the workspace with its body, or undefined. */
-export async function findBroadcast({ workspaceId, id }: BroadcastKey, client: Transaction = db) {
+export async function findBroadcast(
+  { workspaceId, id }: WorkspaceRecordKey,
+  client: Transaction = db,
+) {
   const broadcast = await client.broadcast.findFirst({
     where: { id, workspaceId },
     select: BROADCAST_SELECT,
@@ -125,8 +122,7 @@ export async function listBroadcasts({
       where,
       select: BROADCAST_SUMMARY_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
+      ...getPagination({ page, perPage }),
     }),
     db.broadcast.count({ where }),
   ])
@@ -139,7 +135,7 @@ export async function listBroadcasts({
  * changed since), and answers it after the move, or why the move did not happen.
  */
 async function moveBroadcast(
-  { workspaceId, id }: BroadcastKey,
+  { workspaceId, id }: WorkspaceRecordKey,
   from: readonly BroadcastStatus[],
   data: Prisma.BroadcastUncheckedUpdateManyInput,
   updatedAt?: Date,
@@ -163,7 +159,7 @@ async function moveBroadcast(
  * approves only what was scheduled, so a change needs a new request. A call that changes no
  * field leaves the broadcast and its request as they are.
  */
-export async function updateBroadcast(key: BroadcastKey, fields: BroadcastFields) {
+export async function updateBroadcast(key: WorkspaceRecordKey, fields: BroadcastFields) {
   if (Object.values(fields).every(value => value === undefined)) {
     const broadcast = await findBroadcast(key)
     if (!broadcast) return { error: "not_found" as const }
@@ -182,7 +178,7 @@ export async function updateBroadcast(key: BroadcastKey, fields: BroadcastFields
  * `notify` queues the approval notice in the same transaction, so a request never waits unseen.
  */
 export async function scheduleBroadcast(
-  key: BroadcastKey,
+  key: WorkspaceRecordKey,
   scheduledAt: Date | null,
   notify: (transaction: Transaction, broadcastId: string) => Promise<unknown>,
 ) {
@@ -226,7 +222,7 @@ const CANCEL_TIMEOUT_MS = 2 * MINUTE_MS
  * Cancels a broadcast that has not started sending, or one that is paused. The copies a paused
  * one still had queued fail with the reason, in the same transaction, so none goes out later.
  */
-export async function cancelBroadcast(key: BroadcastKey) {
+export async function cancelBroadcast(key: WorkspaceRecordKey) {
   return await db.$transaction(
     async transaction => {
       const move = await moveBroadcast(
@@ -255,7 +251,7 @@ export async function cancelBroadcast(key: BroadcastKey) {
  * to read.
  */
 export async function pauseBroadcast(
-  key: BroadcastKey,
+  key: WorkspaceRecordKey,
   reason: string,
   from: readonly BroadcastStatus[] = ["sending"],
 ) {
@@ -269,7 +265,7 @@ export async function pauseBroadcast(
  * only the copies sent from now. Otherwise the count goes on, so a pause for another reason never
  * resets the copies the stop has seen.
  */
-export async function resumeBroadcast(key: BroadcastKey) {
+export async function resumeBroadcast(key: WorkspaceRecordKey) {
   const current = await findBroadcast(key)
   if (!current) return { error: "not_found" as const }
 
@@ -312,7 +308,7 @@ export async function listSegmentHoldingBroadcasts(workspaceId: string, segmentI
   })
 }
 
-interface ExtendBroadcastOptions extends BroadcastKey {
+interface ExtendBroadcastOptions extends WorkspaceRecordKey {
   userId: string
   /** The new cap, above the recipients the broadcast already reached. */
   warmupCap: number

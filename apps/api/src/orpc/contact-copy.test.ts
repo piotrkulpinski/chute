@@ -4,7 +4,7 @@ import { createContactProperty } from "@chute/database/contact-properties"
 import { createTestDisposableDomain, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp } from "../test-api"
+import { createTestKey, requestJson } from "../test-api"
 
 interface CopyBody {
   dryRun: boolean
@@ -42,12 +42,11 @@ async function createCopyClient() {
     const { token } = await createTestKey(workspaceId, ["admin"])
 
     async function copy(body: object, key = token) {
-      const response = await requestApp(`/v1/workspaces/${fixture.workspace.slug}/contacts/copy`, {
+      return await requestJson<CopyBody>(`/v1/workspaces/${fixture.workspace.slug}/contacts/copy`, {
         method: "POST",
         token: key,
         body: { topics: ["newsletter"], ...body },
       })
-      return { status: response.status, body: (await response.json()) as CopyBody }
     }
 
     return { ...fixture, workspaceId, copy }

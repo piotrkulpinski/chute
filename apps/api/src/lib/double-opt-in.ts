@@ -46,8 +46,8 @@ interface ConfirmSubscriptionOptions {
   now?: Date
 }
 
-/** What a confirmation link names, once its token is checked. */
-interface ConfirmTarget {
+/** The consent request a confirmation link names, once its token is checked. */
+interface ConsentTarget {
   consentId: string
   isExpired: boolean
 }
@@ -116,11 +116,11 @@ export async function sendConfirmationEmail({
 }
 
 /** Checks the token against the workspace's secret and reads the request it names. */
-async function findConfirmTarget(
+async function findConsentTarget(
   workspaceId: string,
   token: string,
   now: Date,
-): Promise<ConfirmTarget | undefined> {
+): Promise<ConsentTarget | undefined> {
   const secret = await findWorkspaceTokenSecret(workspaceId)
   if (secret === undefined) return
 
@@ -139,7 +139,7 @@ export async function checkConfirmLink({
   token,
   now = new Date(),
 }: ConfirmSubscriptionOptions): Promise<ConfirmLinkCheck> {
-  const target = await findConfirmTarget(workspaceId, token, now)
+  const target = await findConsentTarget(workspaceId, token, now)
   if (!target) return { result: "invalid" }
 
   const check = await checkConsent({ workspaceId, ...target })
@@ -159,7 +159,7 @@ export async function confirmSubscription({
   token,
   now = new Date(),
 }: ConfirmSubscriptionOptions): Promise<ConfirmSubscriptionResult> {
-  const target = await findConfirmTarget(workspaceId, token, now)
+  const target = await findConsentTarget(workspaceId, token, now)
   if (!target) return { result: "invalid" }
 
   const confirmation = await confirmConsent({ workspaceId, ...target })

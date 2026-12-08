@@ -33,17 +33,17 @@ export const workspaceDetailsSchema = z.object({
   slug: z.string().refine(isWorkspaceSlug, WORKSPACE_SLUG_RULE),
 })
 
-/**
- * The public pages form in a workspace's settings. An empty field clears the value, so each
- * parses to null.
- */
+/** An optional domain field. An empty one clears the value, so it parses to null. */
+const optionalDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(domain => domain === "" || isPublicDomain(domain), PUBLIC_DOMAIN_RULE)
+  .transform(domain => domain || null)
+
+/** The public pages form in a workspace's settings. An empty field parses to null. */
 export const publicPagesSchema = z.object({
-  publicDomain: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine(domain => domain === "" || isPublicDomain(domain), PUBLIC_DOMAIN_RULE)
-    .transform(domain => domain || null),
+  publicDomain: optionalDomain,
   confirmRedirectUrl: z
     .string()
     .trim()
@@ -70,12 +70,7 @@ export const transactionalSenderSchema = z.object({
 export const marketingSchema = z.object({
   marketingFrom: optionalMailbox,
   marketingReplyTo: optionalMailbox,
-  marketingDomain: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine(domain => domain === "" || isPublicDomain(domain), PUBLIC_DOMAIN_RULE)
-    .transform(domain => domain || null),
+  marketingDomain: optionalDomain,
 })
 
 /** Every workspace the signed-in person reaches, by name. */

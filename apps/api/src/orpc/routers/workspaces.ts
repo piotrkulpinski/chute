@@ -11,7 +11,12 @@ import { BROADCAST_LAYOUT_KEYS } from "@chute/layouts/broadcast-email"
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { isPrivateHost } from "../../lib/public-host"
-import { authedProcedure, personProcedure, workspaceMiddleware } from "../procedures"
+import {
+  adminProcedure,
+  authedProcedure,
+  personProcedure,
+  workspaceMiddleware,
+} from "../procedures"
 import {
   confirmRedirectUrl,
   mailbox,
@@ -139,8 +144,8 @@ export const workspacesRouter = {
   // Off the MCP server: a new slug breaks every app and URL that names the old one, and a new
   // public domain breaks every link in the emails already sent, so a person changes them on
   // purpose rather than an agent on the way to something else.
-  update: authedProcedure
-    .meta({ scope: "admin", mcp: false })
+  update: adminProcedure
+    .meta({ mcp: false })
     .route({
       method: "PATCH",
       path: "/workspaces/{workspace}",

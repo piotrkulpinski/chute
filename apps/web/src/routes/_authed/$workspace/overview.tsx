@@ -1,5 +1,10 @@
 import { DEFAULT_OVERVIEW_PERIOD, formatRate, RATE_THRESHOLDS } from "@chute/core/deliverability"
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  type UseQueryResult,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
@@ -67,6 +72,32 @@ function OverviewSkeleton() {
   )
 }
 
+interface OverviewContentProps {
+  overview: UseQueryResult<Overview>
+}
+
+function OverviewContent({ overview }: OverviewContentProps) {
+  if (overview.isPending) return <OverviewSkeleton />
+  if (overview.isError) {
+    return <ErrorState title="Couldn’t load the overview" onRetry={() => void overview.refetch()} />
+  }
+
+  return (
+    <>
+      <RateCallout overview={overview.data} />
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <SendsChart overview={overview.data} />
+        <AccountsCard accounts={overview.data.accounts} />
+      </div>
+
+      {overview.data.streams.map(stream => (
+        <StreamCard key={stream.stream} stream={stream} />
+      ))}
+    </>
+  )
+}
+
 function OverviewPage() {
   const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
@@ -98,24 +129,7 @@ function OverviewPage() {
         />
       }
     >
-      {overview.isPending ? (
-        <OverviewSkeleton />
-      ) : overview.isError ? (
-        <ErrorState title="Couldn’t load the overview" onRetry={() => void overview.refetch()} />
-      ) : (
-        <>
-          <RateCallout overview={overview.data} />
-
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <SendsChart overview={overview.data} />
-            <AccountsCard accounts={overview.data.accounts} />
-          </div>
-
-          {overview.data.streams.map(stream => (
-            <StreamCard key={stream.stream} stream={stream} />
-          ))}
-        </>
-      )}
+      <OverviewContent overview={overview} />
     </WorkspacePage>
   )
 }

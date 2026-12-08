@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { createTestKey, requestApp, requestRpc, signUpTestPerson } from "../test-api"
 
 interface SuppressionBody {
   id: string
@@ -59,10 +59,10 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestApp("/rpc/suppressions/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { workspace: fixture.workspace.id, id: fixture.suppression.id, note: "  " } },
+    const response = await requestRpc("suppressions/remove", person.cookie, {
+      workspace: fixture.workspace.id,
+      id: fixture.suppression.id,
+      note: "  ",
     })
 
     expect(response.status).toBe(400)
@@ -76,16 +76,10 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestApp("/rpc/suppressions/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: {
-        json: {
-          workspace: fixture.workspace.id,
-          id: fixture.suppression.id,
-          note: "Mailbox fixed",
-        },
-      },
+    const response = await requestRpc("suppressions/remove", person.cookie, {
+      workspace: fixture.workspace.id,
+      id: fixture.suppression.id,
+      note: "Mailbox fixed",
     })
 
     expect(response.status).toBe(200)

@@ -3,7 +3,7 @@ import { db } from "@chute/database"
 import { createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface BlockBody {
   id: string
@@ -21,11 +21,10 @@ async function createAdmin() {
     const created: string[] = []
 
     async function postBlock(body: object) {
-      const response = await requestApp("/v1/blocks", { method: "POST", token, body })
-      const block = (await response.json()) as BlockBody
-      if (response.ok) created.push(block.id)
+      const response = await requestJson<BlockBody>("/v1/blocks", { method: "POST", token, body })
+      if (response.status < 300) created.push(response.body.id)
 
-      return { status: response.status, body: block }
+      return response
     }
 
     return {
@@ -86,10 +85,10 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
 
     const blocked = await admin.postBlock({ kind: "domain", value: domain })
     const refused = await admin.postBlock({ action: "allow", kind: "domain", value: domain })
-    const allowed = await requestApp("/rpc/blocks/create", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { action: "allow", kind: "domain", value: domain } },
+    const allowed = await requestRpc("blocks/create", person.cookie, {
+      action: "allow",
+      kind: "domain",
+      value: domain,
     })
     const allows = await requestApp(`/v1/blocks?query=${domain}&action=allow`, {
       token: admin.token,
@@ -141,11 +140,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
       method: "DELETE",
       token: admin.token,
     })
-    const removed = await requestApp("/rpc/blocks/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { id: block.id } },
-    })
+    const removed = await requestRpc("blocks/remove", person.cookie, { id: block.id })
 
     expect(refused.status).toBe(403)
     expect(removed.status).toBe(200)
@@ -156,11 +151,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
     await using person = await signUpTestPerson()
     const value = `jane@${createTestDomain()}`
 
-    const response = await requestApp("/rpc/blocks/create", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { kind: "address", value } },
-    })
+    const response = await requestRpc("blocks/create", person.cookie, { kind: "address", value })
 
     try {
       expect(response.status).toBe(200)

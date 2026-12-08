@@ -5,7 +5,7 @@ import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { DisabledReason } from "@underpin/ui/disabled-reason"
 import { FactsCard } from "@underpin/ui/facts-card"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { formatDateTime, formatNumber, toError } from "@underpin/utils"
 import { type ReactNode, useState } from "react"
 import { toast } from "sonner"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
@@ -67,7 +67,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
    */
   async function handleApproveError(error: unknown) {
     if (!(error instanceof ORPCError) || error.code !== "CONFLICT") {
-      toastError(error as Error)
+      toastError(toError(error))
       return
     }
 
@@ -84,7 +84,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
   }
 
   const isWaiting = broadcast.status === "awaiting_approval"
-  const blocked = broadcast.sendIssues.length > 0
+  const isBlocked = broadcast.sendIssues.length > 0
   const isLate =
     broadcast.scheduledAt !== null && new Date(broadcast.scheduledAt).getTime() <= openedAt
   const approveReason =
@@ -106,7 +106,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {blocked && (
+      {isBlocked && (
         <Callout tone="warning">
           <CalloutText>{broadcast.sendIssues.join(" ")}</CalloutText>
         </Callout>

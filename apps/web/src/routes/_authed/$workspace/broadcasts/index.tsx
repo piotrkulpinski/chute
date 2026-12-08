@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
@@ -79,11 +79,7 @@ function BroadcastsPage() {
   const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
   useDocumentTitle(`Broadcasts · ${workspace.name}`)
 
-  const broadcasts = useQuery({
-    ...broadcastsQuery(workspace.id, search),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
-  })
+  const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
 
   return (
     <WorkspacePage

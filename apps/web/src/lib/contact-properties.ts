@@ -7,7 +7,7 @@ import {
   isContactPropertyName,
 } from "@chute/core/contact-properties"
 import type { QueryClient } from "@tanstack/react-query"
-import { slugify } from "@underpin/utils"
+import { slugify, uniqBy } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
@@ -46,10 +46,7 @@ export function parseOptions(text: string) {
     .split("\n")
     .map(option => option.trim())
     .filter(Boolean)
-  return options.filter(
-    (option, index) =>
-      options.findIndex(other => other.toLowerCase() === option.toLowerCase()) === index,
-  )
+  return uniqBy(options, option => option.toLowerCase())
 }
 
 const label = z

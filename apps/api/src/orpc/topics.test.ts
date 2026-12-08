@@ -3,7 +3,7 @@ import { db } from "@chute/database"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { app } from "../app"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { createTestKey, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface TopicBody {
   id: string
@@ -26,8 +26,7 @@ async function createClient() {
     const path = `/v1/workspaces/${fixture.workspace.slug}`
 
     async function send<T>(method: string, suffix: string, body?: unknown, sendToken = token) {
-      const response = await requestApp(`${path}${suffix}`, { method, token: sendToken, body })
-      return { status: response.status, body: (await response.json()) as T }
+      return await requestJson<T>(`${path}${suffix}`, { method, token: sendToken, body })
     }
 
     return { ...fixture, token, send }
@@ -107,10 +106,9 @@ describe.skipIf(skipWithoutPostgres)("topics", () => {
     const created = await client.send<TopicBody>("POST", "/topics", NEWSLETTER)
 
     async function deleteAsPerson() {
-      return await requestApp("/rpc/topics/delete", {
-        method: "POST",
-        headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-        body: { json: { workspace: client.workspace.id, id: created.body.id } },
+      return await requestRpc("topics/delete", person.cookie, {
+        workspace: client.workspace.id,
+        id: created.body.id,
       })
     }
 

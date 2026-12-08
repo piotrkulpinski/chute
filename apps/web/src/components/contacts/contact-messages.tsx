@@ -8,9 +8,10 @@ import { formatDateTime, formatNumber } from "@underpin/utils"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { type Contact, contactMessagesQuery } from "~/lib/contacts"
 import { MessagesIcon } from "~/lib/icons"
+import type { Workspace } from "~/lib/workspaces"
 
 interface ContactMessagesProps {
-  workspace: { id: string; slug: string }
+  workspace: Pick<Workspace, "id" | "slug">
   contact: Contact
 }
 

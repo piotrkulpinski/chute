@@ -2,14 +2,12 @@ import { findMailboxDomain, normalizeEmail, parseMailbox } from "@chute/core/ema
 import { getStatusesBefore } from "@chute/core/message-status"
 import { isUniqueViolation } from "./errors"
 import type { Prisma } from "./generated/client/client"
-import type { Stream } from "./generated/client/enums"
+import type { BounceType, EventType, Stream } from "./generated/client/enums"
 import { db } from "./index"
 import { findSuppressionWorkspaceId } from "./suppression-checks"
 import { applySuppressionEffects, raiseSuppressions } from "./suppressions"
 
-type SesEventType = "delivery" | "bounce" | "complaint"
-
-type BounceType = "permanent" | "transient" | "undetermined"
+type SesEventType = Extract<EventType, "delivery" | "bounce" | "complaint">
 
 /** What SES says about the email an event is about, whichever app sent it. */
 export interface SesMailInput {

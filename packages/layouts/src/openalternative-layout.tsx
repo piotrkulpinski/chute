@@ -10,7 +10,9 @@ import {
   Section,
   Text,
 } from "@react-email/components"
-import type { BroadcastLayoutProps, BroadcastTheme } from "./broadcast-markdown"
+import type { BroadcastTheme } from "./broadcast-markdown"
+import type { BroadcastLayoutProps, LayoutBranding } from "./default-layout"
+import { LayoutFooterLinks } from "./layout-footer"
 
 /**
  * The broadcast layout in OpenAlternative's brand: the site's logo over a white page, Inter with
@@ -39,13 +41,13 @@ const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px",
 const FOOTER_LINK_STYLE = { color: MUTED_COLOR, textDecoration: "underline" }
 
 /** The colors and type OpenAlternative's Markdown and blocks use. A branding accent replaces the link color. */
-export function getOpenAlternativeTheme(accentColor: string | undefined): BroadcastTheme {
+export function getOpenAlternativeTheme(branding: LayoutBranding): BroadcastTheme {
   return {
     fontFamily: FONT_FAMILY,
     textColor: "#1f1f1f",
     mutedColor: MUTED_COLOR,
     headingColor: "#0a0a0a",
-    linkColor: accentColor ?? PRIMARY_COLOR,
+    linkColor: branding.accentColor ?? PRIMARY_COLOR,
     borderColor: "#e0e0e0",
     buttonColor: "#0a0a0a",
     buttonTextColor: "#fafafa",
@@ -89,20 +91,12 @@ export function OpenAlternativeLayout({
               {`You get this email because you subscribed to the ${branding.name} newsletter.`}
             </Text>
             {branding.footerAddress && <Text style={FOOTER_STYLE}>{branding.footerAddress}</Text>}
-            {webVersionUrl && (
-              <Text style={FOOTER_STYLE}>
-                <Link href={webVersionUrl} style={FOOTER_LINK_STYLE}>
-                  View in your browser
-                </Link>
-              </Text>
-            )}
-            {unsubscribeUrl && (
-              <Text style={FOOTER_STYLE}>
-                <Link href={unsubscribeUrl} style={FOOTER_LINK_STYLE}>
-                  Unsubscribe
-                </Link>
-              </Text>
-            )}
+            <LayoutFooterLinks
+              webVersionUrl={webVersionUrl}
+              unsubscribeUrl={unsubscribeUrl}
+              textStyle={FOOTER_STYLE}
+              linkStyle={FOOTER_LINK_STYLE}
+            />
           </Section>
         </Container>
       </Body>

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
@@ -113,11 +113,7 @@ function ContactsPage() {
   const properties = useQuery(contactPropertiesQuery(workspace.id))
   useDocumentTitle(`Contacts · ${workspace.name}`)
 
-  const contacts = useQuery({
-    ...contactsQuery(workspace.id, search),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
-  })
+  const contacts = useQuery(contactsQuery(workspace.id, search))
 
   return (
     <WorkspacePage

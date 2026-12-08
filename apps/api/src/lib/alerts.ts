@@ -100,6 +100,9 @@ export function getAlertSenders(): AlertSender[] {
   return senders
 }
 
+/** The channels every job posts to, read from the env once. */
+export const ALERT_SENDERS = getAlertSenders()
+
 /**
  * Logs the alert and posts it to every channel. A channel that fails is logged and the others
  * still get it, so one broken webhook never silences the rest. True when at least one channel

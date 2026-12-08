@@ -3,6 +3,7 @@ import { RPCLink } from "@orpc/client/fetch"
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins"
 import type { RouterClient } from "@orpc/server"
 import { createTanstackQueryUtils } from "@orpc/tanstack-query"
+import { notFound } from "@tanstack/react-router"
 import type { AppRouter } from "~/lib/api-contract"
 
 /**
@@ -31,4 +32,13 @@ export function isRetryable(failureCount: number, error: unknown) {
   if (!(error instanceof ORPCError)) return failureCount < NETWORK_RETRIES
   if (error.status >= 400 && error.status < 500) return false
   return failureCount < 1
+}
+
+/**
+ * Rethrows a loader's failed request, with a `NOT_FOUND` answer as the router's 404, so the page
+ * shows the not-found screen rather than an error: `ensureQueryData(...).catch(rethrowNotFound)`.
+ */
+export function rethrowNotFound(error: unknown): never {
+  if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
+  throw error
 }

@@ -1,15 +1,20 @@
 import { type BroadcastSegment, parseBroadcastBody } from "@chute/core/broadcasts"
 import { Button, Column, Img, Link, render, Row, Section, Text } from "@react-email/components"
+import { isKeyInObject } from "@underpin/utils"
 import type { ComponentType } from "react"
 import {
-  type BroadcastLayoutProps,
   type BroadcastTheme,
   getLinkUrl,
   renderMarkdownHtml,
   renderMarkdownText,
   type TrackLink,
 } from "./broadcast-markdown"
-import { DEFAULT_ACCENT_COLOR, DefaultLayout, type LayoutBranding } from "./default-layout"
+import {
+  type BroadcastLayoutProps,
+  DefaultLayout,
+  getDefaultTheme,
+  type LayoutBranding,
+} from "./default-layout"
 import { getOpenAlternativeTheme, OpenAlternativeLayout } from "./openalternative-layout"
 
 /**
@@ -43,23 +48,8 @@ interface BroadcastEmailOptions {
 }
 
 const BROADCAST_LAYOUTS = {
-  default: {
-    Layout: DefaultLayout,
-    getTheme: branding => ({
-      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
-      textColor: "#27272a",
-      mutedColor: "#71717a",
-      headingColor: "#18181b",
-      linkColor: branding.accentColor ?? DEFAULT_ACCENT_COLOR,
-      borderColor: "#e4e4e7",
-      buttonColor: branding.accentColor ?? DEFAULT_ACCENT_COLOR,
-      buttonTextColor: "#ffffff",
-    }),
-  },
-  openalternative: {
-    Layout: OpenAlternativeLayout,
-    getTheme: branding => getOpenAlternativeTheme(branding.accentColor),
-  },
+  default: { Layout: DefaultLayout, getTheme: getDefaultTheme },
+  openalternative: { Layout: OpenAlternativeLayout, getTheme: getOpenAlternativeTheme },
 } satisfies Record<string, BroadcastLayout>
 
 export type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
@@ -67,9 +57,7 @@ export type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
 export const BROADCAST_LAYOUT_KEYS = Object.keys(BROADCAST_LAYOUTS) as BroadcastLayoutKey[]
 
 function getLayout(key: string | null | undefined): BroadcastLayout {
-  if (key && Object.hasOwn(BROADCAST_LAYOUTS, key)) {
-    return BROADCAST_LAYOUTS[key as BroadcastLayoutKey]
-  }
+  if (key && isKeyInObject(key, BROADCAST_LAYOUTS)) return BROADCAST_LAYOUTS[key]
 
   return BROADCAST_LAYOUTS.default
 }

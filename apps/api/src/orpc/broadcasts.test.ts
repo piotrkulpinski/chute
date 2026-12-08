@@ -3,7 +3,7 @@ import { db } from "@chute/database"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { createTestKey, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface BroadcastBody {
   id: string
@@ -66,16 +66,14 @@ async function createClient() {
       body?: unknown,
       sendToken = token,
     ) {
-      const response = await requestApp(`${path}${suffix}`, { method, token: sendToken, body })
-      return { status: response.status, body: (await response.json()) as T }
+      return await requestJson<T>(`${path}${suffix}`, { method, token: sendToken, body })
     }
 
     /** A call on `/rpc` as the signed-in person. */
     async function sendAsPerson<T = BroadcastBody>(procedure: string, input: object) {
-      const response = await requestApp(`/rpc/broadcasts/${procedure}`, {
-        method: "POST",
-        headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-        body: { json: { workspace: id, ...input } },
+      const response = await requestRpc(`broadcasts/${procedure}`, person.cookie, {
+        workspace: id,
+        ...input,
       })
       const body = (await response.json()) as { json: T }
       return { status: response.status, body: body.json }

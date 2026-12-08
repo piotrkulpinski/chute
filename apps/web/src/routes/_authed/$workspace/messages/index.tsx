@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
@@ -84,11 +84,7 @@ function MessagesPage() {
   const [now] = useState(Date.now)
   useDocumentTitle(`Messages · ${workspace.name}`)
 
-  const messages = useQuery({
-    ...messagesQuery(workspace.id, search, now),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
-  })
+  const messages = useQuery(messagesQuery(workspace.id, search, now))
 
   return (
     <WorkspacePage

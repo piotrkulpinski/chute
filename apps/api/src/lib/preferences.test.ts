@@ -28,7 +28,7 @@ describe.skipIf(skipWithoutPostgres)("savePreferences", () => {
       },
     })
     // The page read the contact as active, then a complaint arrived before the save.
-    const contactAsRead = { ...client.contact, status: "active" }
+    const contactAsRead = { ...client.contact, status: "active" as const }
     await db.contact.update({ where: { id: client.contact.id }, data: { status: "complained" } })
 
     const result = await savePreferences({

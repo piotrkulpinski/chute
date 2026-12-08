@@ -1,7 +1,9 @@
 import { normalizeEmail } from "@chute/core/email"
+import { getPagination } from "@underpin/utils"
 import type { Prisma } from "./generated/client/client"
 import type { SuppressionReason } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppressionWorkspaceId, getVisibleWhere, REASON_ORDER } from "./suppression-checks"
 import { unsubscribeFromEveryTopic } from "./topics"
@@ -13,13 +15,11 @@ import { unsubscribeFromEveryTopic } from "./topics"
  * person who marked one app's email as spam may still want another's.
  */
 
-interface ListSuppressionsOptions {
+interface ListSuppressionsOptions extends PageOptions {
   workspaceId: string
   /** Part of the address. */
   query?: string
   reasons?: SuppressionReason[]
-  page: number
-  perPage: number
 }
 
 interface RemoveSuppressionOptions {
@@ -144,8 +144,7 @@ export async function listSuppressions({
       where,
       select: SUPPRESSION_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
+      ...getPagination({ page, perPage }),
     }),
     db.suppression.count({ where }),
   ])
@@ -187,10 +186,9 @@ async function reactivateBouncedContacts(
  * account-wide bounce lifts it for every workspace. A `bounced` contact becomes `active` again,
  * in every workspace for an account-wide bounce, as the address may be reachable now, unless
  * another suppression still covers it there. A complaint's opt-out outlives its suppression: a
- * `complained` contact stays
- * `complained` with its subscriptions as they are, and an address with no contact gets a
- * `complained` one, so no topic counts the address until the contact opts in again. Undefined when
- * the suppression is gone.
+ * `complained` contact stays `complained` with its subscriptions as they are, and an address
+ * with no contact gets a `complained` one, so no topic counts the address until the contact opts
+ * in again. Undefined when the suppression is gone.
  */
 export async function removeSuppression({
   workspaceId,
@@ -267,9 +265,8 @@ async function lockSuppression(
  * Adds an address the workspace reported elsewhere, such as an import from an app that sent
  * through SES itself, with the same effects as a bounce or a complaint SES reports. A bounce is
  * account-wide, a complaint the workspace's own. An address already suppressed keeps its row and
- * gains the stronger reason (`raiseSuppressions`). The
- * effects of the stored reason apply again on every call, so a repeat is harmless. `created`
- * says whether the row is new.
+ * gains the stronger reason (`raiseSuppressions`). The effects of the stored reason apply again
+ * on every call, so a repeat is harmless. `created` says whether the row is new.
  */
 export async function createSuppression(options: CreateSuppressionOptions) {
   const targetWorkspaceId = findSuppressionWorkspaceId(options.reason, options.workspaceId)

@@ -16,7 +16,7 @@ import {
 } from "@chute/database/deliverability"
 import { DAY_MS } from "@underpin/utils"
 import { z } from "zod"
-import { type AlertSender, getAlertSenders, sendAlert } from "../lib/alerts"
+import { ALERT_SENDERS, type AlertSender, sendAlert } from "../lib/alerts"
 import { defineJob } from "../lib/jobs"
 
 /**
@@ -42,8 +42,6 @@ const METRIC_NAMES = {
   complaint: "complaint rate",
 } as const satisfies Record<DeliverabilityMetric, string>
 
-const SENDERS = getAlertSenders()
-
 function getMetricCount(counts: WorkspaceStreamCounts, metric: DeliverabilityMetric) {
   return metric === "bounce" ? counts.hardBounces : counts.complaints
 }
@@ -63,7 +61,7 @@ export function formatAlert(counts: WorkspaceStreamCounts, metric: Deliverabilit
 
 /** Opens or resolves the alert of each workspace, stream and metric, and posts what changed. */
 export async function checkRateAlerts({
-  senders = SENDERS,
+  senders = ALERT_SENDERS,
   now = new Date(),
 }: CheckRateAlertsOptions = {}) {
   const window = { since: new Date(now.getTime() - ALERT_WINDOW_DAYS * DAY_MS), until: now }

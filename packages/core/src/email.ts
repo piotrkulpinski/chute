@@ -15,9 +15,9 @@ interface NameToken {
 // address names a host a mail server can look up. A label starts and ends with a letter or a
 // digit, as RFC 1035 asks.
 const LOCAL_ATOM = "[\\w!#$%&'*+/=?^`{|}~-]+"
-const DOMAIN_LABEL = "[a-z\\d](?:[a-z\\d-]{0,61}[a-z\\d])?"
+export const DOMAIN_LABEL_SOURCE = "[a-z\\d](?:[a-z\\d-]{0,61}[a-z\\d])?"
 const TOP_LEVEL_LABEL = "[a-z](?:[a-z\\d-]{0,61}[a-z\\d])?"
-const DOMAIN_SOURCE = `(?:${DOMAIN_LABEL}\\.)+${TOP_LEVEL_LABEL}`
+const DOMAIN_SOURCE = `(?:${DOMAIN_LABEL_SOURCE}\\.)+${TOP_LEVEL_LABEL}`
 const ADDRESS_PATTERN = new RegExp(`^${LOCAL_ATOM}(?:\\.${LOCAL_ATOM})*@${DOMAIN_SOURCE}$`, "i")
 const DOMAIN_PATTERN = new RegExp(`^${DOMAIN_SOURCE}$`, "i")
 

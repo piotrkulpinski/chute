@@ -36,6 +36,8 @@ import { env, isLocalStage } from "../env"
 
 /** The Zod every router shares: inputs that name a row, and the rows procedures answer. */
 
+const MAX_PER_PAGE = 100
+
 /** A workspace named in a path, by its id (`ws_…`) or its slug. */
 export const workspaceInput = z.object({
   workspace: z.string().min(1).describe("The workspace's id or slug."),
@@ -46,10 +48,34 @@ export const contactKeyInput = workspaceInput.extend({
   contact: z.string().min(1).describe("The contact's id (`ct_…`) or email address."),
 })
 
+/** The page a list answers, from query values: the first by default, 50 rows a page. */
+export const pageInput = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
+})
+
+/**
+ * A list filter on one or several values of an enum. One value arrives as a plain query value,
+ * several as `name[]=a&name[]=b`, and either reads as a list.
+ */
+export function getEnumFilter<T extends z.ZodEnum>(values: T) {
+  return z
+    .union([z.array(values).max(values.options.length), values.transform(value => [value])])
+    .optional()
+}
+
+/** The answer of an idempotent create: 201 with a new row, 200 with the one already stored. */
+export function getCreatedOrStoredOutput<T extends z.ZodType>(row: T) {
+  return z.union([
+    z.object({ status: z.literal(201), body: row }),
+    z.object({ status: z.literal(200), body: row }),
+  ])
+}
+
 export const workspaceSlug = z.string().refine(isWorkspaceSlug, WORKSPACE_SLUG_RULE)
 
-/** The host of a workspace's recipient-facing pages, lowercased before it is checked. */
-export const publicDomain = z
+/** A host that serves a workspace's public routes, lowercased before it is checked. */
+const workspaceDomain = z
   .string()
   .trim()
   .toLowerCase()
@@ -57,32 +83,27 @@ export const publicDomain = z
     domain => isPublicDomain(domain, { allowLocalhost: isLocalStage(env.NODE_ENV) }),
     PUBLIC_DOMAIN_RULE,
   )
-  .describe(
-    "The host that serves the confirm, unsubscribe and preferences pages, such as `email.example.com`. Point it at Chute before emails link to it.",
-  )
 
-/** The host of a workspace's marketing pages and links, lowercased before it is checked. */
-export const marketingDomain = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .refine(
-    domain => isPublicDomain(domain, { allowLocalhost: isLocalStage(env.NODE_ENV) }),
-    PUBLIC_DOMAIN_RULE,
-  )
-  .describe(
-    "The host that serves the marketing stream's pages and links, such as one-click unsubscribe, preferences, the web version and the click redirect. It answers the same public routes as `publicDomain`. Point it at Chute before broadcasts link to it.",
-  )
+/** The host of a workspace's recipient-facing pages. */
+export const publicDomain = workspaceDomain.describe(
+  "The host that serves the confirm, unsubscribe and preferences pages, such as `email.example.com`. Point it at Chute before emails link to it.",
+)
 
-/** Where a confirmed double opt-in link redirects. */
-export const confirmRedirectUrl = z
+/** The host of a workspace's marketing pages and links. */
+export const marketingDomain = workspaceDomain.describe(
+  "The host that serves the marketing stream's pages and links, such as one-click unsubscribe, preferences, the web version and the click redirect. It answers the same public routes as `publicDomain`. Point it at Chute before broadcasts link to it.",
+)
+
+const httpsUrl = z
   .string()
   .trim()
   .max(BRANDING_URL_MAX_LENGTH)
   .refine(isHttpsUrl, "Use an HTTPS URL.")
-  .describe(
-    "An HTTPS URL a confirmed subscription redirects to, such as the app's thank-you page. Without one, the public domain shows its own page.",
-  )
+
+/** Where a confirmed double opt-in link redirects. */
+export const confirmRedirectUrl = httpsUrl.describe(
+  "An HTTPS URL a confirmed subscription redirects to, such as the app's thank-you page. Without one, the public domain shows its own page.",
+)
 
 export const apiKeyScope = z.enum(API_KEY_SCOPES)
 
@@ -96,13 +117,7 @@ export const workspaceBranding = z
       .max(BRANDING_NAME_MAX_LENGTH)
       .optional()
       .describe("The name the emails sign with. Defaults to the workspace's name."),
-    logoUrl: z
-      .string()
-      .trim()
-      .max(BRANDING_URL_MAX_LENGTH)
-      .refine(isHttpsUrl, "Use an HTTPS URL.")
-      .optional()
-      .describe("An HTTPS URL of the logo the email header shows."),
+    logoUrl: httpsUrl.optional().describe("An HTTPS URL of the logo the email header shows."),
     accentColor: z
       .string()
       .trim()

@@ -1,17 +1,14 @@
 import { API_KEY_SCOPES, isAgentGrantable } from "@chute/core/api-keys"
 import { createApiKey } from "./api-keys"
 import { db } from "./index"
-import { createWorkspace, findWorkspaceBySlug } from "./workspaces"
+import { getLocalWorkspace } from "./seed-workspace"
 
 /**
  * Seeds a local database: one workspace with a sender per stream, a public domain, a marketing
- * domain and two topics, and one API key holding every scope an agent may hold. The token is printed once and never stored.
- * Each run adds another key to the same workspace, so a lost token is replaced by running the
- * script again.
+ * domain and two topics, and one API key holding every scope an agent may hold. The token is
+ * printed once and never stored. Each run adds another key to the same workspace, so a lost
+ * token is replaced by running the script again.
  */
-
-const WORKSPACE_NAME = "Local"
-const WORKSPACE_SLUG = "local"
 
 // A reserved domain, so a local send never names a real sender. The fake transport takes it.
 const WORKSPACE_SENDER = "Local <hello@example.com>"
@@ -34,9 +31,7 @@ const TOPICS = [
   },
 ] as const
 
-const existing =
-  (await findWorkspaceBySlug(WORKSPACE_SLUG)) ??
-  (await createWorkspace({ name: WORKSPACE_NAME, slug: WORKSPACE_SLUG }))
+const existing = await getLocalWorkspace()
 
 const workspace = await db.workspace.update({
   where: { id: existing.id },

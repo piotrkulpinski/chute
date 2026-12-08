@@ -153,10 +153,11 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
     )
   }
 
+  if (condition.operator === "exists" || condition.operator === "notExists") return
+  const value = condition.value === undefined ? "" : String(condition.value)
+
   if (condition.field === "property") {
-    if (condition.operator === "exists" || condition.operator === "notExists") return
     const property = properties.find(candidate => candidate.name === condition.property)
-    const value = condition.value === undefined ? "" : String(condition.value)
 
     if (property?.type === "enum" || property?.type === "boolean") {
       const items =
@@ -198,9 +199,6 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
     )
   }
 
-  if (condition.operator === "exists" || condition.operator === "notExists") return
-  const value = condition.value === undefined ? "" : String(condition.value)
-
   if (isDaysCondition(condition)) {
     return (
       <span className="flex items-center gap-2 text-ink-muted text-sm">
@@ -227,6 +225,33 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
       formatDay={formatDay}
       onChange={next => onChange({ ...condition, value: next })}
     />
+  )
+}
+
+/** The operators a condition's subject takes, each with its label. */
+function getOperatorItems(
+  condition: SegmentCondition,
+  properties: readonly ContactProperty[],
+): Record<string, string> {
+  if (condition.field === "topic") return TOPIC_OPERATOR_ITEMS
+  if (condition.field === "status") return STATUS_OPERATOR_ITEMS
+
+  if (condition.field === "property") {
+    const type = properties.find(property => property.name === condition.property)?.type ?? "string"
+    return Object.fromEntries(
+      getContactPropertyOperators(type).map(operator => [
+        operator,
+        getOperatorLabel(operator, type),
+      ]),
+    )
+  }
+
+  const { field } = condition
+  return Object.fromEntries(
+    getSegmentDateOperators(field).map(operator => [
+      operator,
+      getDateOperatorLabel(field, operator),
+    ]),
   )
 }
 
@@ -278,26 +303,7 @@ function ConditionRow({
     })
   }
 
-  let operatorItems: Record<string, string>
-  if (condition.field === "topic") operatorItems = TOPIC_OPERATOR_ITEMS
-  else if (condition.field === "status") operatorItems = STATUS_OPERATOR_ITEMS
-  else if (condition.field === "property") {
-    const type = properties.find(property => property.name === condition.property)?.type ?? "string"
-    operatorItems = Object.fromEntries(
-      getContactPropertyOperators(type).map(operator => [
-        operator,
-        getOperatorLabel(operator, type),
-      ]),
-    )
-  } else {
-    const { field } = condition
-    operatorItems = Object.fromEntries(
-      getSegmentDateOperators(field).map(operator => [
-        operator,
-        getDateOperatorLabel(field, operator),
-      ]),
-    )
-  }
+  let operatorItems = getOperatorItems(condition, properties)
 
   // An operator its property's type no longer takes still shows, so the row says what it held.
   if (!(condition.operator in operatorItems)) {
@@ -315,9 +321,13 @@ function ConditionRow({
     }
 
     const next = operator as SegmentDateOperator
-    const isSameKind = isRelativeDateOperator(next) === isRelativeDateOperator(condition.operator)
-    const value = isSameKind ? condition.value : isRelativeDateOperator(next) ? DEFAULT_DAYS : ""
-    onChange({ ...condition, operator: next, value })
+    const isRelative = isRelativeDateOperator(next)
+    if (isRelative === isRelativeDateOperator(condition.operator)) {
+      onChange({ ...condition, operator: next })
+      return
+    }
+
+    onChange({ ...condition, operator: next, value: isRelative ? DEFAULT_DAYS : "" })
   }
 
   return (
@@ -493,15 +503,17 @@ export function SegmentBuilder({
                     conditions: replaceAt(item.conditions, nestedIndex, next),
                   })
                 }
-                onRemove={() =>
+                onRemove={() => {
                   // A group without conditions matches nobody, so its last condition takes it along.
-                  item.conditions.length === 1
-                    ? onChange({ ...value, conditions: removeAt(value.conditions, index) })
-                    : updateGroup(index, {
-                        ...item,
-                        conditions: removeAt(item.conditions, nestedIndex),
-                      })
-                }
+                  if (item.conditions.length === 1) {
+                    onChange({ ...value, conditions: removeAt(value.conditions, index) })
+                    return
+                  }
+                  updateGroup(index, {
+                    ...item,
+                    conditions: removeAt(item.conditions, nestedIndex),
+                  })
+                }}
               />
             ))}
 

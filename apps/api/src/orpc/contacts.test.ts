@@ -5,7 +5,7 @@ import { createContactProperty } from "@chute/database/contact-properties"
 import { createTestDisposableDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp } from "../test-api"
+import { createTestKey, requestApp, requestJson } from "../test-api"
 
 interface ContactBody {
   id: string
@@ -50,8 +50,7 @@ async function createContactsClient() {
     const path = `/v1/workspaces/${fixture.workspace.slug}/contacts`
 
     async function send<T>(method: string, suffix: string, body?: unknown) {
-      const response = await requestApp(`${path}${suffix}`, { method, token, body })
-      return { status: response.status, body: (await response.json()) as T }
+      return await requestJson<T>(`${path}${suffix}`, { method, token, body })
     }
 
     return { ...fixture, token, path, send }

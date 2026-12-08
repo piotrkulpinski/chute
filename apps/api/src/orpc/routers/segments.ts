@@ -30,6 +30,7 @@ import {
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { contactStatus, workspaceInput } from "../schemas"
 
 /**
@@ -150,10 +151,6 @@ const segmentIdInput = workspaceInput.extend({
   id: z.string().min(1).describe("The segment's id."),
 })
 
-function getMissingSegmentError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No segment "${id}".` })
-}
-
 function getIssuesError(code: "BAD_REQUEST" | "CONFLICT", issues: SegmentIssue[]) {
   return new ORPCError(code, { message: formatSegmentIssues(issues), data: { issues } })
 }
@@ -214,7 +211,7 @@ export const segmentsRouter = {
     .output(segmentOutput)
     .handler(async ({ input, context }) => {
       const segment = await findSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getMissingSegmentError(input.id)
+      if (!segment) throw getNotFoundError("segment", input.id)
 
       return segment
     }),
@@ -304,7 +301,7 @@ export const segmentsRouter = {
           sort: input.sort,
           limit: input.limit,
         })
-        if (!segment) throw getMissingSegmentError(input.id)
+        if (!segment) throw getNotFoundError("segment", input.id)
 
         return segment
       } catch (error) {
@@ -331,7 +328,7 @@ export const segmentsRouter = {
     .handler(async ({ input, context }) => {
       await assertSegmentNotHeld(context.workspace.id, input.id, "be deleted")
       const segment = await deleteSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getMissingSegmentError(input.id)
+      if (!segment) throw getNotFoundError("segment", input.id)
 
       return segment
     }),
@@ -353,7 +350,7 @@ export const segmentsRouter = {
     .output(countOutput)
     .handler(async ({ input, context }) => {
       const result = await findSegmentQuery({ workspaceId: context.workspace.id, id: input.id })
-      if (!result) throw getMissingSegmentError(input.id)
+      if (!result) throw getNotFoundError("segment", input.id)
       if ("issues" in result) throw getIssuesError("CONFLICT", result.issues)
 
       return await countSegmentContacts(result.query)

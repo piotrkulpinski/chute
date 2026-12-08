@@ -9,7 +9,7 @@ import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
-import { createTestKey, requestApp } from "../test-api"
+import { createTestKey, requestApp, requestJson } from "../test-api"
 
 interface MessageBody {
   id: string
@@ -59,8 +59,7 @@ async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER)
 }
 
 async function postEmail(path: string, token: string, body: object) {
-  const response = await requestApp(path, { method: "POST", token, body })
-  return { status: response.status, body: (await response.json()) as MessageBody }
+  return await requestJson<MessageBody>(path, { method: "POST", token, body })
 }
 
 /** Reads the message until it leaves `queued`, as an app polling `GET /emails/:id` does. */
@@ -370,15 +369,14 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
   /** Sends to the address and answers the 422's body and the message it stored. */
   async function sendRejected(to: string, extra: object = {}) {
     await using sender = await createSender()
-    const response = await requestApp(sender.path, {
+    const response = await requestJson<RejectionBody>(sender.path, {
       method: "POST",
       token: sender.token,
       body: { ...EMAIL, to, ...extra },
     })
-    const body = (await response.json()) as RejectionBody
     const message = await db.message.findFirst({ where: { workspaceId: sender.workspace.id } })
 
-    return { status: response.status, body, message }
+    return { ...response, message }
   }
 
   test("stores a send to a malformed address as failed and answers 422 invalid_format", async () => {

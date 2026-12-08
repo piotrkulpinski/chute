@@ -27,7 +27,7 @@ import {
 } from "@underpin/email"
 import { MINUTE_MS } from "@underpin/utils"
 import { z } from "zod"
-import { type AlertSender, getAlertSenders, sendAlert } from "../lib/alerts"
+import { ALERT_SENDERS, type AlertSender, sendAlert } from "../lib/alerts"
 import { startBroadcast } from "../lib/broadcast-sending"
 import type { CopyLinks } from "../lib/click-links"
 import { STREAM_OFF_REASONS, STREAM_TRANSPORTS } from "../lib/email-transport"
@@ -103,8 +103,6 @@ const CHUNK_SIZE = 100
 
 // A run that finds copies claimed by a run still waiting for SES looks again after this.
 const STALE_CHECK_DELAY_MS = MINUTE_MS
-
-const SENDERS = getAlertSenders()
 
 /** Whether SES refused the copy because it paused the account. */
 function isPausedResult(result: EmailSendResult) {
@@ -259,7 +257,7 @@ export async function runBroadcastSend(
   {
     transport = STREAM_TRANSPORTS.marketing ?? null,
     limiter = MARKETING_RATE_LIMITER,
-    senders = SENDERS,
+    senders = ALERT_SENDERS,
     getAccountState = getMarketingAccountState,
     runMs = RUN_MS,
     enqueueNext = enqueueSendBroadcast,

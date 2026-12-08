@@ -1,6 +1,5 @@
-import { ORPCError } from "@orpc/client"
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { FactsCard } from "@underpin/ui/facts-card"
@@ -12,7 +11,7 @@ import { ContactMessages } from "~/components/contacts/contact-messages"
 import { ContactStatusBadge } from "~/components/contacts/contact-status-badge"
 import { ContactSubscriptions } from "~/components/contacts/contact-subscriptions"
 import { WorkspacePage } from "~/components/layout/workspace-page"
-import { orpc } from "~/lib/api"
+import { orpc, rethrowNotFound } from "~/lib/api"
 import { contactPropertiesQuery } from "~/lib/contact-properties"
 import {
   type Contact,
@@ -30,12 +29,9 @@ export const Route = createFileRoute("/_authed/$workspace/contacts/$contactId")(
   loader: async ({ params, context }) => {
     const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
 
-    try {
-      await context.queryClient.ensureQueryData(contactQuery(workspace.id, params.contactId))
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    await context.queryClient
+      .ensureQueryData(contactQuery(workspace.id, params.contactId))
+      .catch(rethrowNotFound)
   },
   component: ContactPage,
 })

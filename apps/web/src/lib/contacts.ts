@@ -3,13 +3,14 @@ import {
   type ContactPropertyOperator,
   type ContactPropertyValue,
 } from "@chute/core/contact-properties"
-import type { QueryClient } from "@tanstack/react-query"
-import { createDataTableSearch } from "@underpin/ui/data-table-search"
-import type { Tone } from "@underpin/ui/tone"
+import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { formatDate } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
+import { getEnumValues, isOneOf } from "~/lib/enums"
+import type { ToneLabel } from "~/lib/tone"
 
 /** One contact as the table lists it and its page shows it. */
 export type Contact = AppOutputs["contacts"]["get"]
@@ -18,11 +19,6 @@ export type ContactStatus = Contact["status"]
 
 /** The answer of a CSV import: the counts and every refused row. */
 export type ContactImportResult = AppOutputs["contacts"]["import"]
-
-interface StatusCopy {
-  label: string
-  tone: Tone
-}
 
 /**
  * Each status as a badge shows it: an active contact green, one waiting on confirmation neutral,
@@ -34,9 +30,9 @@ export const CONTACT_STATUSES = {
   unsubscribed: { label: "Unsubscribed", tone: "warning" },
   bounced: { label: "Bounced", tone: "danger" },
   complained: { label: "Complained", tone: "danger" },
-} as const satisfies Record<ContactStatus, StatusCopy>
+} as const satisfies Record<ContactStatus, ToneLabel>
 
-const STATUS_VALUES = Object.keys(CONTACT_STATUSES) as [ContactStatus, ...ContactStatus[]]
+const STATUS_VALUES = getEnumValues(CONTACT_STATUSES)
 
 export const STATUS_OPTIONS = STATUS_VALUES.map(value => ({
   value,
@@ -85,10 +81,6 @@ interface ContactFilterSearch {
   where?: ContactCondition[]
 }
 
-function isStatus(value: string): value is ContactStatus {
-  return (STATUS_VALUES as readonly string[]).includes(value)
-}
-
 /** A property condition as the table's filters hold it, one JSON string per condition. */
 export function formatCondition(condition: ContactCondition) {
   return JSON.stringify(condition)
@@ -111,15 +103,13 @@ export function parseConditions(values: readonly string[] | undefined) {
  * property conditions in `where`. The conditions ride in the table's filters too, so "Clear
  * filters" drops them and an empty result reads as filtered.
  */
-export const CONTACTS_TABLE = createDataTableSearch({
-  perPage: 50,
-  perPageOptions: [25, 50, 100],
+export const CONTACTS_TABLE = createPagedTableSearch({
   readFilters: ({ status, where }: ContactFilterSearch) => ({
     status: status ?? [],
     where: (where ?? []).map(formatCondition),
   }),
   writeFilters: filters => {
-    const statuses = filters.status?.filter(isStatus) ?? []
+    const statuses = filters.status?.filter(status => isOneOf(STATUS_VALUES, status)) ?? []
     const conditions = parseConditions(filters.where)
     return {
       status: statuses.length > 0 ? statuses : undefined,
@@ -130,11 +120,7 @@ export const CONTACTS_TABLE = createDataTableSearch({
 
 /** The route's search schema. A stale or edited value is dropped rather than failing the page. */
 export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
-  // One status arrives as a plain value (`?status=active`), several as an array.
-  status: z
-    .union([z.array(z.enum(STATUS_VALUES)), z.enum(STATUS_VALUES).transform(status => [status])])
-    .optional()
-    .catch(undefined),
+  status: getEnumListParam(STATUS_VALUES),
   where: z.array(conditionSchema).max(20).optional().catch(undefined),
 })
 
@@ -150,16 +136,20 @@ function getFilterInput(workspace: string, search: ContactsSearch) {
   }
 }
 
-/** The page of contacts the table's URL names. */
+/**
+ * The page of contacts the table's URL names. The last page stays on screen while the next loads.
+ */
 export function contactsQuery(workspace: string, search: ContactsSearch) {
-  const state = CONTACTS_TABLE.read(search)
   const input: AppInputs["contacts"]["list"] = {
     ...getFilterInput(workspace, search),
-    page: state.page ?? 1,
-    perPage: state.perPage ?? 50,
+    ...getPageInput(CONTACTS_TABLE.read(search)),
   }
 
-  return orpc.contacts.list.queryOptions({ input })
+  return orpc.contacts.list.queryOptions({
+    input,
+    placeholderData: keepPreviousData,
+    select: ({ data, total }) => ({ items: data, total }),
+  })
 }
 
 /** The export request for the contacts the table's URL shows, every page of them. */

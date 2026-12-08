@@ -23,6 +23,12 @@ const REJECT_REASON_TEXT: Record<RejectReason, string> = {
   no_mail_host: "The address's domain has no mail server.",
 }
 
+/** What a block's value must look like, for an input that refuses it. */
+export const BLOCK_VALUE_RULE: Record<BlockKind, string> = {
+  address: "Enter an email address, such as jane@example.com.",
+  domain: "Enter a domain without the @, such as example.com.",
+}
+
 /** The sentence a person reads for a reason, such as on a failed message. */
 export function formatRejectReason(reason: RejectReason) {
   return REJECT_REASON_TEXT[reason]
@@ -39,10 +45,4 @@ export function parseBlockValue(kind: BlockKind, value: string) {
 
   if (kind === "address") return isEmailAddress(normalized) ? normalized : undefined
   return isDomainName(normalized) ? normalized : undefined
-}
-
-/** What a block's value must look like, for an input that refuses it. */
-export const BLOCK_VALUE_RULE: Record<BlockKind, string> = {
-  address: "Enter an email address, such as jane@example.com.",
-  domain: "Enter a domain without the @, such as example.com.",
 }

@@ -1,4 +1,4 @@
-import { PgBoss, type QueuePolicy, type SendOptions } from "pg-boss"
+import { type fromPrisma, PgBoss, type QueuePolicy, type SendOptions } from "pg-boss"
 import type { z } from "zod"
 import { env } from "../env"
 
@@ -6,6 +6,9 @@ import { env } from "../env"
  * pg-boss inside the API process, on the Postgres the app already uses. Jobs are declared at
  * module load with `defineJob`, and `startJobs` creates their queues and starts one worker each.
  */
+
+/** A Prisma transaction pg-boss can write a job in, through `fromPrisma`. */
+export type QueueTransaction = Parameters<typeof fromPrisma>[0]
 
 export interface JobRun {
   /** The pg-boss job id. */

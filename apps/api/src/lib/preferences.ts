@@ -14,11 +14,10 @@ import {
  */
 
 /** The contact a link names, as the preferences page needs it. */
-export interface LinkContact {
-  id: string
-  email: string
-  status: string
-}
+export type LinkContact = Pick<
+  NonNullable<Awaited<ReturnType<typeof findContact>>>,
+  "id" | "email" | "status"
+>
 
 /** What an unsubscribe link names, with the token of the preferences form it opens. */
 interface UnsubscribeLink {

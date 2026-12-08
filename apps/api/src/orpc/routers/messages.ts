@@ -1,18 +1,18 @@
 import { findMessageWithEvents, listMessages } from "@chute/database/messages"
-import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import {
+  getEnumFilter,
   messageDetailOutput,
   messageOutput,
   messageStatus,
+  pageInput,
   stream,
   workspaceInput,
 } from "../schemas"
 
 /** The delivery log: every message a workspace sent or tried to send, and what happened to it. */
-
-const MAX_PER_PAGE = 100
 
 const readProcedure = authedProcedure.meta({ scope: "send", readOnly: true })
 
@@ -24,18 +24,10 @@ const listMessagesInput = workspaceInput.extend({
     .optional()
     .describe("A message id or an SES message id, or part of the recipient's address."),
   stream: stream.optional(),
-  // One status arrives as a plain query value, several as `status[]=a&status[]=b`.
-  status: z
-    .union([
-      z.array(messageStatus).max(messageStatus.options.length),
-      messageStatus.transform(status => [status]),
-    ])
-    .optional()
-    .describe("Only messages in one of these statuses."),
+  status: getEnumFilter(messageStatus).describe("Only messages in one of these statuses."),
   to: z.email().optional().describe("Only messages to this address, such as a contact's."),
   since: z.coerce.date().optional().describe("Only messages created at or after this time."),
-  page: z.coerce.number().int().min(1).default(1),
-  perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
+  ...pageInput.shape,
 })
 
 export const messagesRouter = {
@@ -87,7 +79,7 @@ export const messagesRouter = {
         workspaceId: context.workspace.id,
         id: input.id,
       })
-      if (!message) throw new ORPCError("NOT_FOUND", { message: `No message "${input.id}".` })
+      if (!message) throw getNotFoundError("message", input.id)
       if (context.caller.kind === "person") return message
 
       return { ...message, html: null, text: null }

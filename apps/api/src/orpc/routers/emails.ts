@@ -15,7 +15,12 @@ import { enqueueSendEmail } from "../../jobs/send-email"
 import { findRejectReason } from "../../lib/address-checks"
 import { hasUnsubscribePlaceholder } from "../../lib/unsubscribe-links"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
-import { ADDRESS_REJECTED_ERRORS, getAddressRejectedError } from "../rejections"
+import {
+  ADDRESS_REJECTED_ERRORS,
+  getAddressRejectedError,
+  getNotFoundError,
+  getUnknownTopicError,
+} from "../rejections"
 import { mailbox, messageOutput, workspaceInput } from "../schemas"
 
 type SenderWorkspace = Pick<
@@ -60,9 +65,7 @@ async function getSender(workspace: SenderWorkspace, requested: string | undefin
  */
 async function getTopic(workspace: SenderWorkspace, key: string) {
   const topic = await findTopicByKey(workspace.id, key)
-  if (!topic) {
-    throw new ORPCError("BAD_REQUEST", { message: `The workspace has no topic "${key}".` })
-  }
+  if (!topic) throw getUnknownTopicError(key)
 
   if (workspace.publicDomain === null) {
     throw new ORPCError("BAD_REQUEST", {
@@ -205,6 +208,7 @@ export const emailsRouter = {
     }),
 
   get: sendProcedure
+    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/emails/{id}",
@@ -213,13 +217,12 @@ export const emailsRouter = {
       description:
         "Its status, and the reason when it `failed` or was `skipped`. Needs the `send` scope.",
     })
-    .meta({ readOnly: true })
     .input(workspaceInput.extend({ id: z.string().min(1).describe("The message's id.") }))
     .use(workspaceMiddleware)
     .output(messageOutput)
     .handler(async ({ input, context }) => {
       const message = await findMessage({ workspaceId: context.workspace.id, id: input.id })
-      if (!message) throw new ORPCError("NOT_FOUND", { message: `No email "${input.id}".` })
+      if (!message) throw getNotFoundError("email", input.id)
 
       return message
     }),

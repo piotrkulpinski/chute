@@ -25,11 +25,6 @@ function getIgnoreSentence(expiresInDays: number) {
   return `The link works for ${expiresInDays} days. If you didn't ask for this, ignore this email and you won't get anything else from us.`
 }
 
-/** The subject line of the confirmation email. */
-function getConfirmSubscriptionSubject(branding: LayoutBranding) {
-  return `Confirm your subscription to ${branding.name}`
-}
-
 function ConfirmSubscriptionEmail({
   branding,
   confirmUrl,
@@ -79,5 +74,5 @@ export async function renderConfirmSubscriptionEmail(props: ConfirmSubscriptionE
     [branding.name, branding.footerAddress].filter(Boolean).join("\n"),
   ].join("\n\n")
 
-  return { subject: getConfirmSubscriptionSubject(branding), html, text }
+  return { subject: `Confirm your subscription to ${branding.name}`, html, text }
 }

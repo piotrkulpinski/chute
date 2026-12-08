@@ -153,29 +153,29 @@ function ImportResult({ result }: ImportResultProps) {
         />
 
         {rejected.length > 0 && (
-          <Callout tone="warning">
-            <CalloutText>
-              Fix these rows and import the file again. The other rows are saved.
-            </CalloutText>
-          </Callout>
-        )}
+          <>
+            <Callout tone="warning">
+              <CalloutText>
+                Fix these rows and import the file again. The other rows are saved.
+              </CalloutText>
+            </Callout>
 
-        {rejected.length > 0 && (
-          <ul className="flex max-h-72 flex-col overflow-y-auto text-sm">
-            {rejected.slice(0, SHOWN_REJECTIONS).map(rejection => (
-              <li key={rejection.row} className="flex gap-3 border-t py-2 first:border-t-0">
-                <span className="w-14 shrink-0 text-ink-muted tabular-nums">
-                  Row {rejection.row}
-                </span>
-                <span className="min-w-0 break-words">{rejection.errors.join(" ")}</span>
-              </li>
-            ))}
-            {hidden > 0 && (
-              <li className="border-t py-2 text-ink-muted">
-                And {formatNumber(hidden)} more rows.
-              </li>
-            )}
-          </ul>
+            <ul className="flex max-h-72 flex-col overflow-y-auto text-sm">
+              {rejected.slice(0, SHOWN_REJECTIONS).map(rejection => (
+                <li key={rejection.row} className="flex gap-3 border-t py-2 first:border-t-0">
+                  <span className="w-14 shrink-0 text-ink-muted tabular-nums">
+                    Row {rejection.row}
+                  </span>
+                  <span className="min-w-0 break-words">{rejection.errors.join(" ")}</span>
+                </li>
+              ))}
+              {hidden > 0 && (
+                <li className="border-t py-2 text-ink-muted">
+                  And {formatNumber(hidden)} more rows.
+                </li>
+              )}
+            </ul>
+          </>
         )}
       </DialogBody>
 

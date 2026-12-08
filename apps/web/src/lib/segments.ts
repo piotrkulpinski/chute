@@ -18,6 +18,7 @@ import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 import type { ContactProperty } from "~/lib/contact-properties"
+import { getEnumValues } from "~/lib/enums"
 import type { Topic } from "~/lib/topics"
 
 /** One saved segment. */
@@ -43,7 +44,7 @@ export const SORT_OPTIONS = {
 
 export type SortOption = keyof typeof SORT_OPTIONS
 
-const SORT_VALUES = Object.keys(SORT_OPTIONS) as [SortOption, ...SortOption[]]
+const SORT_VALUES = getEnumValues(SORT_OPTIONS)
 
 /** The days a new count-of-days condition starts with. */
 export const DEFAULT_DAYS = 30
@@ -100,7 +101,7 @@ export function formatSortOption(sort: SegmentSort | null): SortOption {
 
 /** The order menu's value as a segment's sort. */
 export function parseSortOption(option: SortOption): SegmentSort {
-  const [field, direction] = option.split(":") as [SegmentDateField, "asc" | "desc"]
+  const [field, direction] = option.split(":") as [SegmentDateField, SegmentSort["direction"]]
   return { field, direction }
 }
 

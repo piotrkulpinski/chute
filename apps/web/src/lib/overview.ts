@@ -6,21 +6,16 @@ import {
   RATE_THRESHOLDS,
   type RateLevel,
 } from "@chute/core/deliverability"
-import type { Tone } from "@underpin/ui/tone"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
+import type { ToneLabel } from "~/lib/tone"
 
 export type Overview = AppOutputs["overview"]["get"]
 
 export type StreamOverview = Overview["streams"][number]
 
 export type SesAccount = Overview["accounts"][number]
-
-interface LevelCopy {
-  label: string
-  tone: Tone
-}
 
 /**
  * Each level as its badge reads. The badge places the rate against AWS's lines and claims
@@ -30,7 +25,7 @@ export const RATE_LEVEL_COPY = {
   healthy: { label: "Healthy", tone: "success" },
   review: { label: "Past review line", tone: "warning" },
   pause: { label: "Past pause line", tone: "danger" },
-} as const satisfies Record<RateLevel, LevelCopy>
+} as const satisfies Record<RateLevel, ToneLabel>
 
 export const METRIC_LABELS = {
   bounce: "Hard bounce rate",
@@ -42,7 +37,7 @@ export const ENFORCEMENT_STATUSES = {
   probation: { label: "On probation", tone: "warning" },
   shutdown: { label: "Shut down", tone: "danger" },
   unknown: { label: "Unknown", tone: "neutral" },
-} as const satisfies Record<SesAccount["enforcementStatus"], LevelCopy>
+} as const satisfies Record<SesAccount["enforcementStatus"], ToneLabel>
 
 export const PERIOD_OPTIONS = OVERVIEW_PERIODS.map(days => ({
   value: days,
