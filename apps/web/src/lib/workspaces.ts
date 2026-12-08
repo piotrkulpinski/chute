@@ -6,7 +6,13 @@ import {
   PUBLIC_DOMAIN_RULE,
   WORKSPACE_SLUG_RULE,
 } from "@chute/core/workspaces"
-import { type QueryClient, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
 import { useParams, useRouterState } from "@tanstack/react-router"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
@@ -123,4 +129,15 @@ export function useCurrentWorkspace() {
 /** A create, a rename or a new slug stales the list and every single workspace read. */
 export async function invalidateWorkspaces(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.workspaces.key() })
+}
+
+/** Saves part of a workspace's settings, then refetches every workspace read. */
+export function useUpdateWorkspace() {
+  const queryClient = useQueryClient()
+
+  return useMutation(
+    orpc.workspaces.update.mutationOptions({
+      onSuccess: () => invalidateWorkspaces(queryClient),
+    }),
+  )
 }

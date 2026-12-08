@@ -1,11 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Card } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
 import { FormSection } from "@underpin/ui/form-section"
 import { toast } from "sonner"
-import { orpc } from "~/lib/api"
 import { submit, useAppForm } from "~/lib/forms"
-import { invalidateWorkspaces, publicPagesSchema, type Workspace } from "~/lib/workspaces"
+import { publicPagesSchema, type Workspace, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface PublicPagesSectionProps {
   workspace: Workspace
@@ -16,13 +14,7 @@ interface PublicPagesSectionProps {
  * preferences pages, and where a confirmed subscription redirects.
  */
 export function PublicPagesSection({ workspace }: PublicPagesSectionProps) {
-  const queryClient = useQueryClient()
-
-  const update = useMutation(
-    orpc.workspaces.update.mutationOptions({
-      onSuccess: () => invalidateWorkspaces(queryClient),
-    }),
-  )
+  const update = useUpdateWorkspace()
 
   const form = useAppForm({
     defaultValues: {

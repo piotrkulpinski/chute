@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { Card } from "@underpin/ui/card"
 import { CopyInput } from "@underpin/ui/copy-input"
@@ -6,9 +5,8 @@ import { DetailRow } from "@underpin/ui/detail-row"
 import { Form } from "@underpin/ui/form"
 import { FormSection } from "@underpin/ui/form-section"
 import { toast } from "sonner"
-import { orpc } from "~/lib/api"
 import { submit, useAppForm } from "~/lib/forms"
-import { invalidateWorkspaces, type Workspace, workspaceDetailsSchema } from "~/lib/workspaces"
+import { type Workspace, workspaceDetailsSchema, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface WorkspaceSectionProps {
   workspace: Workspace
@@ -19,14 +17,9 @@ interface WorkspaceSectionProps {
  * the slug's place. A new slug moves the page to its new URL.
  */
 export function WorkspaceSection({ workspace }: WorkspaceSectionProps) {
-  const queryClient = useQueryClient()
   const navigate = useNavigate()
 
-  const update = useMutation(
-    orpc.workspaces.update.mutationOptions({
-      onSuccess: () => invalidateWorkspaces(queryClient),
-    }),
-  )
+  const update = useUpdateWorkspace()
 
   const form = useAppForm({
     defaultValues: { name: workspace.name, slug: workspace.slug },
