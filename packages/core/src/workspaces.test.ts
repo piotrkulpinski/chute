@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   formatWorkspaceSlug,
+  getWorkspaceBranding,
   isAccentColor,
   isHttpsUrl,
   isPublicDomain,
@@ -138,6 +139,27 @@ describe("readWorkspaceBranding", () => {
     expect(readWorkspaceBranding(null)).toEqual({})
     expect(readWorkspaceBranding("brand")).toEqual({})
     expect(readWorkspaceBranding(["#fff"])).toEqual({})
+  })
+})
+
+describe("getWorkspaceBranding", () => {
+  test("keeps the name the branding sets", () => {
+    expect(
+      getWorkspaceBranding({
+        name: "Acme",
+        branding: { name: "Acme Weekly", accentColor: "#0f766e" },
+      }),
+    ).toEqual({ name: "Acme Weekly", accentColor: "#0f766e" })
+  })
+
+  test("falls back to the workspace's name", () => {
+    expect(
+      getWorkspaceBranding({ name: "Acme", branding: { logoUrl: "https://acme.test/logo.png" } }),
+    ).toEqual({
+      name: "Acme",
+      logoUrl: "https://acme.test/logo.png",
+    })
+    expect(getWorkspaceBranding({ name: "Acme", branding: null })).toEqual({ name: "Acme" })
   })
 })
 

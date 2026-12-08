@@ -1,4 +1,4 @@
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { html, raw } from "hono/html"
 import { getAccentColors, PAGE_COLORS } from "./colors"
 
@@ -107,14 +107,9 @@ footer { max-width: 480px; margin: 16px auto 0; font-size: 13px; color: var(--mu
 `
 }
 
-/** The name the pages show: the branding's, or the workspace's own. */
-function getPageName(workspace: PageWorkspace) {
-  return readWorkspaceBranding(workspace.branding).name ?? workspace.name
-}
-
 function renderLayout(workspace: PageWorkspace, title: string, content: unknown) {
-  const branding = readWorkspaceBranding(workspace.branding)
-  const name = getPageName(workspace)
+  const branding = getWorkspaceBranding(workspace)
+  const name = branding.name
   const brand = branding.logoUrl
     ? html`<img src="${branding.logoUrl}" alt="${name}" />`
     : html`${name}`
@@ -156,7 +151,7 @@ export function renderMessagePage({ workspace, title, message }: MessagePageOpti
  * without JavaScript.
  */
 export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageOptions) {
-  const name = getPageName(workspace)
+  const { name } = getWorkspaceBranding(workspace)
   const title = "Confirm your subscription"
 
   return renderLayout(
@@ -253,7 +248,7 @@ export function renderPreferencesPage({
   unsubscribeTopicId,
   notice,
 }: PreferencesPageOptions) {
-  const name = getPageName(workspace)
+  const { name } = getWorkspaceBranding(workspace)
   const unsubscribeTopic = topics.find(topic => topic.id === unsubscribeTopicId)
   const title = "Email preferences"
 

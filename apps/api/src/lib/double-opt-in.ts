@@ -1,4 +1,4 @@
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { checkConsent, confirmConsent } from "@chute/database/consents"
 import { createTransactionalMessage } from "@chute/database/messages"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
@@ -90,10 +90,9 @@ export async function sendConfirmationEmail({
 
   const expiresAt = new Date(consent.requestedAt.getTime() + CONFIRMATION_MS)
   const token = createConfirmToken(secret, { consentId: consent.id, expiresAt })
-  const branding = readWorkspaceBranding(workspace.branding)
 
   const email = await renderConfirmSubscriptionEmail({
-    branding: { ...branding, name: branding.name ?? workspace.name },
+    branding: getWorkspaceBranding(workspace),
     confirmUrl: getConfirmUrl(workspace.publicDomain, token),
     topicNames,
     expiresInDays: CONFIRMATION_DAYS,

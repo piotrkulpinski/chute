@@ -1,4 +1,4 @@
-import type { WorkspaceBranding } from "@chute/core/workspaces"
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import {
   Body,
   Container,
@@ -14,16 +14,11 @@ import type { ReactNode } from "react"
 import type { BroadcastTheme } from "./broadcast-markdown"
 import { LayoutFooterLinks } from "./layout-footer"
 
-/** What the layout shows of the workspace's brand: the workspace's branding, with a name always. */
-export interface LayoutBranding extends WorkspaceBranding {
-  name: string
-}
-
 /** What every broadcast layout takes. */
 export interface BroadcastLayoutProps {
   /** The preheader: the line an inbox shows after the subject. */
   preview?: string
-  branding: LayoutBranding
+  branding: NamedWorkspaceBranding
   /** The reader's unsubscribe link, which the footer shows when given. */
   unsubscribeUrl?: string
   /** The broadcast's web version, which the footer links when given. */
@@ -63,7 +58,7 @@ const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px",
 const FOOTER_LINK_STYLE = { color: MUTED_COLOR, textDecoration: "underline" }
 
 /** The colors and type the default layout's Markdown and blocks use, in the workspace's accent. */
-export function getDefaultTheme(branding: LayoutBranding): BroadcastTheme {
+export function getDefaultTheme(branding: NamedWorkspaceBranding): BroadcastTheme {
   const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
 
   return {
@@ -80,7 +75,7 @@ export function getDefaultTheme(branding: LayoutBranding): BroadcastTheme {
 
 interface DefaultLayoutProps extends Omit<BroadcastLayoutProps, "branding"> {
   /** The workspace's brand. Without it, the layout shows no header and no footer. */
-  branding?: LayoutBranding
+  branding?: NamedWorkspaceBranding
 }
 
 /** The layout a workspace gets until it has one of its own, in the workspace's brand. */
