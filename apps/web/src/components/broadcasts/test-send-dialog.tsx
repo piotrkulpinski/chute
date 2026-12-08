@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
 import { Dialog, DialogContent } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
+import { pluralize } from "@underpin/utils"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
@@ -20,7 +21,7 @@ interface TestSendFormProps {
 function formatTestOutcome(statuses: string[]) {
   const queued = statuses.filter(status => status === "queued").length
   const held = statuses.length - queued
-  const sent = `${queued} test ${queued === 1 ? "copy" : "copies"} sent`
+  const sent = `${queued} test ${pluralize(queued, "copy", "copies")} sent`
 
   return held === 0
     ? sent

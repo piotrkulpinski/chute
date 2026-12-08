@@ -13,6 +13,7 @@ import type { Contact } from "~/lib/contacts"
 import { TopicsIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import { type Subscription, subscriptionsQuery } from "~/lib/topics"
+import type { Workspace } from "~/lib/workspaces"
 
 const SOURCE_LABELS = {
   api: "by an app",
@@ -48,7 +49,7 @@ function SubscriptionDetail({ subscription }: SubscriptionDetailProps) {
 }
 
 interface ContactSubscriptionsProps {
-  workspace: { id: string; slug: string }
+  workspace: Pick<Workspace, "id" | "slug">
   contact: Contact
 }
 

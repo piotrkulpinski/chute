@@ -35,6 +35,7 @@ interface StreamCardProps {
  */
 export function StreamCard({ stream }: StreamCardProps) {
   const name = MESSAGE_STREAMS[stream.stream]
+  const hasSends = stream.sends > 0
 
   return (
     <Card>
@@ -53,20 +54,20 @@ export function StreamCard({ stream }: StreamCardProps) {
           <StatStripItem label="Sends" value={formatNumber(stream.sends)} hint="Accepted by SES" />
           <StatStripItem
             label="Delivered"
-            value={stream.sends > 0 ? formatRate(stream.deliveryRate) : "–"}
+            value={hasSends ? formatRate(stream.deliveryRate) : "–"}
             hint={`${formatNumber(stream.deliveries)} reached the mail server`}
           />
           <StatStripItem
             label={METRIC_LABELS.bounce}
-            value={stream.sends > 0 ? formatRate(stream.bounceRate) : "–"}
+            value={hasSends ? formatRate(stream.bounceRate) : "–"}
             hint={formatThresholds("bounce")}
-            trend={stream.sends > 0 && <LevelBadge level={stream.bounceLevel} />}
+            trend={hasSends && <LevelBadge level={stream.bounceLevel} />}
           />
           <StatStripItem
             label={METRIC_LABELS.complaint}
-            value={stream.sends > 0 ? formatRate(stream.complaintRate) : "–"}
+            value={hasSends ? formatRate(stream.complaintRate) : "–"}
             hint={formatThresholds("complaint")}
-            trend={stream.sends > 0 && <LevelBadge level={stream.complaintLevel} />}
+            trend={hasSends && <LevelBadge level={stream.complaintLevel} />}
           />
         </StatStrip>
       </CardPanel>

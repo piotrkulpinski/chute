@@ -1,8 +1,8 @@
 import { isValueOperator } from "@chute/core/contact-properties"
 import type { DataTableToolbarContext } from "@underpin/ui/data-table"
-import { SearchInput } from "@underpin/ui/search-input"
 import { TableFacetFilter, TableFilterChip, TableToolbar } from "@underpin/ui/table-toolbar"
 import { PropertyFilterButton } from "~/components/contacts/property-filter-dialog"
+import { TableSearch } from "~/components/table-search"
 import type { ContactProperty } from "~/lib/contact-properties"
 import {
   type ContactCondition,
@@ -12,9 +12,6 @@ import {
   parseConditions,
   STATUS_OPTIONS,
 } from "~/lib/contacts"
-
-// How long the typing in the search pauses before it reaches the URL and runs the list.
-const SEARCH_DEBOUNCE_MS = 250
 
 /** A condition's value as its chip shows it. */
 function formatConditionValue(condition: ContactCondition, property: ContactProperty | undefined) {
@@ -46,12 +43,11 @@ export function ContactsToolbar({ state, setState, properties }: ContactsToolbar
   return (
     <TableToolbar
       search={
-        <SearchInput
-          value={state.search ?? ""}
+        <TableSearch
+          state={state}
+          setState={setState}
           placeholder="Address or name"
-          aria-label="Search contacts"
-          debounce={SEARCH_DEBOUNCE_MS}
-          onValueChange={value => setState({ search: value })}
+          label="Search contacts"
         />
       }
       activeFilters={statusCount + conditions.length}

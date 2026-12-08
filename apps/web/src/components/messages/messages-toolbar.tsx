@@ -1,10 +1,7 @@
 import type { DataTableToolbarContext } from "@underpin/ui/data-table"
-import { SearchInput } from "@underpin/ui/search-input"
 import { TableFacetFilter, TableToolbar } from "@underpin/ui/table-toolbar"
+import { TableSearch } from "~/components/table-search"
 import { SENT_OPTIONS, STATUS_OPTIONS, STREAM_OPTIONS } from "~/lib/messages"
-
-// How long the typing in the search pauses before it reaches the URL and runs the list.
-const SEARCH_DEBOUNCE_MS = 250
 
 type MessagesToolbarProps = Pick<DataTableToolbarContext, "state" | "setState">
 
@@ -19,12 +16,11 @@ export function MessagesToolbar({ state, setState }: MessagesToolbarProps) {
   return (
     <TableToolbar
       search={
-        <SearchInput
-          value={state.search ?? ""}
+        <TableSearch
+          state={state}
+          setState={setState}
           placeholder="Recipient or id"
-          aria-label="Search messages"
-          debounce={SEARCH_DEBOUNCE_MS}
-          onValueChange={value => setState({ search: value })}
+          label="Search messages"
         />
       }
       activeFilters={Object.values(filters).filter(values => values.length > 0).length}

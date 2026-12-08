@@ -2,20 +2,16 @@ import { useQuery } from "@tanstack/react-query"
 import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { SegmentedControl, SegmentedControlItem } from "@underpin/ui/segmented-control"
 import { useState } from "react"
+import { EmailFrame } from "~/components/email-frame"
 import { orpc } from "~/lib/api"
+import type { BroadcastFormValues } from "~/lib/broadcasts"
 import { sortErrors } from "~/lib/form-errors"
 import { useDebouncedValue } from "~/lib/use-debounced-value"
-
-interface PreviewContent {
-  subject: string
-  preheader: string
-  body: string
-}
 
 interface BroadcastPreviewProps {
   /** The workspace's id, whose layout renders the content. */
   workspace: string
-  content: PreviewContent
+  content: Pick<BroadcastFormValues, "subject" | "preheader" | "body">
 }
 
 type PreviewFormat = "html" | "text"
@@ -29,11 +25,7 @@ function formatRenderError(error: unknown) {
   return Object.values(fields)[0] ?? message
 }
 
-/**
- * The content as the workspace's layout renders it, refreshed a moment after typing stops. The
- * HTML renders in a sandboxed frame with no scripts, forms or same-origin access, so a body
- * cannot reach the app or its session.
- */
+/** The content as the workspace's layout renders it, refreshed a moment after typing stops. */
 export function BroadcastPreview({ workspace, content }: BroadcastPreviewProps) {
   const [format, setFormat] = useState<PreviewFormat>("html")
   const settled = useDebouncedValue(content, RENDER_DELAY_MS)
@@ -84,12 +76,7 @@ export function BroadcastPreview({ workspace, content }: BroadcastPreviewProps) 
           </p>
         )}
         {canRender && !preview.isError && preview.data && format === "html" && (
-          <iframe
-            title="Broadcast preview"
-            sandbox=""
-            srcDoc={preview.data.html}
-            className="h-[36rem] w-full rounded-md border bg-white"
-          />
+          <EmailFrame title="Broadcast preview" html={preview.data.html} className="h-[36rem]" />
         )}
         {canRender && !preview.isError && preview.data && format === "text" && (
           <pre className="max-h-[36rem] overflow-auto whitespace-pre-wrap break-words text-sm">
