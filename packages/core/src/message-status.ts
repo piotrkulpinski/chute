@@ -7,7 +7,7 @@
 const EVENT_STATUS_ORDER = ["queued", "sent", "delivered", "bounced", "complained"] as const
 
 /** A status an SES event moves a message to. */
-type EventStatus = "delivered" | "bounced" | "complained"
+type EventStatus = Exclude<(typeof EVENT_STATUS_ORDER)[number], "queued" | "sent">
 
 /** The statuses an event that moves a message to `next` may replace. */
 export function getStatusesBefore(next: EventStatus) {

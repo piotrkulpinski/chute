@@ -1,6 +1,4 @@
 import { Marked, type RendererObject, type Tokens } from "marked"
-import type { ReactNode } from "react"
-import type { LayoutBranding } from "./default-layout"
 
 /**
  * The Markdown of a broadcast as email HTML with inline styles, and as plain text. Raw HTML in
@@ -18,18 +16,6 @@ export interface BroadcastTheme {
   borderColor: string
   buttonColor: string
   buttonTextColor: string
-}
-
-/** What every broadcast layout takes. */
-export interface BroadcastLayoutProps {
-  /** The preheader: the line an inbox shows after the subject. */
-  preview?: string
-  branding: LayoutBranding
-  /** The reader's unsubscribe link, which the footer shows when given. */
-  unsubscribeUrl?: string
-  /** The broadcast's page on the marketing domain, which the footer links when given. */
-  webVersionUrl?: string
-  children: ReactNode
 }
 
 /**

@@ -1,4 +1,5 @@
 import { slugify } from "@underpin/utils"
+import { DOMAIN_LABEL_SOURCE } from "./email"
 
 /**
  * The rules for a workspace's slug, the short name an agent or a URL uses for it, for the
@@ -58,8 +59,8 @@ const RESERVED_SLUGS = new Set([
   "v1",
 ])
 
-// A DNS label: letters, digits and inner hyphens, 63 characters at most.
-const DOMAIN_LABEL_PATTERN = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/
+// One DNS label, lowercase only.
+const DOMAIN_LABEL_PATTERN = new RegExp(`^${DOMAIN_LABEL_SOURCE}$`)
 
 const PUBLIC_DOMAIN_MAX_LENGTH = 253
 

@@ -1,3 +1,5 @@
+import { DAY_MS } from "@underpin/utils"
+
 /**
  * A workspace's contact property schema and the rules a contact's `properties` follow. Every
  * write of a contact checks its properties here, and a segment or a list filter names only
@@ -36,15 +38,12 @@ export interface ContactPropertyCondition {
   property: string
   operator: ContactPropertyOperator
   /** Ignored by `exists` and `notExists`. A string is read as the property's type. */
-  value?: string | number | boolean
+  value?: ContactPropertyValue
 }
 
 /** A condition checked against the schema, with its value in the stored form. */
-export interface ResolvedContactPropertyCondition {
-  property: string
+export interface ResolvedContactPropertyCondition extends ContactPropertyCondition {
   type: ContactPropertyType
-  operator: ContactPropertyOperator
-  value?: ContactPropertyValue
   /**
    * The end of a whole day, exclusive, for `eq` and `neq` on a calendar date: the value is the
    * day's start, and the condition matches any time between the two.
@@ -301,7 +300,19 @@ export function isValueOperator(operator: ContactPropertyOperator) {
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const DAY_MS = 24 * 60 * 60 * 1000
+
+/** A condition's value in the stored form, or why it was refused. */
+function readConditionValue(
+  definition: ContactPropertyDefinition,
+  operator: ContactPropertyOperator,
+  value: ContactPropertyValue | undefined,
+) {
+  // `contains` matches part of a string, so its value need not be a whole valid one.
+  if (operator === "contains") return { value: String(value ?? "") }
+  if (typeof value === "string") return parseContactPropertyValue(definition, value)
+
+  return checkValue(definition, value)
+}
 
 /**
  * A condition on a calendar date, read as the whole UTC day, since a stored date may carry a
@@ -359,13 +370,7 @@ export function resolveContactPropertyConditions(
       continue
     }
 
-    // `contains` matches part of a string, so its value need not be a whole valid one.
-    const result =
-      operator === "contains"
-        ? { value: String(value ?? "") }
-        : typeof value === "string"
-          ? parseContactPropertyValue(definition, value)
-          : checkValue(definition, value)
+    const result = readConditionValue(definition, operator, value)
 
     if ("message" in result) {
       issues.push({ property, message: result.message })

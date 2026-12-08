@@ -83,6 +83,10 @@ const ATTRIBUTE_PATTERN = /\s*([a-z]+)="([^"]*)"\s*/y
 // A line that opens or closes a fenced code block. A block inside one is code, not a block.
 const FENCE_PATTERN = /^\s{0,3}(?:```|~~~)/
 
+// A block line may be indented up to three spaces, as a Markdown paragraph may. Four or more make
+// it an indented code block, which stays Markdown.
+const BLOCK_LINE_PATTERN = /^ {0,3}::/
+
 function isBlockKind(value: string): value is BlockKind {
   return Object.hasOwn(BROADCAST_BLOCKS, value)
 }
@@ -146,10 +150,6 @@ function parseBlock(line: string): BlockResult {
   }
 }
 
-// A block line may be indented up to three spaces, as a Markdown paragraph may. Four or more make
-// it an indented code block, which stays Markdown.
-const BLOCK_LINE_PATTERN = /^ {0,3}::/
-
 function* readBody(body: string): Generator<BodyPart> {
   const lines = body.split(/\r?\n/)
   let markdown: string[] = []
@@ -173,8 +173,8 @@ function* readBody(body: string): Generator<BodyPart> {
 
 /**
  * The body as Markdown runs and blocks, in order. A line that starts with `::` outside a fenced
- * code block, after at most three spaces, is a block. One that is not a valid block is left out here: check a body with
- * `getBroadcastBodyIssues` before storing it.
+ * code block, after at most three spaces, is a block. One that is not a valid block is left out
+ * here: check a body with `getBroadcastBodyIssues` before storing it.
  */
 export function parseBroadcastBody(body: string): BroadcastSegment[] {
   const segments: BroadcastSegment[] = []

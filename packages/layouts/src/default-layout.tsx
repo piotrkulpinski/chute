@@ -1,3 +1,4 @@
+import type { WorkspaceBranding } from "@chute/core/workspaces"
 import {
   Body,
   Container,
@@ -5,29 +6,24 @@ import {
   Hr,
   Html,
   Img,
-  Link,
   Preview,
   Section,
   Text,
 } from "@react-email/components"
 import type { ReactNode } from "react"
+import type { BroadcastTheme } from "./broadcast-markdown"
+import { LayoutFooterLinks } from "./layout-footer"
 
-/** What the layout shows of the workspace's brand. Only the name is required. */
-export interface LayoutBranding {
+/** What the layout shows of the workspace's brand: the workspace's branding, with a name always. */
+export interface LayoutBranding extends WorkspaceBranding {
   name: string
-  /** An HTTPS URL of the logo shown above the content. Without one, the name shows there. */
-  logoUrl?: string
-  /** A hex color for buttons and links. */
-  accentColor?: string
-  /** The postal address shown in the footer. */
-  footerAddress?: string
 }
 
-interface DefaultLayoutProps {
+/** What every broadcast layout takes. */
+export interface BroadcastLayoutProps {
   /** The preheader: the line an inbox shows after the subject. */
   preview?: string
-  /** The workspace's brand. Without it, the layout shows no header and no footer. */
-  branding?: LayoutBranding
+  branding: LayoutBranding
   /** The reader's unsubscribe link, which the footer shows when given. */
   unsubscribeUrl?: string
   /** The broadcast's web version, which the footer links when given. */
@@ -38,11 +34,17 @@ interface DefaultLayoutProps {
 /** The accent color when a workspace sets none: a neutral that reads on white. */
 export const DEFAULT_ACCENT_COLOR = "#18181b"
 
+const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+
+const MUTED_COLOR = "#71717a"
+
+const BORDER_COLOR = "#e4e4e7"
+
 const LOGO_HEIGHT = 32
 
 const BODY_STYLE = {
   backgroundColor: "#f4f4f5",
-  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+  fontFamily: FONT_FAMILY,
   margin: "0",
   padding: "24px 0",
 }
@@ -56,9 +58,30 @@ const CONTAINER_STYLE = {
 
 const NAME_STYLE = { fontSize: "18px", fontWeight: "600", margin: "0 0 24px" }
 
-const FOOTER_STYLE = { color: "#71717a", fontSize: "12px", lineHeight: "18px", margin: "0" }
+const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px", margin: "0" }
 
-const FOOTER_LINK_STYLE = { color: "#71717a", textDecoration: "underline" }
+const FOOTER_LINK_STYLE = { color: MUTED_COLOR, textDecoration: "underline" }
+
+/** The colors and type the default layout's Markdown and blocks use, in the workspace's accent. */
+export function getDefaultTheme(branding: LayoutBranding): BroadcastTheme {
+  const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
+
+  return {
+    fontFamily: FONT_FAMILY,
+    textColor: "#27272a",
+    mutedColor: MUTED_COLOR,
+    headingColor: "#18181b",
+    linkColor: accentColor,
+    borderColor: BORDER_COLOR,
+    buttonColor: accentColor,
+    buttonTextColor: "#ffffff",
+  }
+}
+
+interface DefaultLayoutProps extends Omit<BroadcastLayoutProps, "branding"> {
+  /** The workspace's brand. Without it, the layout shows no header and no footer. */
+  branding?: LayoutBranding
+}
 
 /** The layout a workspace gets until it has one of its own, in the workspace's brand. */
 export function DefaultLayout({
@@ -91,23 +114,15 @@ export function DefaultLayout({
           {children}
           {branding && (
             <Section>
-              <Hr style={{ borderColor: "#e4e4e7", margin: "32px 0 16px" }} />
+              <Hr style={{ borderColor: BORDER_COLOR, margin: "32px 0 16px" }} />
               <Text style={FOOTER_STYLE}>{branding.name}</Text>
               {branding.footerAddress && <Text style={FOOTER_STYLE}>{branding.footerAddress}</Text>}
-              {webVersionUrl && (
-                <Text style={FOOTER_STYLE}>
-                  <Link href={webVersionUrl} style={FOOTER_LINK_STYLE}>
-                    View in your browser
-                  </Link>
-                </Text>
-              )}
-              {unsubscribeUrl && (
-                <Text style={FOOTER_STYLE}>
-                  <Link href={unsubscribeUrl} style={FOOTER_LINK_STYLE}>
-                    Unsubscribe
-                  </Link>
-                </Text>
-              )}
+              <LayoutFooterLinks
+                webVersionUrl={webVersionUrl}
+                unsubscribeUrl={unsubscribeUrl}
+                textStyle={FOOTER_STYLE}
+                linkStyle={FOOTER_LINK_STYLE}
+              />
             </Section>
           )}
         </Container>
