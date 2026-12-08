@@ -18,6 +18,18 @@ export interface WorkspaceBranding {
   footerAddress?: string
 }
 
+/** A workspace's branding with a name always: the branding's own, or the workspace's. */
+export interface NamedWorkspaceBranding extends WorkspaceBranding {
+  name: string
+}
+
+/** What `getWorkspaceBranding` reads of a workspace. */
+interface BrandedWorkspace {
+  name: string
+  /** The stored value, which `readWorkspaceBranding` checks. */
+  branding: unknown
+}
+
 export const BRANDING_NAME_MAX_LENGTH = 100
 
 export const BRANDING_URL_MAX_LENGTH = 2048
@@ -165,4 +177,10 @@ export function readWorkspaceBranding(value: unknown): WorkspaceBranding {
   return Object.fromEntries(
     Object.entries(branding).filter(entry => entry[1] !== undefined),
   ) as WorkspaceBranding
+}
+
+/** The branding a workspace's emails and pages show, named after the workspace by default. */
+export function getWorkspaceBranding(workspace: BrandedWorkspace): NamedWorkspaceBranding {
+  const branding = readWorkspaceBranding(workspace.branding)
+  return { ...branding, name: branding.name ?? workspace.name }
 }

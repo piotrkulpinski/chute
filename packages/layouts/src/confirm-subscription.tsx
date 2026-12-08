@@ -1,11 +1,12 @@
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import { Button, Heading, render, Text } from "@react-email/components"
 import { joinAsSentence } from "@underpin/utils"
-import { DEFAULT_ACCENT_COLOR, DefaultLayout, type LayoutBranding } from "./default-layout"
+import { DEFAULT_ACCENT_COLOR, DefaultLayout } from "./default-layout"
 
 /** The email that asks a person to confirm a subscription, the second step of double opt-in. */
 
 interface ConfirmSubscriptionEmailProps {
-  branding: LayoutBranding
+  branding: NamedWorkspaceBranding
   /** The confirmation link. It opens a page whose button confirms the subscription. */
   confirmUrl: string
   /** The names of the topics the person asked for, in the order they were asked. */

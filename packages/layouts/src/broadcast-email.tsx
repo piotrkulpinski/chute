@@ -1,4 +1,5 @@
 import { type BroadcastSegment, parseBroadcastBody } from "@chute/core/broadcasts"
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import { Button, Column, Img, Link, render, Row, Section, Text } from "@react-email/components"
 import { isKeyInObject } from "@underpin/utils"
 import type { ComponentType } from "react"
@@ -9,12 +10,7 @@ import {
   renderMarkdownText,
   type TrackLink,
 } from "./broadcast-markdown"
-import {
-  type BroadcastLayoutProps,
-  DefaultLayout,
-  getDefaultTheme,
-  type LayoutBranding,
-} from "./default-layout"
+import { type BroadcastLayoutProps, DefaultLayout, getDefaultTheme } from "./default-layout"
 import { getOpenAlternativeTheme, OpenAlternativeLayout } from "./openalternative-layout"
 
 /**
@@ -25,13 +21,13 @@ import { getOpenAlternativeTheme, OpenAlternativeLayout } from "./openalternativ
 
 interface BroadcastLayout {
   Layout: ComponentType<BroadcastLayoutProps>
-  getTheme: (branding: LayoutBranding) => BroadcastTheme
+  getTheme: (branding: NamedWorkspaceBranding) => BroadcastTheme
 }
 
 interface BroadcastEmailOptions {
   /** The workspace's layout key. A missing or unknown one renders the default layout. */
   layoutKey: string | null | undefined
-  branding: LayoutBranding
+  branding: NamedWorkspaceBranding
   subject: string
   preheader?: string | null
   /** Markdown with blocks, as `@chute/core/broadcasts` reads it. */

@@ -1,5 +1,5 @@
 import { getBroadcastBodyIssues } from "@chute/core/broadcasts"
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { getBroadcastLinks } from "@chute/database/broadcast-results"
 import {
   type BroadcastRecipientPlan,
@@ -51,12 +51,6 @@ export interface DryRunResult {
 
 /** The placeholder the frozen copy keeps for each reader's unsubscribe link. */
 const UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribe_url}}"
-
-/** The workspace's branding for a broadcast, named after the workspace unless it sets a name. */
-function getCopyBranding(workspace: { name: string; branding: unknown }) {
-  const branding = readWorkspaceBranding(workspace.branding)
-  return { ...branding, name: branding.name ?? workspace.name }
-}
 
 /** The broadcast's web version on the marketing domain. Every copy of one send shares it. */
 function getWebVersionUrl(domain: string, secret: string, broadcastId: string) {
@@ -159,7 +153,7 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   const tracker = createLinkTracker(await getBroadcastLinks(broadcast.id))
   const copy = await renderBroadcastEmail({
     layoutKey: workspace.layoutKey,
-    branding: getCopyBranding(workspace),
+    branding: getWorkspaceBranding(workspace),
     subject: broadcast.subject,
     preheader: broadcast.preheader,
     body: broadcast.body,
@@ -295,7 +289,7 @@ export async function renderWebVersion(workspace: WebVersionWorkspace, token: st
 
   const email = await renderBroadcastEmail({
     layoutKey: workspace.layoutKey,
-    branding: getCopyBranding(workspace),
+    branding: getWorkspaceBranding(workspace),
     subject: broadcast.subject,
     preheader: broadcast.preheader,
     body: broadcast.body,

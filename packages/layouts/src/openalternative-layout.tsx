@@ -1,3 +1,4 @@
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import {
   Body,
   Container,
@@ -11,7 +12,7 @@ import {
   Text,
 } from "@react-email/components"
 import type { BroadcastTheme } from "./broadcast-markdown"
-import type { BroadcastLayoutProps, LayoutBranding } from "./default-layout"
+import type { BroadcastLayoutProps } from "./default-layout"
 import { LayoutFooterLinks } from "./layout-footer"
 
 /**
@@ -41,7 +42,7 @@ const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px",
 const FOOTER_LINK_STYLE = { color: MUTED_COLOR, textDecoration: "underline" }
 
 /** The colors and type OpenAlternative's Markdown and blocks use. A branding accent replaces the link color. */
-export function getOpenAlternativeTheme(branding: LayoutBranding): BroadcastTheme {
+export function getOpenAlternativeTheme(branding: NamedWorkspaceBranding): BroadcastTheme {
   return {
     fontFamily: FONT_FAMILY,
     textColor: "#1f1f1f",

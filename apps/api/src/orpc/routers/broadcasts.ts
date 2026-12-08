@@ -8,7 +8,7 @@ import {
   getBroadcastBodyIssues,
 } from "@chute/core/broadcasts"
 import { hasControlCharacter, normalizeEmail } from "@chute/core/email"
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { getBroadcastResults } from "@chute/database/broadcast-results"
 import {
   approveBroadcast,
@@ -309,10 +309,9 @@ interface PreviewContent {
 
 /** The content as the workspace's layout renders it, without an unsubscribe link. */
 async function renderPreview(workspace: Workspace, content: PreviewContent) {
-  const branding = readWorkspaceBranding(workspace.branding)
   const email = await renderBroadcastEmail({
     layoutKey: workspace.layoutKey,
-    branding: { ...branding, name: branding.name ?? workspace.name },
+    branding: getWorkspaceBranding(workspace),
     subject: content.subject,
     preheader: content.preheader,
     body: content.body,
