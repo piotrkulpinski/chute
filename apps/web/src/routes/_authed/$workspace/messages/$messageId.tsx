@@ -10,8 +10,7 @@ import { MessageTimeline } from "~/components/messages/message-timeline"
 import { rethrowNotFound } from "~/lib/api"
 import { formatRecipient, formatSender } from "~/lib/mailboxes"
 import { MESSAGE_STREAMS, messageQuery } from "~/lib/messages"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/messages/$messageId")({
   loader: async ({ params, context }) => {
@@ -26,9 +25,9 @@ export const Route = createFileRoute("/_authed/$workspace/messages/$messageId")(
 
 function MessagePage() {
   const { workspace: slug, messageId } = Route.useParams()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const { data: message } = useSuspenseQuery(messageQuery(workspace.id, messageId))
-  useDocumentTitle(`${message.subject} · ${workspace.name}`)
+  useWorkspaceTitle(message.subject)
 
   const facts: [string, ReactNode][] = [
     ["Status", <MessageStatusBadge key="status" status={message.status} />],

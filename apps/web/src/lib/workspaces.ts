@@ -6,11 +6,12 @@ import {
   PUBLIC_DOMAIN_RULE,
   WORKSPACE_SLUG_RULE,
 } from "@chute/core/workspaces"
-import { type QueryClient, useQuery } from "@tanstack/react-query"
-import { useRouterState } from "@tanstack/react-router"
+import { type QueryClient, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useParams, useRouterState } from "@tanstack/react-router"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
+import { useDocumentTitle } from "~/lib/title"
 
 /** One workspace as the API answers it. */
 export type Workspace = AppOutputs["workspaces"]["get"]
@@ -93,6 +94,21 @@ export function useWorkspaceSlug() {
     select: state =>
       state.matches.find(match => match.routeId === "/_authed/$workspace")?.params.workspace,
   })
+}
+
+/**
+ * The workspace of the page on screen, on any page under `/$workspace`. The workspace route loads
+ * it before the page renders, so it never suspends.
+ */
+export function useWorkspace() {
+  const { workspace } = useParams({ from: "/_authed/$workspace" })
+  return useSuspenseQuery(workspaceQuery(workspace)).data
+}
+
+/** Names the browser tab after a page of the current workspace: "Blocks · Acme". */
+export function useWorkspaceTitle(page: string) {
+  const workspace = useWorkspace()
+  useDocumentTitle(`${page} · ${workspace.name}`)
 }
 
 /** The workspace the page belongs to, from the list the switcher reads, while it loads too. */

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
@@ -24,9 +24,8 @@ import {
   invalidateBlocks,
 } from "~/lib/blocks"
 import { BlocksIcon } from "~/lib/icons"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Block>()
 
@@ -107,13 +106,11 @@ export const Route = createFileRoute("/_authed/$workspace/blocks/")({
 })
 
 function BlocksPage() {
-  const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const queryClient = useQueryClient()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
   const [removing, setRemoving] = useState<Block | null>(null)
   const columns = useMemo(() => getColumns(setRemoving), [])
-  useDocumentTitle(`Blocks · ${workspace.name}`)
+  useWorkspaceTitle("Blocks")
 
   const blocks = useQuery(blocksQuery(search))
   const remove = useMutation(

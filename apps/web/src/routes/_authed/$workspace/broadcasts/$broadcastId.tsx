@@ -16,10 +16,9 @@ import { TestSendButton } from "~/components/broadcasts/test-send-dialog"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { orpc, rethrowNotFound } from "~/lib/api"
 import { BROADCAST_STATUS_COPY, broadcastQuery, invalidateBroadcasts } from "~/lib/broadcasts"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
 import { topicsQuery } from "~/lib/topics"
-import { workspaceQuery } from "~/lib/workspaces"
+import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastId")({
   loader: async ({ params, context }) => {
@@ -36,9 +35,9 @@ export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastI
 function BroadcastPage() {
   const { workspace: slug, broadcastId } = Route.useParams()
   const queryClient = useQueryClient()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const { data: broadcast } = useSuspenseQuery(broadcastQuery(workspace.id, broadcastId))
-  useDocumentTitle(`${broadcast.subject} · ${workspace.name}`)
+  useWorkspaceTitle(broadcast.subject)
 
   const cancel = useMutation(
     orpc.broadcasts.cancel.mutationOptions({

@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
@@ -20,8 +20,7 @@ import {
   VIEW_OPTIONS,
 } from "~/lib/broadcasts"
 import { BroadcastsIcon, PlusIcon } from "~/lib/icons"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<BroadcastSummary>()
 
@@ -76,8 +75,8 @@ function BroadcastsPage() {
   const search = Route.useSearch()
   const router = useRouter()
   const navigate = useNavigate({ from: Route.fullPath })
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
-  useDocumentTitle(`Broadcasts · ${workspace.name}`)
+  const workspace = useWorkspace()
+  useWorkspaceTitle("Broadcasts")
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
 

@@ -1,10 +1,8 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { BackLink } from "@underpin/ui/section-header"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { SegmentEditor } from "~/components/segments/segment-editor"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/segments/new")({
   component: NewSegmentPage,
@@ -12,8 +10,8 @@ export const Route = createFileRoute("/_authed/$workspace/segments/new")({
 
 function NewSegmentPage() {
   const { workspace: slug } = Route.useParams()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
-  useDocumentTitle(`New segment · ${workspace.name}`)
+  const workspace = useWorkspace()
+  useWorkspaceTitle("New segment")
 
   return (
     <WorkspacePage
