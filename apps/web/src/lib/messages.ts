@@ -1,9 +1,11 @@
-import { createDataTableSearch } from "@underpin/ui/data-table-search"
-import type { Tone } from "@underpin/ui/tone"
+import { keepPreviousData } from "@tanstack/react-query"
 import { DAY_MS } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
+import { createPagedTableSearch, enumListParam, getPageInput } from "~/lib/data-tables"
+import { getEnumValues, isOneOf } from "~/lib/enums"
+import type { ToneLabel } from "~/lib/tone"
 
 /** One message as the log lists it. */
 export type Message = AppOutputs["messages"]["list"]["data"][number]
@@ -17,11 +19,6 @@ export type MessageStream = Message["stream"]
 
 type MessageEvent = MessageDetail["events"][number]
 
-interface StatusCopy {
-  label: string
-  tone: Tone
-}
-
 /**
  * Each status as a badge shows it: a delivery green, a bounce, complaint or failure red, and a
  * skip amber, since it was the suppression list doing its job.
@@ -34,7 +31,7 @@ export const MESSAGE_STATUSES = {
   complained: { label: "Complained", tone: "danger" },
   failed: { label: "Failed", tone: "danger" },
   skipped: { label: "Skipped", tone: "warning" },
-} as const satisfies Record<MessageStatus, StatusCopy>
+} as const satisfies Record<MessageStatus, ToneLabel>
 
 export const MESSAGE_STREAMS = {
   transactional: "Transactional",
@@ -51,9 +48,9 @@ const SENT_PERIODS = {
 
 type SentPeriod = keyof typeof SENT_PERIODS
 
-const STATUS_VALUES = Object.keys(MESSAGE_STATUSES) as [MessageStatus, ...MessageStatus[]]
-const STREAM_VALUES = Object.keys(MESSAGE_STREAMS) as [MessageStream, ...MessageStream[]]
-const SENT_VALUES = Object.keys(SENT_PERIODS) as [SentPeriod, ...SentPeriod[]]
+const STATUS_VALUES = getEnumValues(MESSAGE_STATUSES)
+const STREAM_VALUES = getEnumValues(MESSAGE_STREAMS)
+const SENT_VALUES = getEnumValues(SENT_PERIODS)
 
 export const STATUS_OPTIONS = STATUS_VALUES.map(value => ({
   value,
@@ -76,17 +73,11 @@ interface MessageFilterSearch {
   sent?: SentPeriod
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: string): value is T {
-  return (values as readonly string[]).includes(value)
-}
-
 /**
  * The log's search params: the page and its size, the search, and the three filters, each in a
  * param of its own so a link to "bounced in the last 7 days" reads as such.
  */
-export const MESSAGES_TABLE = createDataTableSearch({
-  perPage: 50,
-  perPageOptions: [25, 50, 100],
+export const MESSAGES_TABLE = createPagedTableSearch({
   readFilters: ({ stream, status, sent }: MessageFilterSearch) => ({
     stream: stream ? [stream] : [],
     status: status ?? [],
@@ -108,41 +99,33 @@ export const MESSAGES_TABLE = createDataTableSearch({
 /** The route's search schema: the table's params and the filters, a stale value dropped. */
 export const messagesSearchSchema = MESSAGES_TABLE.schema.extend({
   stream: z.enum(STREAM_VALUES).optional().catch(undefined),
-  // One status arrives as a plain value (`?status=bounced`), several as an array.
-  status: z
-    .union([z.array(z.enum(STATUS_VALUES)), z.enum(STATUS_VALUES).transform(status => [status])])
-    .optional()
-    .catch(undefined),
+  status: enumListParam(STATUS_VALUES),
   sent: z.enum(SENT_VALUES).optional().catch(undefined),
 })
 
 type MessagesSearch = z.infer<typeof messagesSearchSchema>
 
-/** The list request for the log's URL. */
-function getListMessagesInput(
-  workspace: string,
-  search: MessagesSearch,
-  now: number,
-): AppInputs["messages"]["list"] {
+/**
+ * The page of messages the log's URL names, the last page kept on screen while the next loads.
+ * `now` is fixed for the page's life, so the time filter names one window and the query key
+ * holds still between renders.
+ */
+export function messagesQuery(workspace: string, search: MessagesSearch, now: number) {
   const state = MESSAGES_TABLE.read(search)
-
-  return {
+  const input: AppInputs["messages"]["list"] = {
     workspace,
-    page: state.page ?? 1,
-    perPage: state.perPage ?? 50,
+    ...getPageInput(state),
     query: state.search,
     stream: search.stream,
     status: search.status,
     since: search.sent ? new Date(now - SENT_PERIODS[search.sent].ms) : undefined,
   }
-}
 
-/**
- * The page of messages the log's URL names. `now` is fixed for the page's life, so the time
- * filter names one window and the query key holds still between renders.
- */
-export function messagesQuery(workspace: string, search: MessagesSearch, now: number) {
-  return orpc.messages.list.queryOptions({ input: getListMessagesInput(workspace, search, now) })
+  return orpc.messages.list.queryOptions({
+    input,
+    placeholderData: keepPreviousData,
+    select: ({ data, total }) => ({ items: data, total }),
+  })
 }
 
 /** One message with its bodies and events. */
@@ -151,10 +134,8 @@ export function messageQuery(workspace: string, id: string) {
 }
 
 /** One line of a message's timeline. */
-export interface TimelineEntry {
+export interface TimelineEntry extends ToneLabel {
   id: string
-  label: string
-  tone: Tone
   /** SES's finer reason or the stored one, under the label. */
   detail?: string
   date: Date

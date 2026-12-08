@@ -1,6 +1,5 @@
-import { ORPCError } from "@orpc/client"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { BackLink } from "@underpin/ui/section-header"
@@ -8,7 +7,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { SegmentEditor } from "~/components/segments/segment-editor"
-import { orpc } from "~/lib/api"
+import { orpc, rethrowNotFound } from "~/lib/api"
 import { DeleteIcon } from "~/lib/icons"
 import { invalidateSegments, type Segment, segmentQuery } from "~/lib/segments"
 import { useDocumentTitle } from "~/lib/title"
@@ -19,12 +18,9 @@ export const Route = createFileRoute("/_authed/$workspace/segments/$segmentId")(
   loader: async ({ params, context }) => {
     const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
 
-    try {
-      await context.queryClient.ensureQueryData(segmentQuery(workspace.id, params.segmentId))
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    await context.queryClient
+      .ensureQueryData(segmentQuery(workspace.id, params.segmentId))
+      .catch(rethrowNotFound)
   },
   component: SegmentPage,
 })

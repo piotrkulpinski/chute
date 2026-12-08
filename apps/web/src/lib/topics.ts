@@ -9,6 +9,7 @@ import { slugify } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
+import { getEnumValues } from "~/lib/enums"
 
 /** One topic of the workspace. */
 export type Topic = AppOutputs["topics"]["list"]["data"][number]
@@ -22,7 +23,7 @@ export const TOPIC_KIND_LABELS = {
   notification: "Notification",
 } as const satisfies Record<TopicKind, string>
 
-const TOPIC_KIND_VALUES = Object.keys(TOPIC_KIND_LABELS) as [TopicKind, ...TopicKind[]]
+const TOPIC_KIND_VALUES = getEnumValues(TOPIC_KIND_LABELS)
 
 /** The workspace's topics. */
 export function topicsQuery(workspace: string) {

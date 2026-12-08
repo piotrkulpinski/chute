@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
@@ -99,11 +99,7 @@ function SuppressionsPage() {
   const columns = useMemo(() => getColumns(setRemoving), [])
   useDocumentTitle(`Suppressions · ${workspace.name}`)
 
-  const suppressions = useQuery({
-    ...suppressionsQuery(workspace.id, search),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
-  })
+  const suppressions = useQuery(suppressionsQuery(workspace.id, search))
 
   return (
     <WorkspacePage

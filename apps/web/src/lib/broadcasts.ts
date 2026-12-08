@@ -5,24 +5,20 @@ import {
   type BroadcastStatus,
   getBroadcastBodyIssues,
 } from "@chute/core/broadcasts"
-import type { QueryClient } from "@tanstack/react-query"
-import { createDataTableSearch } from "@underpin/ui/data-table-search"
-import type { Tone } from "@underpin/ui/tone"
+import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { formatDateTime } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
+import { createPagedTableSearch, getPageInput } from "~/lib/data-tables"
+import { getEnumValues } from "~/lib/enums"
+import type { ToneLabel } from "~/lib/tone"
 
 /** One broadcast as the list shows it, without its body. */
 export type BroadcastSummary = AppOutputs["broadcasts"]["list"]["data"][number]
 
 /** One broadcast with its body, its reach and what stops it from sending. */
 export type Broadcast = AppOutputs["broadcasts"]["get"]
-
-interface StatusCopy {
-  label: string
-  tone: Tone
-}
 
 /** Each status as a badge shows it: waiting on a person is amber, a yes and a sent one green. */
 export const BROADCAST_STATUS_COPY = {
@@ -34,7 +30,7 @@ export const BROADCAST_STATUS_COPY = {
   paused: { label: "Paused", tone: "warning" },
   sent: { label: "Sent", tone: "success" },
   cancelled: { label: "Cancelled", tone: "neutral" },
-} as const satisfies Record<BroadcastStatus, StatusCopy>
+} as const satisfies Record<BroadcastStatus, ToneLabel>
 
 /**
  * When the broadcast sends: its time, "Once approved" while it waits for or has its approval
@@ -60,7 +56,7 @@ const BROADCAST_VIEWS = {
 
 export type BroadcastView = keyof typeof BROADCAST_VIEWS
 
-const VIEW_VALUES = Object.keys(BROADCAST_VIEWS) as [BroadcastView, ...BroadcastView[]]
+const VIEW_VALUES = getEnumValues(BROADCAST_VIEWS)
 
 export const VIEW_OPTIONS = VIEW_VALUES.map(value => ({
   value,
@@ -68,10 +64,7 @@ export const VIEW_OPTIONS = VIEW_VALUES.map(value => ({
 }))
 
 /** The list's search params: the page and its size, and the view. */
-export const BROADCASTS_TABLE = createDataTableSearch({
-  perPage: 50,
-  perPageOptions: [25, 50, 100],
-})
+export const BROADCASTS_TABLE = createPagedTableSearch()
 
 export const broadcastsSearchSchema = BROADCASTS_TABLE.schema.extend({
   view: z.enum(VIEW_VALUES).optional().catch(undefined),
@@ -79,24 +72,20 @@ export const broadcastsSearchSchema = BROADCASTS_TABLE.schema.extend({
 
 type BroadcastsSearch = z.infer<typeof broadcastsSearchSchema>
 
-function getListBroadcastsInput(
-  workspace: string,
-  search: BroadcastsSearch,
-): AppInputs["broadcasts"]["list"] {
-  const state = BROADCASTS_TABLE.read(search)
+/** The page of broadcasts the list's URL names, the last page kept on screen while the next loads. */
+export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
   const statuses = BROADCAST_VIEWS[search.view ?? "all"].statuses
-
-  return {
+  const input: AppInputs["broadcasts"]["list"] = {
     workspace,
-    page: state.page ?? 1,
-    perPage: state.perPage ?? 50,
+    ...getPageInput(BROADCASTS_TABLE.read(search)),
     status: statuses.length > 0 ? [...statuses] : undefined,
   }
-}
 
-/** The page of broadcasts the list's URL names. */
-export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
-  return orpc.broadcasts.list.queryOptions({ input: getListBroadcastsInput(workspace, search) })
+  return orpc.broadcasts.list.queryOptions({
+    input,
+    placeholderData: keepPreviousData,
+    select: ({ data, total }) => ({ items: data, total }),
+  })
 }
 
 /** One broadcast with its body. */

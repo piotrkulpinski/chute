@@ -1,10 +1,4 @@
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
@@ -121,11 +115,7 @@ function BlocksPage() {
   const columns = useMemo(() => getColumns(setRemoving), [])
   useDocumentTitle(`Blocks · ${workspace.name}`)
 
-  const blocks = useQuery({
-    ...blocksQuery(search),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
-  })
+  const blocks = useQuery(blocksQuery(search))
   const remove = useMutation(
     orpc.blocks.remove.mutationOptions({
       onSuccess: async () => {

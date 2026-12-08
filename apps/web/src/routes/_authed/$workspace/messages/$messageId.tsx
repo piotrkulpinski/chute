@@ -1,6 +1,5 @@
-import { ORPCError } from "@orpc/client"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, notFound } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { CopyFact, FactsCard } from "@underpin/ui/facts-card"
 import { BackLink } from "@underpin/ui/section-header"
 import type { ReactNode } from "react"
@@ -8,6 +7,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageBody } from "~/components/messages/message-body"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessageTimeline } from "~/components/messages/message-timeline"
+import { rethrowNotFound } from "~/lib/api"
 import { formatRecipient, formatSender } from "~/lib/mailboxes"
 import { MESSAGE_STREAMS, messageQuery } from "~/lib/messages"
 import { useDocumentTitle } from "~/lib/title"
@@ -17,12 +17,9 @@ export const Route = createFileRoute("/_authed/$workspace/messages/$messageId")(
   loader: async ({ params, context }) => {
     const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
 
-    try {
-      await context.queryClient.ensureQueryData(messageQuery(workspace.id, params.messageId))
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    await context.queryClient
+      .ensureQueryData(messageQuery(workspace.id, params.messageId))
+      .catch(rethrowNotFound)
   },
   component: MessagePage,
 })
