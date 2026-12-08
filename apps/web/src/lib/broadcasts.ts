@@ -72,7 +72,9 @@ export const broadcastsSearchSchema = BROADCASTS_TABLE.schema.extend({
 
 type BroadcastsSearch = z.infer<typeof broadcastsSearchSchema>
 
-/** The page of broadcasts the list's URL names, the last page kept on screen while the next loads. */
+/**
+ * The page of broadcasts the list's URL names. The last page stays on screen while the next loads.
+ */
 export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
   const statuses = BROADCAST_VIEWS[search.view ?? "all"].statuses
   const input: AppInputs["broadcasts"]["list"] = {

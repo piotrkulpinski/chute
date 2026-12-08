@@ -28,10 +28,11 @@ const STREAM_SES_SETTINGS = {
 } satisfies Record<Stream, { region?: string; configurationSet?: string }>
 
 /**
- * The stream's transport, sending with its send-only key pair. The env requires the marketing
- * reader pair once the marketing region is set, so the AWS SDK's own credential chain never picks
- * that account. Without a region, local dev and the tests get the fake transport and a deployed
- * stage gets none: the env refuses a deployed stage without the transactional region.
+ * The stream's transport, sending with the key pair `findSenderKeyPair` picks. The env requires
+ * the marketing reader pair once the marketing region is set, so the AWS SDK's own credential
+ * chain never picks that account. Without a region, local dev and the tests get the fake
+ * transport and a deployed stage gets none: the env refuses a deployed stage without the
+ * transactional region.
  */
 function createStreamTransport(stream: Stream): EmailTransport | undefined {
   const { region, configurationSet } = STREAM_SES_SETTINGS[stream]

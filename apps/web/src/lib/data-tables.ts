@@ -12,7 +12,7 @@ const PER_PAGE = 50
  * A filter param that holds several values: one arrives as a plain value (`?kind=domain`),
  * several as an array. A stale value drops the whole filter rather than failing the page.
  */
-export function enumListParam<Value extends string>(values: readonly [Value, ...Value[]]) {
+export function getEnumListParam<Value extends string>(values: readonly [Value, ...Value[]]) {
   return z
     .union([z.array(z.enum(values)), z.enum(values).transform(value => [value])])
     .optional()

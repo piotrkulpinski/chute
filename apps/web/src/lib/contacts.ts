@@ -8,7 +8,7 @@ import { formatDate } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, enumListParam, getPageInput } from "~/lib/data-tables"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
@@ -120,7 +120,7 @@ export const CONTACTS_TABLE = createPagedTableSearch({
 
 /** The route's search schema. A stale or edited value is dropped rather than failing the page. */
 export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
-  status: enumListParam(STATUS_VALUES),
+  status: getEnumListParam(STATUS_VALUES),
   where: z.array(conditionSchema).max(20).optional().catch(undefined),
 })
 
@@ -136,7 +136,9 @@ function getFilterInput(workspace: string, search: ContactsSearch) {
   }
 }
 
-/** The page of contacts the table's URL names, the last page kept on screen while the next loads. */
+/**
+ * The page of contacts the table's URL names. The last page stays on screen while the next loads.
+ */
 export function contactsQuery(workspace: string, search: ContactsSearch) {
   const input: AppInputs["contacts"]["list"] = {
     ...getFilterInput(workspace, search),

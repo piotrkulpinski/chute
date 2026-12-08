@@ -1,13 +1,14 @@
 import { formatRejectReason, type RejectReason } from "@chute/core/address-checks"
 import { normalizeEmail } from "@chute/core/email"
 import { isSubscribed } from "@chute/core/topics"
+import { getPagination } from "@underpin/utils"
 import { isBlocked } from "./blocks"
 import { upsertContact } from "./contacts"
 import { isUniqueViolation } from "./errors"
 import type { Prisma } from "./generated/client/client"
 import type { MessageStatus, Stream } from "./generated/client/enums"
 import { db, type WorkspaceRecordKey } from "./index"
-import { getPageArgs, type PageOptions } from "./pagination"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
 
@@ -453,7 +454,7 @@ export async function listMessages({
       where,
       select: MESSAGE_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...getPageArgs({ page, perPage }),
+      ...getPagination({ page, perPage }),
     }),
     db.message.count({ where }),
   ])

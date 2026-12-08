@@ -3,7 +3,7 @@ import { DAY_MS } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, enumListParam, getPageInput } from "~/lib/data-tables"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
@@ -99,14 +99,14 @@ export const MESSAGES_TABLE = createPagedTableSearch({
 /** The route's search schema: the table's params and the filters, a stale value dropped. */
 export const messagesSearchSchema = MESSAGES_TABLE.schema.extend({
   stream: z.enum(STREAM_VALUES).optional().catch(undefined),
-  status: enumListParam(STATUS_VALUES),
+  status: getEnumListParam(STATUS_VALUES),
   sent: z.enum(SENT_VALUES).optional().catch(undefined),
 })
 
 type MessagesSearch = z.infer<typeof messagesSearchSchema>
 
 /**
- * The page of messages the log's URL names, the last page kept on screen while the next loads.
+ * The page of messages the log's URL names. The last page stays on screen while the next loads.
  * `now` is fixed for the page's life, so the time filter names one window and the query key
  * holds still between renders.
  */

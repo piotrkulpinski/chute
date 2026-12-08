@@ -3,7 +3,7 @@ import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, enumListParam, getPageInput } from "~/lib/data-tables"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 
 /** One blocked or allowed address or domain as the list shows it. */
@@ -39,11 +39,15 @@ export const BLOCKS_TABLE = createPagedTableSearch({
 })
 
 /** The route's search schema: the table's params and the kind filter, a stale value dropped. */
-export const blocksSearchSchema = BLOCKS_TABLE.schema.extend({ kind: enumListParam(KIND_VALUES) })
+export const blocksSearchSchema = BLOCKS_TABLE.schema.extend({
+  kind: getEnumListParam(KIND_VALUES),
+})
 
 type BlocksSearch = z.infer<typeof blocksSearchSchema>
 
-/** The page of blocks the list's URL names, the last page kept on screen while the next loads. */
+/**
+ * The page of blocks the list's URL names. The last page stays on screen while the next loads.
+ */
 export function blocksQuery(search: BlocksSearch) {
   const state = BLOCKS_TABLE.read(search)
   const input: AppInputs["blocks"]["list"] = {

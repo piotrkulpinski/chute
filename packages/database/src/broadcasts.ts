@@ -5,13 +5,13 @@ import {
   SEGMENT_HOLDING_BROADCAST_STATUSES,
 } from "@chute/core/broadcasts"
 import { findSafetyStopReason } from "@chute/core/deliverability"
-import { MINUTE_MS } from "@underpin/utils"
+import { getPagination, MINUTE_MS } from "@underpin/utils"
 import { getBroadcastSafetyCounts } from "./broadcast-results"
 import type { Prisma } from "./generated/client/client"
 import type { BroadcastStatus } from "./generated/client/enums"
 import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 import { CANCELLED_COPY_REASON } from "./messages"
-import { getPageArgs, type PageOptions } from "./pagination"
+import type { PageOptions } from "./pagination"
 
 /**
  * The queries for a workspace's broadcasts. Each move between statuses is one conditional
@@ -122,7 +122,7 @@ export async function listBroadcasts({
       where,
       select: BROADCAST_SUMMARY_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...getPageArgs({ page, perPage }),
+      ...getPagination({ page, perPage }),
     }),
     db.broadcast.count({ where }),
   ])

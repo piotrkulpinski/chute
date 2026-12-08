@@ -1,8 +1,9 @@
 import { normalizeEmail } from "@chute/core/email"
+import { getPagination } from "@underpin/utils"
 import type { Prisma } from "./generated/client/client"
 import type { SuppressionReason } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
-import { getPageArgs, type PageOptions } from "./pagination"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppressionWorkspaceId, getVisibleWhere, REASON_ORDER } from "./suppression-checks"
 import { unsubscribeFromEveryTopic } from "./topics"
@@ -143,7 +144,7 @@ export async function listSuppressions({
       where,
       select: SUPPRESSION_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...getPageArgs({ page, perPage }),
+      ...getPagination({ page, perPage }),
     }),
     db.suppression.count({ where }),
   ])

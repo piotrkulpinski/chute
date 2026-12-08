@@ -1,10 +1,10 @@
 import { isDomainListed } from "@chute/core/address-checks"
 import { findEmailDomain, normalizeEmail } from "@chute/core/email"
-import { getParentDomains } from "@underpin/utils"
+import { getPagination, getParentDomains } from "@underpin/utils"
 import type { Prisma } from "./generated/client/client"
 import type { BlockAction, BlockKind } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
-import { getPageArgs, type PageOptions } from "./pagination"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 
 /**
@@ -113,7 +113,7 @@ export async function listBlocks({ query, action, kinds, page, perPage }: ListBl
       where,
       select: BLOCK_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...getPageArgs({ page, perPage }),
+      ...getPagination({ page, perPage }),
     }),
     db.block.count({ where }),
   ])

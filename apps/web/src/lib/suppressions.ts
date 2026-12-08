@@ -2,7 +2,7 @@ import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, enumListParam, getPageInput } from "~/lib/data-tables"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 
 /** One suppressed address as the list shows it. */
@@ -35,12 +35,15 @@ export const SUPPRESSIONS_TABLE = createPagedTableSearch({
 
 /** The route's search schema: the table's params and the reason filter, a stale value dropped. */
 export const suppressionsSearchSchema = SUPPRESSIONS_TABLE.schema.extend({
-  reason: enumListParam(REASON_VALUES),
+  reason: getEnumListParam(REASON_VALUES),
 })
 
 type SuppressionsSearch = z.infer<typeof suppressionsSearchSchema>
 
-/** The page of suppressions the list's URL names, the last page kept on screen while the next loads. */
+/**
+ * The page of suppressions the list's URL names. The last page stays on screen while the next
+ * loads.
+ */
 export function suppressionsQuery(workspace: string, search: SuppressionsSearch) {
   const state = SUPPRESSIONS_TABLE.read(search)
   const input: AppInputs["suppressions"]["list"] = {

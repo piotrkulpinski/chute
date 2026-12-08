@@ -7,12 +7,13 @@ import {
   validateContactProperties,
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
+import { getPagination } from "@underpin/utils"
 import { listContactProperties } from "./contact-properties"
 import { isUniqueViolation } from "./errors"
 import { Prisma } from "./generated/client/client"
 import type { ContactStatus, SuppressionReason } from "./generated/client/enums"
 import { db, type Transaction } from "./index"
-import { getPageArgs, type PageOptions } from "./pagination"
+import type { PageOptions } from "./pagination"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
 
@@ -413,7 +414,7 @@ interface ListContactsOptions extends ContactFilter, PageOptions {}
  * since Prisma's JSON filters cannot say "has no value" or compare a date.
  */
 export async function listContacts({ page, perPage, ...filter }: ListContactsOptions) {
-  const { skip, take } = getPageArgs({ page, perPage })
+  const { skip, take } = getPagination({ page, perPage })
   const [rows, total] = await Promise.all([
     db.$queryRaw<StoredContact[]>`
       SELECT ${CONTACT_COLUMNS} FROM "Contact" WHERE ${getFilterSql(filter)}
