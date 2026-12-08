@@ -4,6 +4,7 @@ import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
 import { createSubscribeClient } from "../test-subscribe"
+import { tamper } from "../test-tokens"
 import { confirmSubscription } from "./double-opt-in"
 import { startTestJobs, stopTestJobs } from "./test-jobs"
 
@@ -31,7 +32,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
     const { client, token, contactId } = await createRequest()
     await using _ = client
     const [payload = "", signature = ""] = token.split(".")
-    const flipped = `${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`
+    const flipped = tamper(signature)
     const forgedPayload = Buffer.from(
       JSON.stringify([1, "confirm", "cons_other", Math.floor(Date.now() / 1000) + 3600]),
     ).toString("base64url")
