@@ -3,6 +3,7 @@ import { createApiKey, findApiKey, listApiKeys, revokeApiKey } from "@chute/data
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { adminProcedure, type Caller, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { apiKeyOutput, apiKeyScope, workspaceInput } from "../schemas"
 
 /**
@@ -24,10 +25,6 @@ function isRevocableBy(caller: Caller, scopes: readonly string[]) {
   if (caller.kind === "person") return true
 
   return scopes.every(scope => isApiKeyScope(scope) && hasScope(caller.apiKey.scopes, scope))
-}
-
-function getMissingKeyError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No API key "${id}".` })
 }
 
 export const apiKeysRouter = {
@@ -103,7 +100,7 @@ export const apiKeysRouter = {
     .handler(async ({ input, context }) => {
       const reference = { workspaceId: context.workspace.id, id: input.id }
       const target = await findApiKey(reference)
-      if (!target) throw getMissingKeyError(input.id)
+      if (!target) throw getNotFoundError("API key", input.id)
 
       if (!isRevocableBy(context.caller, target.scopes)) {
         throw new ORPCError("FORBIDDEN", {
@@ -113,7 +110,7 @@ export const apiKeysRouter = {
 
       // The key can still go between the lookup and the write, when its workspace is deleted.
       const apiKey = await revokeApiKey(reference)
-      if (!apiKey) throw getMissingKeyError(input.id)
+      if (!apiKey) throw getNotFoundError("API key", input.id)
 
       return apiKey
     }),

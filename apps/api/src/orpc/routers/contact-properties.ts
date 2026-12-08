@@ -15,6 +15,7 @@ import { isUniqueViolation } from "@chute/database/errors"
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { adminProcedure, authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { contactPropertyOutput, contactPropertyType, workspaceInput } from "../schemas"
 
 /** A workspace's contact property schema: the fields a contact's `properties` may hold. */
@@ -33,10 +34,6 @@ const options = z
 const propertyIdInput = workspaceInput.extend({
   id: z.string().min(1).describe("The property's id."),
 })
-
-function getMissingPropertyError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No contact property "${id}".` })
-}
 
 export const contactPropertiesRouter = {
   list: authedProcedure
@@ -131,7 +128,7 @@ export const contactPropertiesRouter = {
         label: input.label,
         options: input.options,
       })
-      if (!result) throw getMissingPropertyError(input.id)
+      if (!result) throw getNotFoundError("contact property", input.id)
       if ("notEnum" in result) {
         throw new ORPCError("BAD_REQUEST", { message: "Only an enum property takes options." })
       }
@@ -168,7 +165,7 @@ export const contactPropertiesRouter = {
         workspaceId: context.workspace.id,
         id: input.id,
       })
-      if (!property) throw getMissingPropertyError(input.id)
+      if (!property) throw getNotFoundError("contact property", input.id)
 
       return property
     }),

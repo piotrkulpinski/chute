@@ -3,7 +3,15 @@ import { createBlock, listBlocks, removeBlock } from "@chute/database/blocks"
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { adminProcedure, personProcedure } from "../procedures"
-import { blockAction, blockKind, blockOutput } from "../schemas"
+import { getNotFoundError } from "../rejections"
+import {
+  blockAction,
+  blockKind,
+  blockOutput,
+  getCreatedOrStoredOutput,
+  getEnumFilter,
+  pageInput,
+} from "../schemas"
 
 /**
  * The account's blocks and allows. A block is an address or a domain no workspace sends to or
@@ -12,8 +20,6 @@ import { blockAction, blockKind, blockOutput } from "../schemas"
  * workspace may list them and add a block. Only a person may add an allow or remove either,
  * since both open mail to an address.
  */
-
-const MAX_PER_PAGE = 100
 
 export const blocksRouter = {
   list: adminProcedure
@@ -33,16 +39,8 @@ export const blocksRouter = {
       z.object({
         query: z.string().trim().max(320).optional().describe("Part of the address or domain."),
         action: blockAction.optional().describe("Only blocks, or only allows."),
-        // One kind arrives as a plain query value, several as `kind[]=a&kind[]=b`.
-        kind: z
-          .union([
-            z.array(blockKind).max(blockKind.options.length),
-            blockKind.transform(kind => [kind]),
-          ])
-          .optional()
-          .describe("Only blocks of these kinds."),
-        page: z.coerce.number().int().min(1).default(1),
-        perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
+        kind: getEnumFilter(blockKind).describe("Only blocks of these kinds."),
+        ...pageInput.shape,
       }),
     )
     .output(z.object({ data: z.array(blockOutput), total: z.number().int() }))
@@ -99,12 +97,7 @@ export const blocksRouter = {
           return z.NEVER
         }),
     )
-    .output(
-      z.union([
-        z.object({ status: z.literal(201), body: blockOutput }),
-        z.object({ status: z.literal(200), body: blockOutput }),
-      ]),
-    )
+    .output(getCreatedOrStoredOutput(blockOutput))
     .handler(async ({ input, context }) => {
       // An allow weakens a check for every workspace, so only a person adds one, as only a person
       // removes a block.
@@ -138,7 +131,7 @@ export const blocksRouter = {
     .output(blockOutput)
     .handler(async ({ input }) => {
       const block = await removeBlock(input.id)
-      if (!block) throw new ORPCError("NOT_FOUND", { message: `No block or allow "${input.id}".` })
+      if (!block) throw getNotFoundError("block or allow", input.id)
 
       return block
     }),

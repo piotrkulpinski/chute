@@ -18,7 +18,7 @@ import {
 import { serveWebApp } from "./lib/web-app"
 import { serveMcp } from "./mcp"
 import { OPENAPI_PREFIX } from "./orpc/openapi"
-import { findBearerToken } from "./orpc/procedures"
+import { findBearerToken, type ProcedureContext } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
 import { servePublicRequest } from "./public/routes"
 
@@ -109,6 +109,27 @@ function getTimeoutExtender(context: Context<ServerEnv>) {
   return (seconds: number) => context.env?.timeout?.(context.req.raw, seconds)
 }
 
+/** Serves the router through one oRPC handler, and passes on a path it does not match. */
+function serveRouter(
+  handler: RPCHandler<ProcedureContext> | OpenAPIHandler<ProcedureContext>,
+  prefix: `/${string}`,
+  acceptsSession: boolean,
+): MiddlewareHandler<ServerEnv> {
+  return async (context, next) => {
+    const { matched, response } = await handler.handle(context.req.raw, {
+      prefix,
+      context: {
+        headers: context.req.raw.headers,
+        acceptsSession,
+        extendTimeout: getTimeoutExtender(context),
+      },
+    })
+
+    if (matched) return context.newResponse(response.body, response)
+    await next()
+  }
+}
+
 export const app = new Hono<ServerEnv>()
 
 app.use(async (context, next) => {
@@ -147,35 +168,11 @@ app.on(["GET", "POST"], "/api/auth/*", limitBody, context => auth.handler(contex
 
 app.use(`${RPC_PREFIX}/*`, limitApiBody)
 
-app.use(`${RPC_PREFIX}/*`, async (context, next) => {
-  const { matched, response } = await rpcHandler.handle(context.req.raw, {
-    prefix: RPC_PREFIX,
-    context: {
-      headers: context.req.raw.headers,
-      acceptsSession: true,
-      extendTimeout: getTimeoutExtender(context),
-    },
-  })
-
-  if (matched) return context.newResponse(response.body, response)
-  await next()
-})
+app.use(`${RPC_PREFIX}/*`, serveRouter(rpcHandler, RPC_PREFIX, true))
 
 app.use(`${OPENAPI_PREFIX}/*`, limitApiBody)
 
-app.use(`${OPENAPI_PREFIX}/*`, async (context, next) => {
-  const { matched, response } = await openApiHandler.handle(context.req.raw, {
-    prefix: OPENAPI_PREFIX,
-    context: {
-      headers: context.req.raw.headers,
-      acceptsSession: false,
-      extendTimeout: getTimeoutExtender(context),
-    },
-  })
-
-  if (matched) return context.newResponse(response.body, response)
-  await next()
-})
+app.use(`${OPENAPI_PREFIX}/*`, serveRouter(openApiHandler, OPENAPI_PREFIX, false))
 
 app.all("/mcp", context =>
   serveMcp(

@@ -40,6 +40,24 @@ export async function requestApp(
   )
 }
 
+/** One request to the app, with its status and its body read as JSON. */
+export async function requestJson<T>(path: string, options?: RequestOptions) {
+  const response = await requestApp(path, options)
+  return { status: response.status, body: (await response.json()) as T }
+}
+
+/**
+ * One call on `/rpc`, such as `topics/delete`, as the web app sends it: the input wrapped in
+ * `json`, signed in with the cookie and carrying the CSRF header.
+ */
+export async function requestRpc(procedure: string, cookie: string, input: object) {
+  return await requestApp(`/rpc/${procedure}`, {
+    method: "POST",
+    headers: { cookie, "x-csrf-token": "orpc" },
+    body: { json: input },
+  })
+}
+
 interface TestPersonOptions {
   /**
    * Marks two-factor sign-in as set up, which every procedure needs from a session. A test of

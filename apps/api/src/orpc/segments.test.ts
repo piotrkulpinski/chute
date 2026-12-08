@@ -4,7 +4,7 @@ import { createContactProperty, deleteContactProperty } from "@chute/database/co
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { createTopic } from "@chute/database/topics"
-import { createTestKey, requestApp } from "../test-api"
+import { createTestKey, requestJson } from "../test-api"
 
 interface SegmentBody {
   id: string
@@ -74,8 +74,7 @@ async function createClient() {
     }
 
     async function send<T>(method: string, suffix: string, body?: unknown, sendToken = token) {
-      const response = await requestApp(`${path}${suffix}`, { method, token: sendToken, body })
-      return { status: response.status, body: (await response.json()) as T }
+      return await requestJson<T>(`${path}${suffix}`, { method, token: sendToken, body })
     }
 
     return { ...fixture, workspaceId, token, property, send }

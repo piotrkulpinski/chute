@@ -43,7 +43,8 @@ import { findRejectReason } from "../../lib/address-checks"
 import { dryRunBroadcast, getSendIssues } from "../../lib/broadcast-sending"
 import { getMarketingAccountState } from "../../lib/send-rate"
 import { authedProcedure, personProcedure, workspaceMiddleware } from "../procedures"
-import { messageOutput, workspaceInput } from "../schemas"
+import { getNotFoundError, getUnknownTopicError } from "../rejections"
+import { getEnumFilter, messageOutput, pageInput, workspaceInput } from "../schemas"
 
 /**
  * A workspace's broadcasts: drafting, previewing, test sends and the request for approval. An
@@ -55,8 +56,6 @@ type Workspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>>>
 
 type Broadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
 
-const MAX_PER_PAGE = 100
-
 /**
  * The most test copies a workspace sends in `TEST_WINDOW_MS`. A test reaches any address a
  * draft key names, so the limit keeps it from standing in for a send to a list.
@@ -64,6 +63,9 @@ const MAX_PER_PAGE = 100
 const TEST_COPIES_PER_WINDOW = 20
 
 const TEST_WINDOW_MS = HOUR_MS
+
+/** The most a warm-up cap may name: far past any list Chute holds. */
+const WARMUP_CAP_MAX = 10_000_000
 
 /** The tail of each workspace's queue of test sends, so one runs at a time per workspace. */
 const TEST_QUEUES = new Map<string, Promise<unknown>>()
@@ -84,9 +86,6 @@ async function runInWorkspaceQueue<T>(workspaceId: string, task: () => Promise<T
     if (TEST_QUEUES.get(workspaceId) === tail) TEST_QUEUES.delete(workspaceId)
   }
 }
-
-/** The most a warm-up cap may name: far past any list Chute holds. */
-const WARMUP_CAP_MAX = 10_000_000
 
 const draftProcedure = authedProcedure.meta({ scope: "broadcasts:draft" })
 
@@ -263,9 +262,7 @@ async function findMarketingTopicId(workspaceId: string, key: string | null | un
   if (key === undefined || key === null) return key
 
   const found = await findTopicByKey(workspaceId, key)
-  if (!found) {
-    throw new ORPCError("BAD_REQUEST", { message: `The workspace has no topic "${key}".` })
-  }
+  if (!found) throw getUnknownTopicError(key)
   if (found.kind !== "marketing") {
     throw new ORPCError("BAD_REQUEST", {
       message: `The topic "${key}" is a notification topic. A broadcast goes to a marketing topic.`,
@@ -279,9 +276,7 @@ async function findMarketingTopicId(workspaceId: string, key: string | null | un
 function getMoved<T>(move: BroadcastMove<T>, id: string, action: string) {
   if ("broadcast" in move) return move.broadcast
 
-  if (move.error === "not_found") {
-    throw new ORPCError("NOT_FOUND", { message: `No broadcast "${id}".` })
-  }
+  if (move.error === "not_found") throw getNotFoundError("broadcast", id)
 
   if (move.error === "changed") {
     throw new ORPCError("CONFLICT", {
@@ -296,7 +291,7 @@ function getMoved<T>(move: BroadcastMove<T>, id: string, action: string) {
 
 async function getBroadcast(workspaceId: string, id: string) {
   const broadcast = await findBroadcast({ workspaceId, id })
-  if (!broadcast) throw new ORPCError("NOT_FOUND", { message: `No broadcast "${id}".` })
+  if (!broadcast) throw getNotFoundError("broadcast", id)
 
   return broadcast
 }
@@ -339,16 +334,10 @@ export const broadcastsRouter = {
     })
     .input(
       workspaceInput.extend({
-        // One status arrives as a plain query value, several as `status[]=a&status[]=b`.
-        status: z
-          .union([
-            z.array(broadcastStatus).max(BROADCAST_STATUSES.length),
-            broadcastStatus.transform(status => [status]),
-          ])
-          .optional()
-          .describe("Only broadcasts in one of these statuses."),
-        page: z.coerce.number().int().min(1).default(1),
-        perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
+        status: getEnumFilter(broadcastStatus).describe(
+          "Only broadcasts in one of these statuses.",
+        ),
+        ...pageInput.shape,
       }),
     )
     .use(workspaceMiddleware)

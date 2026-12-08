@@ -3,17 +3,27 @@ import {
   listSuppressions,
   removeSuppression,
 } from "@chute/database/suppressions"
-import { ORPCError } from "@orpc/server"
 import { z } from "zod"
-import { authedProcedure, personProcedure, workspaceMiddleware } from "../procedures"
-import { suppressionOutput, suppressionReason, workspaceInput } from "../schemas"
+import {
+  adminProcedure,
+  authedProcedure,
+  personProcedure,
+  workspaceMiddleware,
+} from "../procedures"
+import { getNotFoundError } from "../rejections"
+import {
+  getCreatedOrStoredOutput,
+  getEnumFilter,
+  pageInput,
+  suppressionOutput,
+  suppressionReason,
+  workspaceInput,
+} from "../schemas"
 
 /**
  * A workspace's suppression list: the addresses it never sends to. The list holds the
  * workspace's own rows and the account-wide ones, which hold in every workspace.
  */
-
-const MAX_PER_PAGE = 100
 
 export const suppressionsRouter = {
   list: authedProcedure
@@ -33,16 +43,10 @@ export const suppressionsRouter = {
     .input(
       workspaceInput.extend({
         query: z.string().trim().max(320).optional().describe("Part of the address."),
-        // One reason arrives as a plain query value, several as `reason[]=a&reason[]=b`.
-        reason: z
-          .union([
-            z.array(suppressionReason).max(suppressionReason.options.length),
-            suppressionReason.transform(reason => [reason]),
-          ])
-          .optional()
-          .describe("Only suppressions with one of these reasons."),
-        page: z.coerce.number().int().min(1).default(1),
-        perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
+        reason: getEnumFilter(suppressionReason).describe(
+          "Only suppressions with one of these reasons.",
+        ),
+        ...pageInput.shape,
       }),
     )
     .use(workspaceMiddleware)
@@ -57,8 +61,8 @@ export const suppressionsRouter = {
       })
     }),
 
-  create: authedProcedure
-    .meta({ scope: "admin", idempotent: true })
+  create: adminProcedure
+    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/suppressions",
@@ -91,12 +95,7 @@ export const suppressionsRouter = {
       }),
     )
     .use(workspaceMiddleware)
-    .output(
-      z.union([
-        z.object({ status: z.literal(201), body: suppressionOutput }),
-        z.object({ status: z.literal(200), body: suppressionOutput }),
-      ]),
-    )
+    .output(getCreatedOrStoredOutput(suppressionOutput))
     .handler(async ({ input, context }) => {
       const { suppression, created } = await createSuppression({
         workspaceId: context.workspace.id,
@@ -147,7 +146,7 @@ export const suppressionsRouter = {
         note: input.note,
         userId: context.userId,
       })
-      if (!removal) throw new ORPCError("NOT_FOUND", { message: `No suppression "${input.id}".` })
+      if (!removal) throw getNotFoundError("suppression", input.id)
 
       return { id: input.id, email: removal.email }
     }),

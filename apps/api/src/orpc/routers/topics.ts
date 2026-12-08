@@ -9,6 +9,7 @@ import {
   personProcedure,
   workspaceMiddleware,
 } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { topicKind, topicOutput, workspaceInput } from "../schemas"
 
 /** A workspace's topics: the categories a contact subscribes to and a send names. */
@@ -20,10 +21,6 @@ const description = z.string().trim().min(1).max(500)
 const topicIdInput = workspaceInput.extend({
   id: z.string().min(1).describe("The topic's id."),
 })
-
-function getMissingTopicError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No topic "${id}".` })
-}
 
 export const topicsRouter = {
   list: authedProcedure
@@ -122,7 +119,7 @@ export const topicsRouter = {
         name: input.name,
         description: input.description,
       })
-      if (!topic) throw getMissingTopicError(input.id)
+      if (!topic) throw getNotFoundError("topic", input.id)
 
       return topic
     }),
@@ -146,7 +143,7 @@ export const topicsRouter = {
     .output(topicOutput)
     .handler(async ({ input, context }) => {
       const topic = await deleteTopic({ workspaceId: context.workspace.id, id: input.id })
-      if (!topic) throw getMissingTopicError(input.id)
+      if (!topic) throw getNotFoundError("topic", input.id)
 
       return topic
     }),

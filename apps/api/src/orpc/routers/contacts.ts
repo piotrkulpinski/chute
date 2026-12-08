@@ -42,19 +42,27 @@ import { z } from "zod"
 import { checkAddresses, findRejectReason } from "../../lib/address-checks"
 import { copyContacts } from "../../lib/contact-copy"
 import { sendConfirmationEmail } from "../../lib/double-opt-in"
-import { authedProcedure, workspaceMiddleware } from "../procedures"
-import { ADDRESS_REJECTED_ERRORS, getAddressRejectedError } from "../rejections"
+import { adminProcedure, authedProcedure, workspaceMiddleware } from "../procedures"
+import {
+  ADDRESS_REJECTED_ERRORS,
+  getAddressRejectedError,
+  getNotFoundError,
+  getUnknownTopicError,
+} from "../rejections"
 import {
   contactKeyInput,
   contactOutput,
   contactStatus,
+  getEnumFilter,
+  pageInput,
   rejectReason,
   workspaceInput,
 } from "../schemas"
 
 /** A workspace's contacts: the people it sends to, with their properties. */
 
-const MAX_PER_PAGE = 100
+/** How many topics one subscribe request may name. */
+const MAX_SUBSCRIBE_TOPICS = 20
 
 // Bun closes a request that sends nothing for 10 seconds. An import writes up to 10,000 contacts
 // one after another, which takes longer, so an authenticated import gets this many seconds.
@@ -101,14 +109,7 @@ const filterInput = workspaceInput.extend({
     .max(320)
     .optional()
     .describe("Part of the address or the name, or an id."),
-  // One status arrives as a plain query value, several as `status[]=a&status[]=b`.
-  status: z
-    .union([
-      z.array(contactStatus).max(contactStatus.options.length),
-      contactStatus.transform(status => [status]),
-    ])
-    .optional()
-    .describe("Only contacts in one of these statuses."),
+  status: getEnumFilter(contactStatus).describe("Only contacts in one of these statuses."),
   where: z
     .array(conditionInput)
     .max(20)
@@ -148,13 +149,6 @@ async function getFilter(workspaceId: string, input: FilterInput) {
   return { workspaceId, query: input.query, statuses: input.status, conditions }
 }
 
-function getMissingContactError(contact: string) {
-  return new ORPCError("NOT_FOUND", { message: `No contact "${contact}".` })
-}
-
-/** How many topics one subscribe request may name. */
-const MAX_SUBSCRIBE_TOPICS = 20
-
 /**
  * The workspace's topics for the keys a request names, without repeats and in the order named,
  * or a 400 for a key the workspace does not have.
@@ -167,9 +161,7 @@ async function getRequestedTopics(workspaceId: string, keys: string[]) {
 
   return unique.map(key => {
     const topic = byKey.get(key)
-    if (!topic) {
-      throw new ORPCError("BAD_REQUEST", { message: `The workspace has no topic "${key}".` })
-    }
+    if (!topic) throw getUnknownTopicError(key)
 
     return topic
   })
@@ -191,6 +183,18 @@ const rejectedOutput = z.object({
   reason: rejectReason
     .optional()
     .describe("Set when the address checks refused the address, which then has no contact."),
+})
+
+/** The rows of a CSV that an import or a copy refused, by row number. */
+const rejectedRowOutput = rejectedOutput.extend({ row: z.number().int() })
+
+/** A CSV upload: the file's text and where each column goes. */
+const csvInput = workspaceInput.extend({
+  csv: z.string().min(1).max(MAX_IMPORT_CSV_BYTES).describe("The file's text, header first."),
+  mapping: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe("Each column's target, by its header."),
 })
 
 /** An input a bulk write refused, with the address checks' reason when they refused it. */
@@ -267,12 +271,7 @@ export const contactsRouter = {
         "Needs the `contacts` scope.",
       ].join(" "),
     })
-    .input(
-      filterInput.extend({
-        page: z.coerce.number().int().min(1).default(1),
-        perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
-      }),
-    )
+    .input(filterInput.extend(pageInput.shape))
     .use(workspaceMiddleware)
     .output(z.object({ data: z.array(contactOutput), total: z.number().int() }))
     .handler(async ({ input, context }) => {
@@ -350,7 +349,7 @@ export const contactsRouter = {
         workspaceId: context.workspace.id,
         contact: input.contact,
       })
-      if (!contact) throw getMissingContactError(input.contact)
+      if (!contact) throw getNotFoundError("contact", input.contact)
 
       return contact
     }),
@@ -460,22 +459,13 @@ export const contactsRouter = {
         "Needs the `contacts` scope.",
       ].join(" "),
     })
-    .input(
-      workspaceInput.extend({
-        csv: z.string().min(1).max(MAX_IMPORT_CSV_BYTES).describe("The file's text, header first."),
-        mapping: z
-          .record(z.string(), z.string())
-          .optional()
-          .describe("Each column's target, by its header."),
-        source: contactInput.shape.source.default("import"),
-      }),
-    )
+    .input(csvInput.extend({ source: contactInput.shape.source.default("import") }))
     .use(workspaceMiddleware)
     .output(
       z.object({
         created: z.number().int(),
         updated: z.number().int(),
-        rejected: z.array(rejectedOutput.extend({ row: z.number().int() })),
+        rejected: z.array(rejectedRowOutput),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -508,8 +498,8 @@ export const contactsRouter = {
       }
     }),
 
-  copy: authedProcedure
-    .meta({ scope: "admin", idempotent: true })
+  copy: adminProcedure
+    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/copy",
@@ -536,12 +526,7 @@ export const contactsRouter = {
       ].join(" "),
     })
     .input(
-      workspaceInput.extend({
-        csv: z.string().min(1).max(MAX_IMPORT_CSV_BYTES).describe("The file's text, header first."),
-        mapping: z
-          .record(z.string(), z.string())
-          .optional()
-          .describe("Each column's target, by its header."),
+      csvInput.extend({
         topics: z
           .array(z.string().min(1))
           .min(1)
@@ -561,7 +546,7 @@ export const contactsRouter = {
         unsubscribed: z.number().int(),
         kept: z.number().int(),
         suppressed: z.number().int(),
-        rejected: z.array(rejectedOutput.extend({ row: z.number().int() })),
+        rejected: z.array(rejectedRowOutput),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -736,7 +721,7 @@ export const contactsRouter = {
         workspaceId: context.workspace.id,
         contact: input.contact,
       })
-      if (!contact) throw getMissingContactError(input.contact)
+      if (!contact) throw getNotFoundError("contact", input.contact)
 
       return contact
     }),

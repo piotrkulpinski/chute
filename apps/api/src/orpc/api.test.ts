@@ -3,7 +3,7 @@ import { db } from "@chute/database"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { env } from "../env"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { createTestKey, requestApp, requestRpc, signUpTestPerson } from "../test-api"
 
 describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
   test("rejects a request without a key, with a malformed key and with an unknown key", async () => {
@@ -325,10 +325,9 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     const afterKey = await db.workspace.findUniqueOrThrow({ where: { id: fixture.workspace.id } })
 
     async function setSenders(body: Record<string, string | null>) {
-      return await requestApp("/rpc/workspaces/updateSenders", {
-        method: "POST",
-        headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-        body: { json: { workspace: fixture.workspace.id, ...body } },
+      return await requestRpc("workspaces/updateSenders", person.cookie, {
+        workspace: fixture.workspace.id,
+        ...body,
       })
     }
 

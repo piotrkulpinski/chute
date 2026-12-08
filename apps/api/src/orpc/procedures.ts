@@ -8,7 +8,7 @@ import { auth } from "../lib/auth"
 export type ExtendTimeout = (seconds: number) => void
 
 /** What every procedure gets from the handler that serves it. */
-interface Context {
+export interface ProcedureContext {
   headers: Headers
   /**
    * Whether a session cookie may stand for the caller. Only the web app's `/rpc` sets it, behind
@@ -55,7 +55,10 @@ export function findBearerToken(authorization: string | null) {
   return match?.[1]
 }
 
-async function findCaller({ headers, acceptsSession }: Context): Promise<Caller | undefined> {
+async function findCaller({
+  headers,
+  acceptsSession,
+}: ProcedureContext): Promise<Caller | undefined> {
   const authorization = headers.get("authorization")
 
   // A request that sends a key is judged by the key alone, never by a cookie riding along.
@@ -86,7 +89,7 @@ async function findCaller({ headers, acceptsSession }: Context): Promise<Caller 
  * parsed values and a malformed request answers 400 before authentication runs.
  */
 const publicProcedure = os
-  .$context<Context>()
+  .$context<ProcedureContext>()
   .$meta<ProcedureMeta>({})
   .$config({ initialInputValidationIndex: Number.NEGATIVE_INFINITY })
 
