@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
@@ -20,9 +20,8 @@ import {
   segmentCountQuery,
   segmentsQuery,
 } from "~/lib/segments"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/segments/")({
   component: SegmentsPage,
@@ -56,10 +55,10 @@ function SegmentCountBadge({ workspace, segment }: SegmentCountBadgeProps) {
 function SegmentsPage() {
   const { workspace: slug } = Route.useParams()
   const queryClient = useQueryClient()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const segments = useQuery(segmentsQuery(workspace.id))
   const [deleting, setDeleting] = useState<Segment | null>(null)
-  useDocumentTitle(`Segments · ${workspace.name}`)
+  useWorkspaceTitle("Segments")
 
   const remove = useMutation(
     orpc.segments.delete.mutationOptions({

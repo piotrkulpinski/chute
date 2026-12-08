@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { ApiKeysSection, NewApiKeyButton } from "~/components/settings/api-keys-section"
 import { NewPropertyButton, PropertiesSection } from "~/components/settings/properties-section"
@@ -8,8 +7,7 @@ import { SettingsPage } from "~/components/settings/settings-page"
 import { NewTopicButton, TopicsSection } from "~/components/settings/topics-section"
 import { WorkspaceSection } from "~/components/settings/workspace-section"
 import type { WorkspaceSettingsSection, WorkspaceSettingsSectionId } from "~/lib/settings"
-import { useDocumentTitle } from "~/lib/title"
-import { type Workspace, workspaceQuery } from "~/lib/workspaces"
+import { type Workspace, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 interface SectionEntry {
   body: (workspace: Workspace) => ReactNode
@@ -50,16 +48,14 @@ const PAGES: Record<WorkspaceSettingsSectionId, SectionEntry> = {
 }
 
 interface WorkspaceSettingsPageProps {
-  /** The slug in the URL. The workspace route loaded it, so the query never suspends. */
-  workspace: string
   section: WorkspaceSettingsSection
 }
 
 /** One page of a workspace's settings: its heading, its actions and its body. */
-export function WorkspaceSettingsPage({ workspace: slug, section }: WorkspaceSettingsPageProps) {
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+export function WorkspaceSettingsPage({ section }: WorkspaceSettingsPageProps) {
+  const workspace = useWorkspace()
   const page = PAGES[section.id]
-  useDocumentTitle(`${section.label} · ${workspace.name}`)
+  useWorkspaceTitle(section.label)
 
   return (
     <SettingsPage

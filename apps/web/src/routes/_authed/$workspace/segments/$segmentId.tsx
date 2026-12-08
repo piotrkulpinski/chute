@@ -10,9 +10,8 @@ import { SegmentEditor } from "~/components/segments/segment-editor"
 import { orpc, rethrowNotFound } from "~/lib/api"
 import { DeleteIcon } from "~/lib/icons"
 import { invalidateSegments, type Segment, segmentQuery } from "~/lib/segments"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
-import { workspaceQuery } from "~/lib/workspaces"
+import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/segments/$segmentId")({
   loader: async ({ params, context }) => {
@@ -29,10 +28,10 @@ function SegmentPage() {
   const { workspace: slug, segmentId } = Route.useParams()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const { data: segment } = useSuspenseQuery(segmentQuery(workspace.id, segmentId))
   const [pendingDelete, setPendingDelete] = useState<Segment | null>(null)
-  useDocumentTitle(`${segment.name} · ${workspace.name}`)
+  useWorkspaceTitle(segment.name)
 
   const remove = useMutation(
     orpc.segments.delete.mutationOptions({

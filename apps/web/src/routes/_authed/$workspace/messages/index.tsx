@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
@@ -19,8 +19,7 @@ import {
   messagesQuery,
   messagesSearchSchema,
 } from "~/lib/messages"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Message>()
 
@@ -79,10 +78,10 @@ function MessagesPage() {
   const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const router = useRouter()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   // Fixed for the page's life, so "Last 7 days" names one window and the query key holds still.
   const [now] = useState(Date.now)
-  useDocumentTitle(`Messages · ${workspace.name}`)
+  useWorkspaceTitle("Messages")
 
   const messages = useQuery(messagesQuery(workspace.id, search, now))
 

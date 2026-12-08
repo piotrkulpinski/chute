@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
@@ -24,9 +24,8 @@ import {
 } from "~/lib/contacts"
 import { downloadText } from "~/lib/download"
 import { ContactsIcon, DownloadIcon } from "~/lib/icons"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
-import { type Workspace, workspaceQuery } from "~/lib/workspaces"
+import { type Workspace, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Contact>()
 
@@ -109,9 +108,9 @@ function ContactsPage() {
   const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const router = useRouter()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const properties = useQuery(contactPropertiesQuery(workspace.id))
-  useDocumentTitle(`Contacts · ${workspace.name}`)
+  useWorkspaceTitle("Contacts")
 
   const contacts = useQuery(contactsQuery(workspace.id, search))
 

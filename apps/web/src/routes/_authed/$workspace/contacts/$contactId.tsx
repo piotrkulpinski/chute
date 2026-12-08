@@ -21,9 +21,8 @@ import {
   invalidateContacts,
 } from "~/lib/contacts"
 import { DeleteIcon } from "~/lib/icons"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
-import { workspaceQuery } from "~/lib/workspaces"
+import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/contacts/$contactId")({
   loader: async ({ params, context }) => {
@@ -40,12 +39,12 @@ function ContactPage() {
   const { workspace: slug, contactId } = Route.useParams()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const { data: contact } = useSuspenseQuery(contactQuery(workspace.id, contactId))
   const properties = useQuery(contactPropertiesQuery(workspace.id))
   const [pendingDelete, setPendingDelete] = useState<Contact | null>(null)
   const name = formatContactName(contact)
-  useDocumentTitle(`${contact.email} · ${workspace.name}`)
+  useWorkspaceTitle(contact.email)
 
   const remove = useMutation(
     orpc.contacts.delete.mutationOptions({

@@ -1,10 +1,5 @@
 import { DEFAULT_OVERVIEW_PERIOD, formatRate, RATE_THRESHOLDS } from "@chute/core/deliverability"
-import {
-  keepPreviousData,
-  type UseQueryResult,
-  useQuery,
-  useSuspenseQuery,
-} from "@tanstack/react-query"
+import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
@@ -23,8 +18,7 @@ import {
   overviewSearchSchema,
   PERIOD_OPTIONS,
 } from "~/lib/overview"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/overview")({
   validateSearch: overviewSearchSchema,
@@ -99,12 +93,11 @@ function OverviewContent({ overview }: OverviewContentProps) {
 }
 
 function OverviewPage() {
-  const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const period = search.period ?? DEFAULT_OVERVIEW_PERIOD
-  useDocumentTitle(`Overview · ${workspace.name}`)
+  useWorkspaceTitle("Overview")
 
   const overview = useQuery({
     ...overviewQuery(workspace.id, period),

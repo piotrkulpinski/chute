@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
@@ -19,8 +19,7 @@ import {
   suppressionsQuery,
   suppressionsSearchSchema,
 } from "~/lib/suppressions"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Suppression>()
 
@@ -92,12 +91,11 @@ export const Route = createFileRoute("/_authed/$workspace/suppressions/")({
 })
 
 function SuppressionsPage() {
-  const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const [removing, setRemoving] = useState<Suppression | null>(null)
   const columns = useMemo(() => getColumns(setRemoving), [])
-  useDocumentTitle(`Suppressions · ${workspace.name}`)
+  useWorkspaceTitle("Suppressions")
 
   const suppressions = useQuery(suppressionsQuery(workspace.id, search))
 
