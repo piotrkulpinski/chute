@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Dialog, DialogContent, useDialogValue } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormItemDialog } from "~/components/form-item-dialog"
 import { orpc } from "~/lib/api"
 import { submit, useAppForm } from "~/lib/forms"
 import {
@@ -93,20 +93,11 @@ export function RemoveSuppressionDialog({
   suppression,
   onClose,
 }: RemoveSuppressionDialogProps) {
-  const shown = useDialogValue(suppression)
-
   return (
-    <Dialog open={suppression !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent>
-        {shown && (
-          <RemoveSuppressionForm
-            key={shown.id}
-            workspace={workspace}
-            suppression={shown}
-            onDone={onClose}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormItemDialog item={suppression} onClose={onClose}>
+      {shown => (
+        <RemoveSuppressionForm workspace={workspace} suppression={shown} onDone={onClose} />
+      )}
+    </FormItemDialog>
   )
 }

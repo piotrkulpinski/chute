@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
-import { Dialog, DialogContent, useDialogValue } from "@underpin/ui/dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormDialogButton } from "~/components/form-dialog-button"
+import { FormItemDialog } from "~/components/form-item-dialog"
 import { RowAction } from "~/components/row-action"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
@@ -253,7 +253,6 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<ContactProperty | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ContactProperty | null>(null)
-  const shownEditing = useDialogValue(editing)
   const properties = useQuery(contactPropertiesQuery(workspace.id))
 
   const remove = useMutation(
@@ -289,18 +288,15 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
         )}
       </SettingsList>
 
-      <Dialog open={editing !== null} onOpenChange={open => !open && setEditing(null)}>
-        <DialogContent>
-          {shownEditing && (
-            <EditPropertyForm
-              key={shownEditing.id}
-              workspace={workspace}
-              property={shownEditing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <FormItemDialog item={editing} onClose={() => setEditing(null)}>
+        {property => (
+          <EditPropertyForm
+            workspace={workspace}
+            property={property}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </FormItemDialog>
 
       <ConfirmItemDialog
         item={pendingDelete}
