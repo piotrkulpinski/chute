@@ -107,9 +107,14 @@ footer { max-width: 480px; margin: 16px auto 0; font-size: 13px; color: var(--mu
 `
 }
 
+/** The name the pages show: the branding's, or the workspace's own. */
+function getPageName(workspace: PageWorkspace) {
+  return readWorkspaceBranding(workspace.branding).name ?? workspace.name
+}
+
 function renderLayout(workspace: PageWorkspace, title: string, content: unknown) {
   const branding = readWorkspaceBranding(workspace.branding)
-  const name = branding.name ?? workspace.name
+  const name = getPageName(workspace)
   const brand = branding.logoUrl
     ? html`<img src="${branding.logoUrl}" alt="${name}" />`
     : html`${name}`
@@ -151,7 +156,7 @@ export function renderMessagePage({ workspace, title, message }: MessagePageOpti
  * without JavaScript.
  */
 export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageOptions) {
-  const name = readWorkspaceBranding(workspace.branding).name ?? workspace.name
+  const name = getPageName(workspace)
   const title = "Confirm your subscription"
 
   return renderLayout(
@@ -168,6 +173,11 @@ export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageO
         If you didn’t ask for this, close this page. You won’t get anything else from ${name}.
       </p>`,
   )
+}
+
+/** Whether a topic is off and the page may not turn it on, which leaves its box disabled. */
+function isTopicLocked(topic: PreferenceTopic) {
+  return !topic.isSubscribed && !topic.canTurnOn
 }
 
 function renderTopic(
@@ -213,6 +223,23 @@ function renderLead(name: string, email: string, unsubscribeTopic: PreferenceTop
   </p>`
 }
 
+/** Why some boxes are off: the contact opted out of everything, or a topic needs a new signup. */
+function renderExplanation(name: string, topics: PreferenceTopic[], isOptedOut: boolean) {
+  if (isOptedOut) {
+    return html`<p class="notice">
+      You unsubscribed from all email from ${name}. To get email again, sign up again on their site.
+    </p>`
+  }
+
+  if (topics.some(isTopicLocked)) {
+    return html`<p class="notice">
+      To turn on a topic that is off here, sign up for it again on ${name}’s site.
+    </p>`
+  }
+
+  return ""
+}
+
 /**
  * The preferences form: one box per topic, a save button and an unsubscribe-from-all button. It
  * posts to its own token, so it works without JavaScript.
@@ -226,20 +253,9 @@ export function renderPreferencesPage({
   unsubscribeTopicId,
   notice,
 }: PreferencesPageOptions) {
-  const name = readWorkspaceBranding(workspace.branding).name ?? workspace.name
+  const name = getPageName(workspace)
   const unsubscribeTopic = topics.find(topic => topic.id === unsubscribeTopicId)
   const title = "Email preferences"
-
-  const explanation = isOptedOut
-    ? html`<p class="notice">
-        You unsubscribed from all email from ${name}. To get email again, sign up again on their
-        site.
-      </p>`
-    : topics.some(topic => !topic.isSubscribed && !topic.canTurnOn)
-      ? html`<p class="notice">
-          To turn on a topic that is off here, sign up for it again on ${name}’s site.
-        </p>`
-      : ""
 
   const form =
     topics.length === 0
@@ -251,12 +267,7 @@ export function renderPreferencesPage({
               const isHighlighted = topic.id === unsubscribeTopic?.id
               const isChecked = topic.isSubscribed && !isHighlighted
 
-              return renderTopic(
-                topic,
-                isChecked,
-                !topic.isSubscribed && !topic.canTurnOn,
-                isHighlighted,
-              )
+              return renderTopic(topic, isChecked, isTopicLocked(topic), isHighlighted)
             })}
           </fieldset>
           <div class="actions">
@@ -274,7 +285,7 @@ export function renderPreferencesPage({
     title,
     html`<h1>${title}</h1>
       ${renderLead(name, email, unsubscribeTopic)}
-      ${notice ? html`<p class="notice" role="status">${NOTICES[notice]}</p>` : ""} ${explanation}
-      ${form}`,
+      ${notice ? html`<p class="notice" role="status">${NOTICES[notice]}</p>` : ""}
+      ${renderExplanation(name, topics, isOptedOut)} ${form}`,
   )
 }

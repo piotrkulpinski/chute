@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { resolve } from "node:path"
+import { DAY_SECONDS } from "@underpin/utils"
 import type { Env, Hono } from "hono"
 import { serveStatic } from "hono/bun"
 import { etag } from "hono/etag"
@@ -8,8 +9,6 @@ import { etag } from "hono/etag"
  * Serves the built web app from the API process, so the app and the API share one origin in
  * production. In dev Vite serves the app and proxies the API's paths here instead.
  */
-
-const DAY_SECONDS = 24 * 60 * 60
 
 /**
  * The paths the API owns. A request under one never falls through to `index.html`, so an

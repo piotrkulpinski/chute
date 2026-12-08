@@ -16,42 +16,39 @@ export const STREAM_OFF_REASONS: Record<Stream, string> = {
     "The marketing stream is off: set MARKETING_SES_REGION and the marketing keys to send marketing email.",
 }
 
-function createTransactionalTransport(): EmailTransport {
-  const {
-    TRANSACTIONAL_SES_REGION: region,
-    TRANSACTIONAL_SES_CONFIGURATION_SET: configurationSet,
-  } = env
-
-  if (region === undefined) {
-    console.warn("TRANSACTIONAL_SES_REGION is unset: emails go to the fake SES transport")
-    return createFakeSesTransport({ name: "transactional", log: true })
-  }
-
-  return createSesTransport({
-    region,
-    configurationSet,
-    credentials: findSenderKeyPair(env, "transactional"),
-  })
-}
+const STREAM_SES_SETTINGS = {
+  transactional: {
+    region: env.TRANSACTIONAL_SES_REGION,
+    configurationSet: env.TRANSACTIONAL_SES_CONFIGURATION_SET,
+  },
+  marketing: {
+    region: env.MARKETING_SES_REGION,
+    configurationSet: env.MARKETING_SES_CONFIGURATION_SET,
+  },
+} satisfies Record<Stream, { region?: string; configurationSet?: string }>
 
 /**
- * The marketing account's transport. It always sends with a marketing key pair, which the env
- * requires once the region is set, so the AWS SDK's own credential chain never picks an account.
+ * The stream's transport, sending with its send-only key pair. The env requires the marketing
+ * reader pair once the marketing region is set, so the AWS SDK's own credential chain never picks
+ * that account. Without a region, local dev and the tests get the fake transport and a deployed
+ * stage gets none: the env refuses a deployed stage without the transactional region.
  */
-function createMarketingTransport(): EmailTransport | undefined {
-  const { MARKETING_SES_REGION: region, MARKETING_SES_CONFIGURATION_SET: configurationSet } = env
+function createStreamTransport(stream: Stream): EmailTransport | undefined {
+  const { region, configurationSet } = STREAM_SES_SETTINGS[stream]
 
   if (region === undefined) {
     if (!isLocalStage(env.NODE_ENV)) return
 
-    console.warn("MARKETING_SES_REGION is unset: marketing emails go to the fake SES transport")
-    return createFakeSesTransport({ name: "marketing", log: true })
+    console.warn(
+      `${stream.toUpperCase()}_SES_REGION is unset: ${stream} emails go to the fake SES transport`,
+    )
+    return createFakeSesTransport({ name: stream, log: true })
   }
 
   return createSesTransport({
     region,
     configurationSet,
-    credentials: findSenderKeyPair(env, "marketing"),
+    credentials: findSenderKeyPair(env, stream),
   })
 }
 
@@ -61,6 +58,6 @@ function createMarketingTransport(): EmailTransport | undefined {
  * reach AWS. A deployed stage without the marketing region has the marketing stream off.
  */
 export const STREAM_TRANSPORTS: StreamTransports = {
-  transactional: createTransactionalTransport(),
-  marketing: createMarketingTransport(),
+  transactional: createStreamTransport("transactional"),
+  marketing: createStreamTransport("marketing"),
 }

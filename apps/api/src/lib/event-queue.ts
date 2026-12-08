@@ -4,7 +4,7 @@ import {
   SQSClient,
   type SQSClientConfig,
 } from "@aws-sdk/client-sqs"
-import type { Stream } from "@chute/database/generated/client/enums"
+import { Stream } from "@chute/database/generated/client/enums"
 import { env, findReaderKeyPair } from "../env"
 
 /** One message taken from a queue, until it is deleted or its visibility timeout runs out. */
@@ -102,10 +102,10 @@ export function getEventQueues(): EventQueue[] {
     marketing: env.MARKETING_SQS_QUEUE_URL,
   } satisfies Record<Stream, string | undefined>
 
-  return Object.entries(urls).flatMap(([name, url]) => {
+  return Object.values(Stream).flatMap(stream => {
+    const url = urls[stream]
     if (url === undefined) return []
 
-    const stream = name as Stream
     return [createSqsEventQueue({ stream, url, credentials: findReaderKeyPair(env, stream) })]
   })
 }

@@ -20,7 +20,13 @@ import {
   STREAM_TRANSPORTS,
   type StreamTransports,
 } from "../lib/email-transport"
-import { defineJob, enqueue, type JobDefinition, type JobRun } from "../lib/jobs"
+import {
+  defineJob,
+  enqueue,
+  type JobDefinition,
+  type JobRun,
+  type QueueTransaction,
+} from "../lib/jobs"
 import {
   fillUnsubscribeUrl,
   getMessageUnsubscribeLink,
@@ -33,10 +39,7 @@ import {
  */
 
 /** A message a send attempt took, with its broadcast's bodies when it is a broadcast's copy. */
-export type SendingMessage = NonNullable<Awaited<ReturnType<typeof startMessageAttempt>>>
-
-/** A transaction pg-boss can write a job in, from `createTransactionalMessage`. */
-type QueueTransaction = Parameters<typeof fromPrisma>[0]
+type SendingMessage = NonNullable<Awaited<ReturnType<typeof startMessageAttempt>>>
 
 type SendEmailInput = z.infer<typeof SEND_EMAIL_INPUT>
 
