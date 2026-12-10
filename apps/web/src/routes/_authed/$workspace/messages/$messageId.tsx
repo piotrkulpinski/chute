@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { DetailLayout } from "@underpin/ui/detail-layout"
 import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
@@ -53,14 +54,9 @@ function MessagePage() {
       title={message.subject}
       description={`To ${formatRecipient(message)}`}
     >
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <MessageTimeline message={message} />
-          <MessageBody message={message} />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <FactsCard title="Details" facts={facts} />
+      <DetailLayout
+        aside={<FactsCard title="Details" facts={facts} />}
+        asideFooter={
           <FactList
             variant="plain"
             facts={[
@@ -69,8 +65,11 @@ function MessagePage() {
               ["Updated", <RelativeTime key="updated" date={message.updatedAt} />],
             ]}
           />
-        </div>
-      </div>
+        }
+      >
+        <MessageTimeline message={message} />
+        <MessageBody message={message} />
+      </DetailLayout>
     </WorkspacePage>
   )
 }
