@@ -6,6 +6,7 @@ import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { CopySecret } from "@underpin/ui/copy-secret"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
+import { DeleteIcon, KeyIcon, PlusIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -23,7 +24,6 @@ import {
   invalidateApiKeys,
 } from "~/lib/api-keys"
 import { submit, useAppForm } from "~/lib/forms"
-import { DeleteIcon, KeyIcon, PlusIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import type { Workspace } from "~/lib/workspaces"
 

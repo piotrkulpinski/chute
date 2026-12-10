@@ -4,6 +4,7 @@ import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { DetailLayout } from "@underpin/ui/detail-layout"
 import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
+import { DeleteIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
 import { type ReactNode, useState } from "react"
@@ -21,7 +22,6 @@ import {
   formatPropertyValue,
   invalidateContacts,
 } from "~/lib/contacts"
-import { DeleteIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 

@@ -5,6 +5,7 @@ import { Button } from "@underpin/ui/button"
 import { Collapse } from "@underpin/ui/collapse"
 import { CopyButton } from "@underpin/ui/copy-button"
 import { DetailRow } from "@underpin/ui/detail-row"
+import { KeyIcon } from "@underpin/ui/icons"
 import { InlineAction } from "@underpin/ui/inline-action"
 import { TextLink } from "@underpin/ui/text-link"
 import { QRCodeSVG } from "qrcode.react"
@@ -21,7 +22,7 @@ import {
 } from "~/lib/auth"
 import { downloadText } from "~/lib/download"
 import { submit, useAppForm } from "~/lib/forms"
-import { DownloadIcon, KeyIcon } from "~/lib/icons"
+import { DownloadIcon } from "~/lib/icons"
 import { useDocumentTitle } from "~/lib/title"
 
 /**

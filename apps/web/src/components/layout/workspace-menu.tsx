@@ -1,6 +1,7 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { Link } from "@tanstack/react-router"
 import { Avatar } from "@underpin/ui/avatar"
+import { AlertIcon, ChevronsUpDownIcon, MailIcon, PlusIcon, SettingsIcon } from "@underpin/ui/icons"
 import {
   Menu,
   MenuContent,
@@ -16,7 +17,6 @@ import { NavButton, NavButtonShell, NavButtonSkeleton } from "@underpin/ui/nav-b
 import { Tooltip } from "@underpin/ui/tooltip"
 import { useState } from "react"
 import { WorkspaceDialog } from "~/components/layout/workspace-dialog"
-import { AlertIcon, ChevronsUpDownIcon, MailIcon, PlusIcon, SettingsIcon } from "~/lib/icons"
 import { DEFAULT_WORKSPACE_SETTINGS_SECTION } from "~/lib/settings"
 import { useCurrentWorkspace, useWorkspaces } from "~/lib/workspaces"
 

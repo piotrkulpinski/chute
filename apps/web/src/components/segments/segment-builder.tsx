@@ -16,6 +16,7 @@ import {
 } from "@chute/core/segments"
 import { Button } from "@underpin/ui/button"
 import { DatePicker } from "@underpin/ui/date-picker"
+import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { Input } from "@underpin/ui/input"
 import { NumberInput } from "@underpin/ui/number-input"
 import {
@@ -31,7 +32,6 @@ import {
 import { cn } from "@underpin/ui/variants"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { CONTACT_STATUSES, type ContactStatus, formatDay, getOperatorLabel } from "~/lib/contacts"
-import { DeleteIcon, PlusIcon } from "~/lib/icons"
 import {
   type ConditionSubject,
   DATE_FIELD_LABELS,

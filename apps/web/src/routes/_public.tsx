@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { AuthPage } from "@underpin/ui/auth-card"
-import { MailIcon } from "~/lib/icons"
+import { MailIcon } from "@underpin/ui/icons"
 
 export const Route = createFileRoute("/_public")({
   component: PublicLayout,

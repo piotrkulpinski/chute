@@ -5,13 +5,13 @@ import {
 } from "@chute/core/contact-properties"
 import { Button } from "@underpin/ui/button"
 import { Form } from "@underpin/ui/form"
+import { FilterIcon } from "@underpin/ui/icons"
 import { z } from "zod"
 import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormDialogButton } from "~/components/form-dialog-button"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { type ContactCondition, formatDay, getOperatorLabel } from "~/lib/contacts"
 import { useAppForm } from "~/lib/forms"
-import { FilterIcon } from "~/lib/icons"
 
 const BOOLEAN_ITEMS = { true: "Yes", false: "No" }
 
