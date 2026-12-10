@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { CopyFact, FactsCard } from "@underpin/ui/facts-card"
+import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
+import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
 import type { ReactNode } from "react"
 import { WorkspacePage } from "~/components/layout/workspace-page"
@@ -58,7 +59,17 @@ function MessagePage() {
           <MessageBody message={message} />
         </div>
 
-        <FactsCard title="Details" facts={facts} record={message} />
+        <div className="flex min-w-0 flex-col gap-5">
+          <FactsCard title="Details" facts={facts} />
+          <FactList
+            variant="plain"
+            facts={[
+              ["ID", <CopyFact key="id" value={message.id} />],
+              ["Created", <RelativeTime key="created" date={message.createdAt} reading="date" />],
+              ["Updated", <RelativeTime key="updated" date={message.updatedAt} />],
+            ]}
+          />
+        </div>
       </div>
     </WorkspacePage>
   )

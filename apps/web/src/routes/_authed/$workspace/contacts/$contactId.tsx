@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
-import { FactsCard } from "@underpin/ui/facts-card"
+import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
 import { type ReactNode, useState } from "react"
@@ -104,8 +104,16 @@ function ContactPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
-          <FactsCard title="Details" facts={facts} record={contact} />
+          <FactsCard title="Details" facts={facts} />
           <ContactSubscriptions workspace={workspace} contact={contact} />
+          <FactList
+            variant="plain"
+            facts={[
+              ["ID", <CopyFact key="id" value={contact.id} />],
+              ["Created", <RelativeTime key="created" date={contact.createdAt} reading="date" />],
+              ["Updated", <RelativeTime key="updated" date={contact.updatedAt} />],
+            ]}
+          />
         </div>
       </div>
 

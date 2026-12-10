@@ -60,7 +60,7 @@
         "@tanstack/react-query": "^5.108.4",
         "@tanstack/react-router": "^1.170.46",
         "@tanstack/react-table": "^9.3.1",
-        "@underpin/ui": "^2.26.0",
+        "@underpin/ui": "^2.33.0",
         "@underpin/utils": "^3.8.0",
         "better-auth": "^1.7.29",
         "qrcode.react": "4.2.0",
@@ -848,7 +848,7 @@
 
     "@underpin/email": ["@underpin/email@0.10.0", "", { "dependencies": { "@aws-sdk/client-sesv2": "^3.1177.0", "@aws-sdk/client-sqs": "^3.1177.0" }, "peerDependencies": { "@prisma/client": ">=6", "pg-boss": "^12", "react": ">=18", "react-dom": ">=18", "react-email": ">=6" }, "optionalPeers": ["@prisma/client", "pg-boss", "react", "react-dom", "react-email"] }, "sha512-1M3OHFYHOvx7oYYIyREkMj+lKSYSDJSPwIfYWKnJSFHqYqjtQW/ch2FvJ2B8TfvOwdxCIfWgzTc0FEuWYn/6eg=="],
 
-    "@underpin/ui": ["@underpin/ui@2.26.0", "", { "dependencies": { "@fontsource-variable/geist-mono": "^5.3.0", "@hugeicons/core-free-icons": "^4.4.0", "@hugeicons/react": "^1.1.10", "@tanstack/charts": "^1.5.0", "cn": "^0.5.2", "d3-shape": "^3.2.1", "react-day-picker": "^10.0.2", "react-hotkeys-hook": "^5.4.0", "sonner": "^2.0.8", "tailwind-variants": "^4.1.0" }, "peerDependencies": { "@base-ui/react": "^1.9.0", "@dnd-kit/core": ">=6", "@dnd-kit/sortable": ">=10", "@dnd-kit/utilities": ">=3", "@tanstack/react-form": ">=1", "@tanstack/react-router": ">=1", "@tanstack/react-table": ">=9", "react": ">=19", "react-dom": ">=19", "tailwindcss": ">=4", "tailwindcss-animate": ">=1", "zod": ">=4" }, "optionalPeers": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities", "@tanstack/react-form", "@tanstack/react-router", "@tanstack/react-table", "zod"] }, "sha512-7JFc468DVG2ZMzqVKAYXwp/JHJAqRXaFqABtOU4QvGJOCdf9iPhCYKt6MNXKz6lq5YlC8/TzuFEAc9VVyrW3lA=="],
+    "@underpin/ui": ["@underpin/ui@2.33.0", "", { "dependencies": { "@fontsource-variable/geist-mono": "^5.3.0", "@hugeicons/core-free-icons": "^4.4.0", "@hugeicons/react": "^1.1.10", "@tanstack/charts": "^1.5.0", "cn": "^0.5.2", "d3-shape": "^3.2.1", "react-day-picker": "^10.0.2", "react-hotkeys-hook": "^5.4.0", "sonner": "^2.0.8", "tailwind-variants": "^4.1.0" }, "peerDependencies": { "@base-ui/react": "^1.9.0", "@dnd-kit/core": ">=6", "@dnd-kit/sortable": ">=10", "@dnd-kit/utilities": ">=3", "@tanstack/react-form": ">=1", "@tanstack/react-router": ">=1", "@tanstack/react-table": ">=9", "react": ">=19", "react-dom": ">=19", "tailwindcss": ">=4", "tailwindcss-animate": ">=1", "zod": ">=4" }, "optionalPeers": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities", "@tanstack/react-form", "@tanstack/react-router", "@tanstack/react-table", "zod"] }, "sha512-7SHc5O0pE7gY/E7WP3xIajETOVYk8ct6s17g2Z5Ez+CIC32TCnQhNjiSTz+KjD3gOYWGk/xEYu1HKeQgzaBqjw=="],
 
     "@underpin/utils": ["@underpin/utils@3.8.0", "", { "dependencies": { "@sindresorhus/slugify": "^3.0.1" } }, "sha512-iRkM2Oj5utqieEJ8iEd/tFDjpzlttJPCQBh4IqMmZX8HHVpytOMYxL31xH+b9SzXzwv4XPWIH9fMj6oAkFHpug=="],
 
