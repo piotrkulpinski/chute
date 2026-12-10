@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tansta
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { PlusIcon } from "@underpin/ui/icons"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
@@ -19,7 +20,7 @@ import {
   formatSendTime,
   VIEW_OPTIONS,
 } from "~/lib/broadcasts"
-import { BroadcastsIcon, PlusIcon } from "~/lib/icons"
+import { BroadcastsIcon } from "~/lib/icons"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<BroadcastSummary>()

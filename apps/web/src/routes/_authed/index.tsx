@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { EmptyState } from "@underpin/ui/empty-state"
+import { MailIcon, PlusIcon } from "@underpin/ui/icons"
 import { Page } from "@underpin/ui/page"
 import { useState } from "react"
 import { WorkspaceDialog } from "~/components/layout/workspace-dialog"
-import { MailIcon, PlusIcon } from "~/lib/icons"
 import { useDocumentTitle } from "~/lib/title"
 import { workspacesQuery } from "~/lib/workspaces"
 

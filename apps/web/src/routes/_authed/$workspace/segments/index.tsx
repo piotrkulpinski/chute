@@ -4,6 +4,7 @@ import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
+import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { formatCount } from "@underpin/utils"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -11,7 +12,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { RowAction } from "~/components/row-action"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
-import { DeleteIcon, PlusIcon, SegmentsIcon } from "~/lib/icons"
+import { SegmentsIcon } from "~/lib/icons"
 import {
   formatConditionCount,
   formatSegmentScope,

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
+import { FileIcon } from "@underpin/ui/icons"
 import { NotFound as NotFoundCard } from "@underpin/ui/not-found"
-import { FileIcon } from "~/lib/icons"
 
 /** The page for a URL no route or workspace answers. */
 export function NotFound() {

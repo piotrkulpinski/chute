@@ -4,6 +4,7 @@ import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
+import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
@@ -23,7 +24,7 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "~/lib/contact-properties"
 import { submit, useAppForm } from "~/lib/forms"
-import { ContactsIcon, DeleteIcon, EditIcon, PlusIcon } from "~/lib/icons"
+import { ContactsIcon, EditIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import type { Workspace } from "~/lib/workspaces"
 

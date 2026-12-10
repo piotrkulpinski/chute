@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
 import { Form } from "@underpin/ui/form"
+import { PlusIcon } from "@underpin/ui/icons"
 import { toast } from "sonner"
 import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { BLOCK_ACTIONS, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
 import { submit, useAppForm } from "~/lib/forms"
-import { PlusIcon } from "~/lib/icons"
 
 interface NewBlockFormProps {
   onDone: () => void

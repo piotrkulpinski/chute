@@ -1,5 +1,6 @@
 import type { IconComponent } from "@underpin/ui/icon"
-import { ContactsIcon, KeyIcon, SendingIcon, SettingsIcon, TopicsIcon } from "~/lib/icons"
+import { KeyIcon, SettingsIcon } from "@underpin/ui/icons"
+import { ContactsIcon, SendingIcon, TopicsIcon } from "~/lib/icons"
 
 export interface SettingsSection {
   id: string
