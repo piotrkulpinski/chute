@@ -1,6 +1,6 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { Link } from "@tanstack/react-router"
-import { EntityAvatar } from "@underpin/ui/entity-avatar"
+import { Avatar } from "@underpin/ui/avatar"
 import {
   Menu,
   MenuContent,
@@ -33,7 +33,7 @@ export function WorkspaceMenu() {
   const current = useCurrentWorkspace()
   const [isCreating, setIsCreating] = useState(false)
 
-  if (!workspaces && !error) return <NavButtonSkeleton variant="outline" />
+  if (!workspaces && !error) return <NavButtonSkeleton variant="outline" avatarShape="square" />
 
   if (!workspaces) {
     return (
@@ -55,6 +55,7 @@ export function WorkspaceMenu() {
             current ? (
               <NavButton
                 variant="outline"
+                avatarShape="square"
                 label={current.name}
                 suffix={<ChevronsUpDownIcon className="text-ink-muted" />}
               />
@@ -103,7 +104,7 @@ export function WorkspaceMenu() {
                     )
                   }
                 >
-                  <EntityAvatar name={workspace.name} size="sm" />
+                  <Avatar name={workspace.name} shape="square" size="sm" inset />
                   <span className="truncate">{workspace.name}</span>
                 </MenuRadioItem>
               ))}
