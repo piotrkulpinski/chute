@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
+import { DetailLayout } from "@underpin/ui/detail-layout"
 import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
@@ -89,23 +90,14 @@ function ContactPage() {
         </Button>
       }
     >
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <FactsCard
-            title="Properties"
-            description={
-              propertyFacts.length === 0
-                ? "This workspace has no contact properties. Add them in Settings."
-                : undefined
-            }
-            facts={propertyFacts}
-          />
-          <ContactMessages workspace={workspace} contact={contact} />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <FactsCard title="Details" facts={facts} />
-          <ContactSubscriptions workspace={workspace} contact={contact} />
+      <DetailLayout
+        aside={
+          <>
+            <FactsCard title="Details" facts={facts} />
+            <ContactSubscriptions workspace={workspace} contact={contact} />
+          </>
+        }
+        asideFooter={
           <FactList
             variant="plain"
             facts={[
@@ -114,8 +106,19 @@ function ContactPage() {
               ["Updated", <RelativeTime key="updated" date={contact.updatedAt} />],
             ]}
           />
-        </div>
-      </div>
+        }
+      >
+        <FactsCard
+          title="Properties"
+          description={
+            propertyFacts.length === 0
+              ? "This workspace has no contact properties. Add them in Settings."
+              : undefined
+          }
+          facts={propertyFacts}
+        />
+        <ContactMessages workspace={workspace} contact={contact} />
+      </DetailLayout>
 
       <ConfirmItemDialog
         item={pendingDelete}
