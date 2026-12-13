@@ -1,8 +1,9 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
+import { AuthForm } from "@underpin/ui/auth-form"
 import { TextLink } from "@underpin/ui/text-link"
 import { useState } from "react"
-import { AuthForm } from "~/components/auth/auth-form"
 import {
   BACKUP_CODE_GROUPS,
   BACKUP_CODE_LENGTH,
@@ -14,7 +15,7 @@ import {
   signInWithPassword,
   skipIfSignedIn,
 } from "~/lib/auth"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { useDocumentTitle } from "~/lib/title"
 
 export const Route = createFileRoute("/_public/login")({

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/client"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { DisabledReason } from "@underpin/ui/disabled-reason"
 import { FactsCard } from "@underpin/ui/facts-card"
@@ -106,11 +106,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {isBlocked && (
-        <Callout tone="warning">
-          <CalloutText>{broadcast.sendIssues.join(" ")}</CalloutText>
-        </Callout>
-      )}
+      {isBlocked && <Callout tone="warning" message={broadcast.sendIssues.join(" ")} />}
 
       <FactsCard
         title={isWaiting ? "Waiting for your approval" : "Send details"}

@@ -2,7 +2,7 @@ import { isBroadcastCancellable } from "@chute/core/broadcasts"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { BackLink } from "@underpin/ui/section-header"
 import { useState } from "react"
@@ -156,9 +156,7 @@ function BroadcastPage() {
       }
     >
       {isPaused && broadcast.statusReason && (
-        <Callout tone="warning">
-          <CalloutText>{`Paused. ${broadcast.statusReason}`}</CalloutText>
-        </Callout>
+        <Callout tone="warning" message={`Paused. ${broadcast.statusReason}`} />
       )}
 
       {broadcast.startedAt !== null && (

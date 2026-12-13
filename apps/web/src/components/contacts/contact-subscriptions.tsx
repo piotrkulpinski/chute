@@ -85,10 +85,12 @@ export function ContactSubscriptions({ workspace, contact }: ContactSubscription
         size="panel"
         title="Subscriptions"
         description="Whether a send that names the topic reaches this contact."
-        className="px-5 pt-4"
       />
 
-      <div className="px-5 pt-2 pb-4" aria-busy={subscriptions.isLoading ? true : undefined}>
+      <div
+        className="px-(--card-inset) pb-4"
+        aria-busy={subscriptions.isLoading ? true : undefined}
+      >
         {subscriptions.isLoading && <Skeleton className="h-16 w-full" />}
         {subscriptions.error && !subscriptions.data && (
           <ErrorState onRetry={() => subscriptions.refetch()} />

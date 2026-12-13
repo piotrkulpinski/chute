@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormItemDialog } from "~/components/form-item-dialog"
 import { orpc } from "~/lib/api"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import {
   invalidateSuppressions,
   removeSuppressionSchema,

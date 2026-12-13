@@ -1,5 +1,5 @@
 import { Badge } from "@underpin/ui/badge"
-import { Card, CardHeader } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { DetailRow } from "@underpin/ui/detail-row"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { RelativeTime } from "@underpin/ui/relative-time"
@@ -16,7 +16,7 @@ function AccountRows({ account }: AccountRowsProps) {
   const enforcement = ENFORCEMENT_STATUSES[account.enforcementStatus]
 
   return (
-    <div className="px-5 py-3">
+    <CardPanel className="py-3">
       <div className="flex flex-col gap-0.5 pb-1">
         <span className="font-medium text-sm">{MESSAGE_STREAMS[account.stream]}</span>
         <span className="text-ink-muted text-xs">
@@ -49,7 +49,7 @@ function AccountRows({ account }: AccountRowsProps) {
           </DetailRow>
         )}
       </dl>
-    </div>
+    </CardPanel>
   )
 }
 
@@ -60,21 +60,21 @@ interface AccountsCardProps {
 /** The SES account behind each stream, which every workspace on that stream shares. */
 export function AccountsCard({ accounts }: AccountsCardProps) {
   return (
-    <Card divided>
+    <Card>
       <CardHeader
         size="panel"
         title="SES accounts"
         description="Shared by every workspace on the stream. Checked every 15 minutes."
-        className="px-5 py-4"
       />
 
       {accounts.length === 0 ? (
-        <EmptyState
-          size="sm"
-          title="Not checked yet"
-          description="The first check runs within 15 minutes of the API starting with an SES region set."
-          className="px-5 py-6"
-        />
+        <CardPanel className="py-6">
+          <EmptyState
+            size="sm"
+            title="Not checked yet"
+            description="The first check runs within 15 minutes of the API starting with an SES region set."
+          />
+        </CardPanel>
       ) : (
         accounts.map(account => <AccountRows key={account.stream} account={account} />)
       )}

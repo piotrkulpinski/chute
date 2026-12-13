@@ -47,7 +47,6 @@ export function StreamCard({ stream }: StreamCardProps) {
             ? "Sign-in links, receipts and other mail an app sends one at a time."
             : "Newsletters and other mail sent to a list."
         }
-        className="px-5 pt-4"
       />
       <CardPanel size="none" className="border-t-0 p-1">
         <StatStrip variant="plain">
