@@ -199,6 +199,6 @@ export function useSignOut() {
     await refreshSession()
     // Every cached answer belongs to the account that just left.
     queryClient.clear()
-    void navigate({ to: "/login", search: {} })
+    void navigate({ to: "/login", search: {}, ignoreBlocker: true })
   }
 }

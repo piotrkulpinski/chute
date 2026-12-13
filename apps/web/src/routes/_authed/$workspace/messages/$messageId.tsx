@@ -16,10 +16,10 @@ import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspace
 
 export const Route = createFileRoute("/_authed/$workspace/messages/$messageId")({
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
 
     await context.queryClient
-      .ensureQueryData(messageQuery(workspace.id, params.messageId))
+      .query(messageQuery(workspace.id, params.messageId))
       .catch(rethrowNotFound)
   },
   component: MessagePage,

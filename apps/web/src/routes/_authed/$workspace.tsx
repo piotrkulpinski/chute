@@ -7,9 +7,11 @@ import { workspaceQuery } from "~/lib/workspaces"
  * one named by its id moves to its slug, so the URL always reads the same.
  */
 export const Route = createFileRoute("/_authed/$workspace")({
+  // Remount the query observers so pagination and previews never carry data across workspaces.
+  remountDeps: ({ params }) => params.workspace,
   loader: async ({ params, context, location }) => {
     const workspace = await context.queryClient
-      .ensureQueryData(workspaceQuery(params.workspace))
+      .query(workspaceQuery(params.workspace))
       .catch(rethrowNotFound)
     if (workspace.slug === params.workspace) return
 

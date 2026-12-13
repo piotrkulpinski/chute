@@ -2,12 +2,15 @@ import { ChevronsUpDownIcon, LogoutIcon } from "@underpin/ui/icons"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@underpin/ui/menu"
 import { NavButton, NavButtonSkeleton, NavIdentity } from "@underpin/ui/nav-button"
 import { ThemeSelect } from "@underpin/ui/theme"
-import { useSession, useSignOut } from "~/lib/auth"
+import { useSession } from "~/lib/auth"
+
+interface UserMenuProps {
+  onSignOut: () => void
+}
 
 /** The account menu behind the rail's user row: who is signed in, the theme and sign out. */
-export function UserMenu() {
+export function UserMenu({ onSignOut }: UserMenuProps) {
   const { data: session } = useSession()
-  const signOut = useSignOut()
 
   if (!session?.user) return <NavButtonSkeleton />
 
@@ -39,7 +42,7 @@ export function UserMenu() {
 
         <MenuSeparator />
 
-        <MenuItem onClick={signOut}>
+        <MenuItem onClick={onSignOut}>
           <LogoutIcon />
           Sign out
         </MenuItem>

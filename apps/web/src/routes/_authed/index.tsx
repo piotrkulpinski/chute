@@ -11,7 +11,7 @@ import { workspacesQuery } from "~/lib/workspaces"
 export const Route = createFileRoute("/_authed/")({
   // The home is the first workspace. Only a person with none stays here, to create one.
   loader: async ({ context }) => {
-    const { data: workspaces } = await context.queryClient.ensureQueryData(workspacesQuery())
+    const workspaces = await context.queryClient.query(workspacesQuery())
     const [first] = workspaces
     if (first) {
       throw redirect({ to: "/$workspace", params: { workspace: first.slug }, replace: true })

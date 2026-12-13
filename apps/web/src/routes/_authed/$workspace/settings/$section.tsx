@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authed/$workspace/settings/$section")({
 })
 
 function WorkspaceSettings() {
-  const { section } = Route.useRouteContext()
+  const section = Route.useRouteContext({ select: context => context.section })
 
   return <WorkspaceSettingsPage section={section} />
 }

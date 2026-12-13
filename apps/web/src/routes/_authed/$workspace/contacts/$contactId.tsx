@@ -27,10 +27,10 @@ import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspace
 
 export const Route = createFileRoute("/_authed/$workspace/contacts/$contactId")({
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
 
     await context.queryClient
-      .ensureQueryData(contactQuery(workspace.id, params.contactId))
+      .query(contactQuery(workspace.id, params.contactId))
       .catch(rethrowNotFound)
   },
   component: ContactPage,

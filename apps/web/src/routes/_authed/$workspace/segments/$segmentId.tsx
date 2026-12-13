@@ -15,10 +15,10 @@ import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspace
 
 export const Route = createFileRoute("/_authed/$workspace/segments/$segmentId")({
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
 
     await context.queryClient
-      .ensureQueryData(segmentQuery(workspace.id, params.segmentId))
+      .query(segmentQuery(workspace.id, params.segmentId))
       .catch(rethrowNotFound)
   },
   component: SegmentPage,
@@ -37,7 +37,11 @@ function SegmentPage() {
     orpc.segments.delete.mutationOptions({
       onSuccess: async () => {
         toast.success("Segment deleted")
-        await navigate({ to: "/$workspace/segments", params: { workspace: slug } })
+        await navigate({
+          ignoreBlocker: true,
+          to: "/$workspace/segments",
+          params: { workspace: slug },
+        })
         await invalidateSegments(queryClient)
       },
       onError: toastError,

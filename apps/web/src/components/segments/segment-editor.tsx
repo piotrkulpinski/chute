@@ -4,7 +4,7 @@ import {
   type SegmentIssue,
 } from "@chute/core/segments"
 import { ORPCError } from "@orpc/client"
-import { useStore } from "@tanstack/react-form"
+import { useSelector } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { Card } from "@underpin/ui/card"
@@ -28,6 +28,7 @@ import {
   SORT_OPTIONS,
 } from "~/lib/segments"
 import { topicsQuery } from "~/lib/topics"
+import { useUnsavedChanges } from "~/lib/unsaved-changes"
 import { useDebouncedValue } from "~/lib/use-debounced-value"
 import type { Workspace } from "~/lib/workspaces"
 
@@ -185,6 +186,7 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
       formApi.reset({ ...value, sort: formatSortOption(saved.sort), limit: saved.limit })
       if (!segment) {
         void navigate({
+          ignoreBlocker: true,
           to: "/$workspace/segments/$segmentId",
           params: { workspace: workspace.slug, segmentId: saved.id },
           replace: true,
@@ -193,8 +195,10 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
     },
   })
 
-  const filter = useStore(form.store, state => state.values.filter as SegmentFilter)
-  const limit = useStore(form.store, state => state.values.limit)
+  const hasChanges = useSelector(form.store, state => !state.isDefaultValue)
+  useUnsavedChanges(hasChanges)
+  const filter = useSelector(form.store, state => state.values.filter as SegmentFilter)
+  const limit = useSelector(form.store, state => state.values.limit)
   const input = useMemo(
     () => ({ workspace: workspace.id, filter, limit: limit ?? undefined }),
     [workspace.id, filter, limit],

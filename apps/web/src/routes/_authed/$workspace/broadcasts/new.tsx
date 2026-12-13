@@ -7,8 +7,8 @@ import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspace
 
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/new")({
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
-    await context.queryClient.ensureQueryData(topicsQuery(workspace.id))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
+    await context.queryClient.query(topicsQuery(workspace.id))
   },
   component: NewBroadcastPage,
 })
