@@ -12,6 +12,7 @@ import { Card } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
 import { FormSection, FormCard } from "@underpin/ui/form-section"
 import { StatStripItem } from "@underpin/ui/stat-strip"
+import { useUnsavedChanges } from "@underpin/ui/unsaved-changes"
 import { formatNumber } from "@underpin/utils"
 import { useMemo } from "react"
 import { toast } from "sonner"
@@ -29,7 +30,6 @@ import {
   SORT_OPTIONS,
 } from "~/lib/segments"
 import { topicsQuery } from "~/lib/topics"
-import { useUnsavedChanges } from "~/lib/unsaved-changes"
 import { useDebouncedValue } from "~/lib/use-debounced-value"
 import type { Workspace } from "~/lib/workspaces"
 
@@ -197,7 +197,7 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
   })
 
   const hasChanges = useSelector(form.store, state => !state.isDefaultValue)
-  useUnsavedChanges(hasChanges)
+  useUnsavedChanges({ when: hasChanges })
   const filter = useSelector(form.store, state => state.values.filter as SegmentFilter)
   const limit = useSelector(form.store, state => state.values.limit)
   const input = useMemo(
