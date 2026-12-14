@@ -6,7 +6,6 @@ import { createAuthClient } from "better-auth/react"
 import { z } from "zod"
 import { queryClient } from "~/lib/query-client"
 import { findSafeRedirect } from "~/lib/safe-redirect"
-import { toastFailure } from "~/lib/toast"
 
 /**
  * Sign-in for the web app: Better Auth sessions from an email and a password, then a code from an
@@ -182,19 +181,13 @@ export async function skipIfSignedIn(target: string | undefined) {
   if (session) throw redirect({ href: target ?? "/", replace: true })
 }
 
-/**
- * Signs out and returns to the sign-in page. A failure shows in a toast and leaves the reader
- * where they are. The one handler behind every control that says "Sign out".
- */
+/** Reject on failure so the discard dialog keeps the editor open for another attempt. */
 export function useSignOut() {
   const navigate = useNavigate()
 
   return async function signOut() {
     const { error } = await authClient.signOut()
-    if (error) {
-      toastFailure(error.message ?? "Couldn’t sign out")
-      return
-    }
+    if (error) throw new Error(error.message ?? "Couldn’t sign out")
 
     await refreshSession()
     // Every cached answer belongs to the account that just left.

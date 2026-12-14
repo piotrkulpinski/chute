@@ -7,6 +7,7 @@ import { Button } from "@underpin/ui/button"
 import { Callout } from "@underpin/ui/callout"
 import { Card, CardPanel } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
+import { useUnsavedChanges } from "@underpin/ui/unsaved-changes"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { BroadcastPreview } from "~/components/broadcasts/broadcast-preview"
@@ -20,7 +21,6 @@ import {
 } from "~/lib/broadcasts"
 import { submit } from "~/lib/forms"
 import { topicsQuery } from "~/lib/topics"
-import { useUnsavedChanges } from "~/lib/unsaved-changes"
 
 interface BroadcastEditorProps {
   /** The workspace's id. */
@@ -94,7 +94,7 @@ export function BroadcastEditor({
   })
 
   const isDirty = useSelector(form.store, state => state.isDirty)
-  useUnsavedChanges(isDirty)
+  useUnsavedChanges({ when: isDirty })
   const storedVersion = broadcast?.updatedAt.getTime()
   const isStale = storedVersion !== baseVersion
 

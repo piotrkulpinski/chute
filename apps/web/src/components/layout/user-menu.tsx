@@ -2,15 +2,15 @@ import { ChevronsUpDownIcon, LogoutIcon } from "@underpin/ui/icons"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@underpin/ui/menu"
 import { NavButton, NavButtonSkeleton, NavIdentity } from "@underpin/ui/nav-button"
 import { ThemeSelect } from "@underpin/ui/theme"
-import { useSession } from "~/lib/auth"
-
-interface UserMenuProps {
-  onSignOut: () => void
-}
+import { useGuardedAction } from "@underpin/ui/unsaved-changes"
+import { useSession, useSignOut } from "~/lib/auth"
+import { toastError } from "~/lib/toast"
 
 /** The account menu behind the rail's user row: who is signed in, the theme and sign out. */
-export function UserMenu({ onSignOut }: UserMenuProps) {
+export function UserMenu() {
   const { data: session } = useSession()
+  const signOut = useSignOut()
+  const guard = useGuardedAction()
 
   if (!session?.user) return <NavButtonSkeleton />
 
@@ -42,7 +42,15 @@ export function UserMenu({ onSignOut }: UserMenuProps) {
 
         <MenuSeparator />
 
-        <MenuItem onClick={onSignOut}>
+        <MenuItem
+          onClick={() =>
+            guard(signOut, {
+              description: "Signing out will discard your edits.",
+              action: "Discard and sign out",
+              onError: toastError,
+            })
+          }
+        >
           <LogoutIcon />
           Sign out
         </MenuItem>

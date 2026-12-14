@@ -25,6 +25,7 @@ import { downloadText } from "~/lib/download"
 import { submit } from "~/lib/forms"
 import { DownloadIcon } from "~/lib/icons"
 import { useDocumentTitle } from "~/lib/title"
+import { toastError } from "~/lib/toast"
 
 /**
  * Where a session from a password alone sets up two-factor sign-in. The API refuses every other
@@ -68,7 +69,7 @@ function SignOutFooter() {
             onClick={event => {
               // The session must end before the sign-in page loads, or it sends the reader back.
               event.preventDefault()
-              void signOut()
+              void signOut().catch(toastError)
             }}
           />
         }
