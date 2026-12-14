@@ -3,19 +3,19 @@ import {
   getContactPropertyOperators,
   isValueOperator,
 } from "@chute/core/contact-properties"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { FilterIcon } from "@underpin/ui/icons"
 import { z } from "zod"
-import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormDialogButton } from "~/components/form-dialog-button"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { type ContactCondition, formatDay, getOperatorLabel } from "~/lib/contacts"
-import { useAppForm } from "~/lib/forms"
 
 const BOOLEAN_ITEMS = { true: "Yes", false: "No" }
 
-const conditionFormSchema = z
+const CONDITION_FORM_SCHEMA = z
   .object({
     property: z.string().min(1, "Pick a property."),
     operator: z.enum(CONTACT_PROPERTY_OPERATORS),
@@ -41,9 +41,9 @@ function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
       operator: "eq" as ContactCondition["operator"],
       value: "",
     },
-    validators: { onDynamic: conditionFormSchema },
+    validators: { onDynamic: CONDITION_FORM_SCHEMA },
     onSubmit: ({ value }) => {
-      const condition = conditionFormSchema.parse(value)
+      const condition = CONDITION_FORM_SCHEMA.parse(value)
       onAdd({
         property: condition.property,
         operator: condition.operator,

@@ -31,10 +31,9 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
             ? `The latest ${shown} of ${formatNumber(total)}.`
             : "Every email sent to this address."
         }
-        className="px-5 pt-4"
       />
 
-      <div className="px-5 pt-2 pb-4" aria-busy={messages.isLoading ? true : undefined}>
+      <div className="px-(--card-inset) pb-4" aria-busy={messages.isLoading ? true : undefined}>
         {messages.isLoading && <Skeleton className="h-24 w-full" />}
         {messages.error && !messages.data && <ErrorState onRetry={() => messages.refetch()} />}
         {messages.data?.data.length === 0 && (

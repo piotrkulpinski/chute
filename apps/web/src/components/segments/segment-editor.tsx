@@ -7,9 +7,10 @@ import { ORPCError } from "@orpc/client"
 import { useSelector } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Card } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
-import { FormSection } from "@underpin/ui/form-section"
+import { FormSection, FormCard } from "@underpin/ui/form-section"
 import { StatStripItem } from "@underpin/ui/stat-strip"
 import { formatNumber } from "@underpin/utils"
 import { useMemo } from "react"
@@ -17,7 +18,7 @@ import { toast } from "sonner"
 import { SegmentBuilder } from "~/components/segments/segment-builder"
 import { orpc } from "~/lib/api"
 import { contactPropertiesQuery } from "~/lib/contact-properties"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import {
   formatSortOption,
   invalidateSegments,
@@ -216,85 +217,76 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
   return (
     <Form form={form} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="flex min-w-0 flex-col gap-5">
-        <Card>
-          <FormSection
-            title="Details"
-            description="How the segment is named in the app and the API."
-          >
-            <form.AppField name="name">
-              {field => (
-                <field.TextField
-                  layout="rows"
-                  label="Name"
-                  maxLength={SEGMENT_NAME_MAX_LENGTH}
-                  placeholder="Newest verified readers"
-                />
-              )}
-            </form.AppField>
+        <FormCard title="Details" description="How the segment is named in the app and the API.">
+          <form.AppField name="name">
+            {field => (
+              <field.TextField
+                layout="rows"
+                label="Name"
+                maxLength={SEGMENT_NAME_MAX_LENGTH}
+                placeholder="Newest verified readers"
+              />
+            )}
+          </form.AppField>
 
-            <form.AppField name="description">
-              {field => (
-                <field.TextareaField
-                  layout="rows"
-                  label="Description"
-                  description="Optional. What the segment is for."
-                  rows={2}
-                />
-              )}
-            </form.AppField>
-          </FormSection>
-        </Card>
+          <form.AppField name="description">
+            {field => (
+              <field.TextareaField
+                layout="rows"
+                label="Description"
+                description="Optional. What the segment is for."
+                rows={2}
+              />
+            )}
+          </form.AppField>
+        </FormCard>
 
-        <Card>
-          <FormSection
-            title="Conditions"
-            description="Who the segment holds. A topic counts a contact as a send would: never after it unsubscribed from everything or complained."
-          >
-            <form.AppField name="filter">
-              {field => (
-                <SegmentBuilder
-                  value={field.state.value as SegmentFilter}
-                  properties={properties.data ?? []}
-                  topics={topics.data ?? []}
-                  issues={issues}
-                  onChange={next => field.handleChange(next)}
-                />
-              )}
-            </form.AppField>
-          </FormSection>
-        </Card>
+        <FormCard
+          title="Conditions"
+          description="Who the segment holds. A topic counts a contact as a send would: never after it unsubscribed from everything or complained."
+        >
+          <form.AppField name="filter">
+            {field => (
+              <SegmentBuilder
+                value={field.state.value as SegmentFilter}
+                properties={properties.data ?? []}
+                topics={topics.data ?? []}
+                issues={issues}
+                onChange={next => field.handleChange(next)}
+              />
+            )}
+          </form.AppField>
+        </FormCard>
 
-        <Card>
-          <FormSection
-            title="Order and limit"
-            description="A limit keeps the first contacts in this order, such as the newest 1,000 signups for a warm-up."
-            footer={
-              segment ? (
-                <form.SaveChangesButton>Save segment</form.SaveChangesButton>
-              ) : (
-                <form.SubmitButton>Add segment</form.SubmitButton>
-              )
-            }
-          >
-            <form.AppField name="sort">
-              {field => <field.SelectField layout="rows" label="Order" items={SORT_OPTIONS} />}
-            </form.AppField>
+        <FormCard
+          title="Order and limit"
+          description="A limit keeps the first contacts in this order, such as the newest 1,000 signups for a warm-up."
+          footer={
+            segment ? (
+              <form.SaveChangesButton>Save segment</form.SaveChangesButton>
+            ) : (
+              <form.SubmitButton>Add segment</form.SubmitButton>
+            )
+          }
+        >
+          <form.AppField name="sort">
+            {field => <field.SelectField layout="rows" label="Order" items={SORT_OPTIONS} />}
+          </form.AppField>
 
-            <form.AppField name="limit">
-              {field => (
-                <field.NumberField
-                  layout="rows"
-                  label="Limit"
-                  description="Optional. Leave it empty to keep every match."
-                  integer
-                  nullable
-                  min={1}
-                  placeholder="Every match"
-                />
-              )}
-            </form.AppField>
-          </FormSection>
-        </Card>
+          <form.AppField name="limit">
+            {field => (
+              <field.NumberField
+                layout="rows"
+                label="Limit"
+                description="Optional. Leave it empty to keep every match."
+                integer
+                nullable
+                min={1}
+                placeholder="Every match"
+              />
+            )}
+          </form.AppField>
+        </FormCard>
       </div>
 
       <Card className="lg:sticky lg:top-4">

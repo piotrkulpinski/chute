@@ -10,7 +10,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@underpin/utils": "^3.8.0"
+    "@underpin/utils": "^3.8.3"
   },
   "devDependencies": {
     "@chute/tsconfig": "workspace:*",

@@ -4,6 +4,6 @@
   "private": true,
   "license": "MIT",
   "devDependencies": {
-    "@underpin/config": "1.16.1"
+    "@underpin/config": "2.0.1"
   }
 }

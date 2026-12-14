@@ -37,14 +37,13 @@ export function SendsChart({ overview }: SendsChartProps) {
         size="panel"
         title="Sends per day"
         description="Every email SES accepted, by the UTC day it was sent."
-        className="px-5 pt-4"
       />
-      <CardPanel className="border-t-0">
+      <CardPanel className="border-t-0 pt-0">
         {streams.length === 0 ? (
           <EmptyState
             title="Nothing sent in this period"
             description="Sends show here once an app sends email through this workspace."
-            className="h-64 justify-center"
+            className="h-[256px] justify-center"
           />
         ) : (
           <TimeSeriesChart

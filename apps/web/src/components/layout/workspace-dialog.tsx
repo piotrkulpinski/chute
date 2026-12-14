@@ -1,12 +1,12 @@
 import { formatWorkspaceSlug } from "@chute/core/workspaces"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
+import { useAppForm } from "@underpin/ui/app-form"
+import { Dialog, DialogContent, FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
 import { orpc } from "~/lib/api"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { invalidateWorkspaces, newWorkspaceSchema } from "~/lib/workspaces"
 
 interface WorkspaceFormProps {
@@ -33,6 +33,7 @@ function WorkspaceForm({ onCreated }: WorkspaceFormProps) {
     validators: { onDynamic: newWorkspaceSchema },
     onSubmit: ({ value, formApi }) => {
       const { name, slug } = newWorkspaceSchema.parse(value)
+      // Omit an empty slug so the server derives it from the name.
       return submit(formApi, () => create.mutateAsync({ name, slug: slug || undefined }), {
         conflictField: "slug",
       })
@@ -58,7 +59,7 @@ function WorkspaceForm({ onCreated }: WorkspaceFormProps) {
                   label="Slug"
                   description="How the API and the app’s URLs name this workspace. Left empty, it comes from the name."
                   maxLength={48}
-                  placeholder={derived || "acme"}
+                  placeholder={derived === "" ? "acme" : derived}
                 />
               )}
             </form.AppField>

@@ -38,12 +38,7 @@ export function ResultsCard({ workspace, broadcastId, isSending }: ResultsCardPr
 
   return (
     <Card>
-      <CardHeader
-        size="panel"
-        title="Results"
-        description={SAFETY_STOP_HINT}
-        className="px-5 pt-4"
-      />
+      <CardHeader size="panel" title="Results" description={SAFETY_STOP_HINT} />
       <CardPanel size="none" className="border-t-0 p-1">
         <StatStrip variant="track">
           <StatStripItem
