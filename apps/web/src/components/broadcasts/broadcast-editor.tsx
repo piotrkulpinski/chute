@@ -1,5 +1,5 @@
 import { BROADCAST_BODY_RULE } from "@chute/core/broadcasts"
-import { useStore } from "@tanstack/react-form"
+import { useSelector } from "@tanstack/react-form"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useAppForm } from "@underpin/ui/app-form"
@@ -20,6 +20,7 @@ import {
 } from "~/lib/broadcasts"
 import { submit } from "~/lib/forms"
 import { topicsQuery } from "~/lib/topics"
+import { useUnsavedChanges } from "~/lib/unsaved-changes"
 
 interface BroadcastEditorProps {
   /** The workspace's id. */
@@ -68,8 +69,10 @@ export function BroadcastEditor({
         const created = await submit(formApi, () => create.mutateAsync({ workspace, ...write }))
         if (!created) return
 
+        formApi.reset(value)
         toast.success("Draft saved")
         await navigate({
+          ignoreBlocker: true,
           to: "/$workspace/broadcasts/$broadcastId",
           params: { workspace: slug, broadcastId: created.id },
         })
@@ -90,7 +93,8 @@ export function BroadcastEditor({
     },
   })
 
-  const isDirty = useStore(form.store, state => state.isDirty)
+  const isDirty = useSelector(form.store, state => state.isDirty)
+  useUnsavedChanges(isDirty)
   const storedVersion = broadcast?.updatedAt.getTime()
   const isStale = storedVersion !== baseVersion
 

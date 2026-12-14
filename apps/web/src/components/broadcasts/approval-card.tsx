@@ -73,7 +73,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
 
     setConfirming(false)
     await invalidateBroadcasts(queryClient)
-    const current = await queryClient.fetchQuery(broadcastQuery(workspace, broadcast.id))
+    const current = await queryClient.query(broadcastQuery(workspace, broadcast.id))
     const isChanged = current.updatedAt.getTime() !== broadcast.updatedAt.getTime()
 
     toastFailure(

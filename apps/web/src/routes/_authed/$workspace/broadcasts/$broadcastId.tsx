@@ -21,12 +21,13 @@ import { topicsQuery } from "~/lib/topics"
 import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastId")({
+  remountDeps: ({ params }) => params.broadcastId,
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
 
     await Promise.all([
-      context.queryClient.ensureQueryData(broadcastQuery(workspace.id, params.broadcastId)),
-      context.queryClient.ensureQueryData(topicsQuery(workspace.id)),
+      context.queryClient.query(broadcastQuery(workspace.id, params.broadcastId)),
+      context.queryClient.query(topicsQuery(workspace.id)),
     ]).catch(rethrowNotFound)
   },
   component: BroadcastPage,

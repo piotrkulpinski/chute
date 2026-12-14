@@ -36,7 +36,7 @@ export function isRetryable(failureCount: number, error: unknown) {
 
 /**
  * Rethrows a loader's failed request, with a `NOT_FOUND` answer as the router's 404, so the page
- * shows the not-found screen rather than an error: `ensureQueryData(...).catch(rethrowNotFound)`.
+ * shows the not-found screen rather than an error: `query(...).catch(rethrowNotFound)`.
  */
 export function rethrowNotFound(error: unknown): never {
   if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
