@@ -1,6 +1,8 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { createFileRoute, Link, redirect as redirectTo, useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
 import { AuthCard } from "@underpin/ui/auth-card"
+import { AuthForm } from "@underpin/ui/auth-form"
 import { Button } from "@underpin/ui/button"
 import { Collapse } from "@underpin/ui/collapse"
 import { CopyButton } from "@underpin/ui/copy-button"
@@ -10,7 +12,6 @@ import { InlineAction } from "@underpin/ui/inline-action"
 import { TextLink } from "@underpin/ui/text-link"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
-import { AuthForm } from "~/components/auth/auth-form"
 import {
   codeSchema,
   finishTwoFactorSetup,
@@ -21,7 +22,7 @@ import {
   useSignOut,
 } from "~/lib/auth"
 import { downloadText } from "~/lib/download"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { DownloadIcon } from "~/lib/icons"
 import { useDocumentTitle } from "~/lib/title"
 

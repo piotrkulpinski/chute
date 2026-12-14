@@ -1,8 +1,8 @@
-import { Card } from "@underpin/ui/card"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Form } from "@underpin/ui/form"
-import { FormSection } from "@underpin/ui/form-section"
+import { FormCard } from "@underpin/ui/form-section"
 import { toast } from "sonner"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { publicPagesSchema, type Workspace, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface PublicPagesSectionProps {
@@ -40,37 +40,35 @@ export function PublicPagesSection({ workspace }: PublicPagesSectionProps) {
   })
 
   return (
-    <Card>
-      <FormSection
-        render={<Form form={form} />}
-        title="Public pages"
-        description="Where people confirm a subscription, unsubscribe and choose their topics."
-        footer={<form.SaveChangesButton />}
-      >
-        <form.AppField name="publicDomain">
-          {field => (
-            <field.TextField
-              layout="rows"
-              label="Public domain"
-              description="A host pointed at Chute, such as email.example.com. Emails link to it, so a new domain breaks the links in every email sent before."
-              placeholder="email.example.com"
-              maxLength={253}
-            />
-          )}
-        </form.AppField>
+    <FormCard
+      render={<Form form={form} />}
+      title="Public pages"
+      description="Where people confirm a subscription, unsubscribe and choose their topics."
+      footer={<form.SaveChangesButton />}
+    >
+      <form.AppField name="publicDomain">
+        {field => (
+          <field.TextField
+            layout="rows"
+            label="Public domain"
+            description="A host pointed at Chute, such as email.example.com. Emails link to it, so a new domain breaks the links in every email sent before."
+            placeholder="email.example.com"
+            maxLength={253}
+          />
+        )}
+      </form.AppField>
 
-        <form.AppField name="confirmRedirectUrl">
-          {field => (
-            <field.TextField
-              layout="rows"
-              label="After confirming"
-              description="Where a confirmed subscription goes, such as your site’s thank-you page. Leave it empty to show a page on the public domain."
-              placeholder="https://example.com/thanks"
-              maxLength={2048}
-            />
-          )}
-        </form.AppField>
-      </FormSection>
-    </Card>
+      <form.AppField name="confirmRedirectUrl">
+        {field => (
+          <field.TextField
+            layout="rows"
+            label="After confirming"
+            description="Where a confirmed subscription goes, such as your site’s thank-you page. Leave it empty to show a page on the public domain."
+            placeholder="https://example.com/thanks"
+            maxLength={2048}
+          />
+        )}
+      </form.AppField>
+    </FormCard>
   )
 }

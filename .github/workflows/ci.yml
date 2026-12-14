@@ -23,7 +23,7 @@ jobs:
   # failed.
   static:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    uses: underpinhq/underpin/.github/workflows/quality.yml@d762633406ad60e434c0aaabbaba4cc02b912202 # @underpin/config@1.16.1
+    uses: underpinhq/underpin/.github/workflows/quality.yml@4d9ebf29d822cc4aabf2e05544cf7c505b357975 # @underpin/config@2.0.1
     with:
       timeout-minutes: 10
       commands: |

@@ -18,10 +18,9 @@ export function MessageTimeline({ message }: MessageTimelineProps) {
         size="panel"
         title="Timeline"
         description={isWaiting ? "SES has not reported a delivery or a bounce yet." : undefined}
-        className="px-5 pt-4"
       />
 
-      <ol className="flex flex-col px-5 pt-2 pb-4">
+      <ol className="flex flex-col px-(--card-inset) pb-4">
         {entries.map(entry => (
           <li
             key={entry.id}

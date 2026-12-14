@@ -7,18 +7,24 @@ import {
 import type { CONTACT_IMPORT_FIELDS } from "@chute/core/contacts"
 import { parseCsv } from "@chute/core/csv"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
-import { DialogBody, DialogClose, DialogFooter, DialogHeader } from "@underpin/ui/dialog"
+import { Callout } from "@underpin/ui/callout"
+import {
+  DialogBody,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  FormDialogBody,
+} from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { formatNumber, getErrorMessage } from "@underpin/utils"
 import { type ChangeEvent, useRef, useState } from "react"
-import { FormDialogBody } from "~/components/form-dialog-body"
 import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { type ContactProperty, contactPropertiesQuery } from "~/lib/contact-properties"
 import { type ContactImportResult, invalidateContacts } from "~/lib/contacts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { UploadIcon } from "~/lib/icons"
 import type { Workspace } from "~/lib/workspaces"
 
@@ -148,11 +154,10 @@ function ImportResult({ result }: ImportResultProps) {
 
         {rejected.length > 0 && (
           <>
-            <Callout tone="warning">
-              <CalloutText>
-                Fix these rows and import the file again. The other rows are saved.
-              </CalloutText>
-            </Callout>
+            <Callout
+              tone="warning"
+              message="Fix these rows and import the file again. The other rows are saved."
+            />
 
             <ul className="flex max-h-72 flex-col overflow-y-auto text-sm">
               {rejected.slice(0, SHOWN_REJECTIONS).map(rejection => (
@@ -217,11 +222,7 @@ function FilePicker({ onPick }: FilePickerProps) {
           onChange={event => void handleChange(event)}
         />
 
-        {error && (
-          <Callout tone="danger" live="assertive">
-            <CalloutText>{error}</CalloutText>
-          </Callout>
-        )}
+        {error && <Callout tone="danger" live="assertive" message={error} />}
       </DialogBody>
 
       <DialogFooter>

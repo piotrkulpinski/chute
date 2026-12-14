@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router"
-import { Card } from "@underpin/ui/card"
+import { useAppForm } from "@underpin/ui/app-form"
 import { CopyInput } from "@underpin/ui/copy-input"
 import { DetailRow } from "@underpin/ui/detail-row"
 import { Form } from "@underpin/ui/form"
-import { FormSection } from "@underpin/ui/form-section"
+import { FormCard } from "@underpin/ui/form-section"
 import { toast } from "sonner"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { type Workspace, workspaceDetailsSchema, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface WorkspaceSectionProps {
@@ -47,43 +47,41 @@ export function WorkspaceSection({ workspace }: WorkspaceSectionProps) {
   })
 
   return (
-    <Card>
-      <FormSection
-        render={<Form form={form} />}
-        title="Details"
-        description="How this workspace is named."
-        footer={<form.SaveChangesButton />}
+    <FormCard
+      render={<Form form={form} />}
+      title="Details"
+      description="How this workspace is named."
+      footer={<form.SaveChangesButton />}
+    >
+      <form.AppField name="name">
+        {field => (
+          <field.TextField
+            layout="rows"
+            label="Name"
+            description="Shown in the workspace switcher."
+            maxLength={100}
+          />
+        )}
+      </form.AppField>
+
+      <form.AppField name="slug">
+        {field => (
+          <field.TextField
+            layout="rows"
+            label="Slug"
+            description="Names the workspace in API paths and the app’s URLs. A new slug breaks every call that uses the old one."
+            maxLength={48}
+          />
+        )}
+      </form.AppField>
+
+      <DetailRow
+        density="form"
+        label="Workspace ID"
+        description="Never changes. An API call may use it in the slug’s place."
       >
-        <form.AppField name="name">
-          {field => (
-            <field.TextField
-              layout="rows"
-              label="Name"
-              description="Shown in the workspace switcher."
-              maxLength={100}
-            />
-          )}
-        </form.AppField>
-
-        <form.AppField name="slug">
-          {field => (
-            <field.TextField
-              layout="rows"
-              label="Slug"
-              description="Names the workspace in API paths and the app’s URLs. A new slug breaks every call that uses the old one."
-              maxLength={48}
-            />
-          )}
-        </form.AppField>
-
-        <DetailRow
-          density="form"
-          label="Workspace ID"
-          description="Never changes. An API call may use it in the slug’s place."
-        >
-          <CopyInput value={workspace.id} aria-label="Workspace ID" className="font-mono text-xs" />
-        </DetailRow>
-      </FormSection>
-    </Card>
+        <CopyInput value={workspace.id} aria-label="Workspace ID" className="font-mono text-xs" />
+      </DetailRow>
+    </FormCard>
   )
 }

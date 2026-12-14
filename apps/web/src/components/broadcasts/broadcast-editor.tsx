@@ -2,8 +2,9 @@ import { BROADCAST_BODY_RULE } from "@chute/core/broadcasts"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import { Card, CardPanel } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
 import { useEffect, useState } from "react"
@@ -17,7 +18,7 @@ import {
   getBroadcastWrite,
   invalidateBroadcasts,
 } from "~/lib/broadcasts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { topicsQuery } from "~/lib/topics"
 
 interface BroadcastEditorProps {
@@ -125,12 +126,8 @@ export function BroadcastEditor({
                   Load it
                 </Button>
               }
-            >
-              <CalloutText>
-                Someone saved a newer version while you edited. Saving yours replaces it, and
-                loading it discards your changes.
-              </CalloutText>
-            </Callout>
+              message="Someone saved a newer version while you edited. Saving yours replaces it, and loading it discards your changes."
+            />
           )}
 
           <Form form={form} className="flex flex-col gap-4">
