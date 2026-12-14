@@ -4,6 +4,7 @@ import { NavButton, NavButtonSkeleton, NavIdentity } from "@underpin/ui/nav-butt
 import { ThemeSelect } from "@underpin/ui/theme"
 import { useGuardedAction } from "@underpin/ui/unsaved-changes"
 import { useSession, useSignOut } from "~/lib/auth"
+import { toastError } from "~/lib/toast"
 
 /** The account menu behind the rail's user row: who is signed in, the theme and sign out. */
 export function UserMenu() {
@@ -46,6 +47,7 @@ export function UserMenu() {
             guard(signOut, {
               description: "Signing out will discard your edits.",
               action: "Discard and sign out",
+              onError: toastError,
             })
           }
         >
