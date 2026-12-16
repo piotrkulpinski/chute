@@ -11014,34 +11014,11 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
-                    },
-                    "statusCounts": {
-                      "type": "object",
-                      "propertyNames": {
-                        "enum": [
-                          "draft",
-                          "awaiting_approval",
-                          "approved",
-                          "scheduled",
-                          "sending",
-                          "paused",
-                          "sent",
-                          "cancelled"
-                        ],
-                        "type": "string"
-                      },
-                      "additionalProperties": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      },
-                      "description": "Broadcasts in this workspace by status, before filtering or pagination. Missing statuses have zero broadcasts."
                     }
                   },
                   "required": [
                     "data",
-                    "total",
-                    "statusCounts"
+                    "total"
                   ]
                 }
               }

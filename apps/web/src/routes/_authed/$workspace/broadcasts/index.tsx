@@ -4,15 +4,16 @@ import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { PlusIcon } from "@underpin/ui/icons"
-import { RouterPagedDataTable, RouterPagedDataTableTabs } from "@underpin/ui/router"
+import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
 import { formatDateTime, formatNumber } from "@underpin/utils"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
+import { BroadcastsToolbar } from "~/components/broadcasts/broadcasts-toolbar"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import {
   type BroadcastSummary,
-  BROADCAST_TABLE_VIEWS,
+  BROADCAST_VIEW_STATUSES,
   BROADCASTS_TABLE,
   broadcastsQuery,
   broadcastsSearchSchema,
@@ -57,11 +58,15 @@ const COLUMNS = column.columns([
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/")({
   validateSearch: broadcastsSearchSchema,
   beforeLoad: ({ location, params, search }) => {
-    if (BROADCASTS_TABLE.hasUnreadablePage(location.search)) {
+    if (search.view || BROADCASTS_TABLE.hasUnreadablePage(location.search)) {
       throw redirect({
         to: "/$workspace/broadcasts",
         params,
-        search: { ...search, page: undefined },
+        search: {
+          ...search,
+          view: undefined,
+          status: search.status ?? (search.view && BROADCAST_VIEW_STATUSES[search.view]),
+        },
         replace: true,
       })
     }
@@ -77,7 +82,6 @@ function BroadcastsPage() {
   useWorkspaceTitle("Broadcasts")
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
-  const views = { ...BROADCAST_TABLE_VIEWS, counts: broadcasts.data?.counts }
 
   return (
     <WorkspacePage
@@ -91,14 +95,6 @@ function BroadcastsPage() {
           New broadcast
         </Button>
       }
-      tabs={
-        <RouterPagedDataTableTabs
-          table={BROADCASTS_TABLE}
-          search={search}
-          views={views}
-          format={value => formatNumber(value)}
-        />
-      }
     >
       <RouterPagedDataTable
         aria-label="Broadcasts"
@@ -106,8 +102,7 @@ function BroadcastsPage() {
         table={BROADCASTS_TABLE}
         search={search}
         query={broadcasts}
-        views={views}
-        tabs="header"
+        toolbar={context => <BroadcastsToolbar {...context} />}
         getRowId={broadcast => broadcast.id}
         getRowHref={broadcast =>
           router.buildLocation({
@@ -123,9 +118,8 @@ function BroadcastsPage() {
           description: "Draft one here, or let an agent draft one through the API.",
         }}
         filtered={{
-          title: "No broadcast in this view",
-          description: "Pick another view above.",
-          clearLabel: "Show all",
+          title: "No broadcasts match",
+          clearLabel: "Clear filters",
         }}
       />
     </WorkspacePage>

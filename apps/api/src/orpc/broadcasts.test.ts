@@ -134,26 +134,29 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     expect(read.body).toMatchObject({ topicSubscribers: 0, sendIssues: [] })
   })
 
-  test("counts every status in the workspace while paging a filtered list", async () => {
+  test("pages broadcasts matching any selected status in this workspace", async () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
-    const workspaceId = client.workspace.id
-    const draft = { workspaceId, subject: DRAFT.subject, body: DRAFT.body }
+    const draft = { workspaceId: client.workspace.id, subject: DRAFT.subject, body: DRAFT.body }
     await db.broadcast.createMany({
       data: [
         draft,
-        draft,
         { ...draft, status: "sent" },
+        { ...draft, status: "cancelled" },
         { ...draft, workspaceId: other.workspace.id },
       ],
     })
 
-    const listed = await client.send("GET", "?status=draft&perPage=1")
-    expect(listed.body).toMatchObject({
-      data: [{ status: "draft" }],
-      total: 2,
-      statusCounts: { draft: 2, sent: 1 },
-    })
+    const query = "?status[]=draft&status[]=sent&perPage=1"
+    const first = await client.send<{ data: BroadcastBody[]; total: number }>("GET", query)
+    const second = await client.send<{ data: BroadcastBody[] }>("GET", `${query}&page=2`)
+
+    expect(first.body.total).toBe(2)
+    expect(first.body.data).toHaveLength(1)
+    expect(second.body.data).toHaveLength(1)
+    expect([first.body.data[0]?.status, second.body.data[0]?.status]).toEqual(
+      expect.arrayContaining(["draft", "sent"]),
+    )
   })
 
   test("refuses a notification topic, an unknown topic and a broken block", async () => {

@@ -117,29 +117,17 @@ export async function listBroadcasts({
     ...(statuses && statuses.length > 0 && { status: { in: statuses } }),
   }
 
-  const [data, groups] = await Promise.all([
+  const [data, total] = await Promise.all([
     db.broadcast.findMany({
       where,
       select: BROADCAST_SUMMARY_SELECT,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       ...getPagination({ page, perPage }),
     }),
-    db.broadcast.groupBy({
-      by: ["status"],
-      where: { workspaceId },
-      _count: { _all: true },
-    }),
+    db.broadcast.count({ where }),
   ])
 
-  // Each tab counts the whole workspace. Only the selected statuses count toward pagination.
-  const statusCounts: Partial<Record<BroadcastStatus, number>> = {}
-  let total = 0
-  for (const { status, _count } of groups) {
-    statusCounts[status] = _count._all
-    if (!statuses?.length || statuses.includes(status)) total += _count._all
-  }
-
-  return { data, total, statusCounts }
+  return { data, total }
 }
 
 /**

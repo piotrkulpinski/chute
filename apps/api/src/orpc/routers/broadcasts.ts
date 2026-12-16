@@ -340,17 +340,7 @@ export const broadcastsRouter = {
       }),
     )
     .use(workspaceMiddleware)
-    .output(
-      z.object({
-        data: z.array(broadcastSummaryOutput),
-        total: z.number().int(),
-        statusCounts: z
-          .partialRecord(broadcastStatus, z.number().int())
-          .describe(
-            "Broadcasts in this workspace by status, before filtering or pagination. Missing statuses have zero broadcasts.",
-          ),
-      }),
-    )
+    .output(z.object({ data: z.array(broadcastSummaryOutput), total: z.number().int() }))
     .handler(async ({ input, context }) => {
       return await listBroadcasts({
         workspaceId: context.workspace.id,
