@@ -13,16 +13,17 @@ import {
   type SegmentSort,
 } from "@chute/core/segments"
 import type { QueryClient } from "@tanstack/react-query"
-import { formatCount, formatNumber } from "@underpin/utils"
+import { formatCount, formatNumber, getPagination } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 import type { ContactProperty } from "~/lib/contact-properties"
+import { createPagedTableSearch, getPageInput } from "~/lib/data-tables"
 import { getEnumValues } from "~/lib/enums"
 import type { Topic } from "~/lib/topics"
 
-/** One saved segment. */
 export type Segment = AppOutputs["segments"]["get"]
+type SegmentsSearch = z.infer<typeof SEGMENTS_TABLE.schema>
 
 /**
  * What a condition filters by, as the builder's first menu names it: a property or a topic by
@@ -43,6 +44,8 @@ export const SORT_OPTIONS = {
 } as const
 
 export type SortOption = keyof typeof SORT_OPTIONS
+
+export const SEGMENTS_TABLE = createPagedTableSearch()
 
 const SORT_VALUES = getEnumValues(SORT_OPTIONS)
 
@@ -74,9 +77,25 @@ export function getDateOperatorLabel(field: SegmentDateField, operator: SegmentD
   return DATE_OPERATOR_LABELS[operator]
 }
 
-/** The workspace's segments, by name. */
-export function segmentsQuery(workspace: string) {
-  return orpc.segments.list.queryOptions({ input: { workspace }, select: ({ data }) => data })
+// The list is cached by workspace. Select one page before mounting its live contact counts.
+export function segmentsQuery(workspace: string, search: SegmentsSearch) {
+  const state = SEGMENTS_TABLE.read(search)
+  const term = state.search?.trim().toLowerCase()
+  const { skip, take } = getPagination(getPageInput(state))
+
+  return orpc.segments.list.queryOptions({
+    input: { workspace },
+    select: ({ data }) => {
+      const matches = term
+        ? data.filter(
+            segment =>
+              segment.name.toLowerCase().includes(term) ||
+              segment.description?.toLowerCase().includes(term),
+          )
+        : data
+      return { items: matches.slice(skip, skip + take), total: matches.length }
+    },
+  })
 }
 
 /** One segment, by id. */
@@ -163,10 +182,10 @@ export function formatConditionCount(filter: SegmentFilter) {
   return formatCount(count, "condition")
 }
 
-/** A segment's order and limit, as its list row says it, or undefined without either. */
+// The order only affects which contacts a segment includes when it has a limit.
 export function formatSegmentScope({ sort, limit }: Pick<Segment, "sort" | "limit">) {
   if (limit === null) return
-  return `First ${formatNumber(limit)}, ${SORT_OPTIONS[formatSortOption(sort)].toLowerCase()}`
+  return `Limit ${formatNumber(limit)} · ${SORT_OPTIONS[formatSortOption(sort)]}`
 }
 
 /** The segment form's own fields. The builder checks the tree, and the API checks it again. */
