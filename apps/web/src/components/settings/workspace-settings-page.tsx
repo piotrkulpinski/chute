@@ -5,6 +5,7 @@ import { PublicPagesSection } from "~/components/settings/public-pages-section"
 import { MarketingSection, TransactionalSection } from "~/components/settings/sending-sections"
 import { SettingsPage } from "~/components/settings/settings-page"
 import { NewTopicButton, TopicsSection } from "~/components/settings/topics-section"
+import { WorkspaceIconSection } from "~/components/settings/workspace-icon-section"
 import { WorkspaceSection } from "~/components/settings/workspace-section"
 import type { WorkspaceSettingsSection, WorkspaceSettingsSectionId } from "~/lib/settings"
 import { type Workspace, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
@@ -21,6 +22,7 @@ const PAGES: Record<WorkspaceSettingsSectionId, SectionEntry> = {
     body: workspace => (
       <>
         <WorkspaceSection key={`details-${workspace.id}`} workspace={workspace} />
+        <WorkspaceIconSection key={workspace.id} workspace={workspace} />
         <PublicPagesSection key={`public-${workspace.id}`} workspace={workspace} />
       </>
     ),

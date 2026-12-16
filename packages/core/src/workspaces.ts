@@ -1,5 +1,5 @@
 import { slugify } from "@underpin/utils"
-import { DOMAIN_LABEL_SOURCE } from "./email"
+import { DOMAIN_LABEL_SOURCE, findMailboxDomain } from "./email"
 
 /**
  * The rules for a workspace's slug, the short name an agent or a URL uses for it, for the
@@ -29,6 +29,14 @@ interface BrandedWorkspace {
   /** The stored value, which `readWorkspaceBranding` checks. */
   branding: unknown
 }
+
+interface WorkspaceSenders {
+  transactionalFrom: string | null
+  marketingFrom: string | null
+}
+
+// Leaves room for base64 and the rest of the settings in a 64 KiB request.
+export const WORKSPACE_ICON_MAX_BYTES = 42 * 1024
 
 export const BRANDING_NAME_MAX_LENGTH = 100
 
@@ -183,4 +191,11 @@ export function readWorkspaceBranding(value: unknown): WorkspaceBranding {
 export function getWorkspaceBranding(workspace: BrandedWorkspace): NamedWorkspaceBranding {
   const branding = readWorkspaceBranding(workspace.branding)
   return { ...branding, name: branding.name ?? workspace.name }
+}
+
+export function findWorkspaceSenderDomain(workspace: WorkspaceSenders) {
+  const sender = workspace.transactionalFrom ?? workspace.marketingFrom
+  if (sender) return findMailboxDomain(sender)
+
+  return
 }

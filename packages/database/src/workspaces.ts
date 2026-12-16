@@ -5,7 +5,7 @@ import {
   isWorkspaceSlug,
   type WorkspaceBranding,
 } from "@chute/core/workspaces"
-import { Prisma } from "./generated/client/client"
+import { Prisma, type Workspace } from "./generated/client/client"
 import { db } from "./index"
 
 interface CreateWorkspaceOptions {
@@ -28,21 +28,24 @@ export async function createWorkspace({ name, slug }: CreateWorkspaceOptions) {
   return await db.workspace.create({ data: { name: trimmedName, slug: workspaceSlug } })
 }
 
-interface UpdateWorkspaceOptions {
+type SenderChanges = Partial<
+  Pick<
+    Workspace,
+    "transactionalFrom" | "transactionalReplyTo" | "marketingFrom" | "marketingReplyTo"
+  >
+>
+
+interface UpdateWorkspaceOptions extends SenderChanges {
   id: string
   name?: string
   slug?: string
   /** Replaces the whole branding. Null clears it. */
   branding?: WorkspaceBranding | null
+  icon?: Uint8Array<ArrayBuffer> | null
   /** The host of the recipients' pages, lowercase. Null clears it. */
   publicDomain?: string | null
   /** The host of the marketing stream's pages and links, lowercase. Null clears it. */
   marketingDomain?: string | null
-  /** Each stream's sender as a full `From` value, and its reply-to. Null clears one. */
-  transactionalFrom?: string | null
-  transactionalReplyTo?: string | null
-  marketingFrom?: string | null
-  marketingReplyTo?: string | null
   /** An HTTPS URL a confirmed link redirects to. Null clears it. */
   confirmRedirectUrl?: string | null
   /** The layout in `@chute/layouts` that renders the workspace's broadcasts. Null clears it. */
@@ -69,6 +72,7 @@ export async function updateWorkspace({
   name,
   slug,
   branding,
+  icon,
   publicDomain,
   marketingDomain,
   confirmRedirectUrl,
@@ -101,6 +105,7 @@ export async function updateWorkspace({
       name: trimmedName,
       slug,
       branding: toBrandingColumn(branding),
+      icon,
       publicDomain,
       marketingDomain,
       confirmRedirectUrl,
@@ -153,4 +158,39 @@ export async function findWorkspaceTokenSecret(id: string) {
     select: { tokenSecret: true },
   })
   return workspace?.tokenSecret
+}
+
+export async function listWorkspacesMissingFavicon() {
+  return await db.workspace.findMany({
+    where: {
+      favicon: null,
+      OR: [{ transactionalFrom: { not: null } }, { marketingFrom: { not: null } }],
+    },
+    select: { id: true, transactionalFrom: true, marketingFrom: true },
+  })
+}
+
+/** Only the image route reads the bytes, so listing workspaces stays small. */
+export async function findWorkspaceIcon(id: string) {
+  return await db.workspace.findUnique({
+    where: { id },
+    select: { icon: true, favicon: true, updatedAt: true },
+  })
+}
+
+export async function hasWorkspaceIcon(id: string) {
+  return (await db.workspace.count({ where: { id, icon: { not: null } } })) > 0
+}
+
+/** Save the sender and its favicon together unless a sender changed during the download. */
+export async function updateWorkspaceSenders(
+  workspace: Pick<Workspace, "id" | "transactionalFrom" | "marketingFrom">,
+  data: SenderChanges & { favicon?: Uint8Array<ArrayBuffer> | null },
+) {
+  const { id, transactionalFrom, marketingFrom } = workspace
+  const [saved] = await db.workspace.updateManyAndReturn({
+    where: { id, transactionalFrom, marketingFrom },
+    data,
+  })
+  return saved
 }
