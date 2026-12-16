@@ -59,7 +59,6 @@ function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
     <Form form={form} className="contents">
       <FormDialogBody
         title="Filter by property"
-        description="Show only the contacts whose property matches."
         submit={<form.SubmitButton>Add filter</form.SubmitButton>}
       >
         <form.AppField

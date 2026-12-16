@@ -47,7 +47,6 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
           size="sm"
           icon={<MessagesIcon />}
           title="No messages yet"
-          description="Emails sent to this address show here."
         />
       )}
 

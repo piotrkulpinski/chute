@@ -43,12 +43,7 @@ export function WorkspaceSection({ workspace }: WorkspaceSectionProps) {
   })
 
   return (
-    <FormCard
-      render={<Form form={form} />}
-      title="Details"
-      description="How this workspace is named."
-      footer={<form.SaveChangesButton />}
-    >
+    <FormCard render={<Form form={form} />} title="Details" footer={<form.SaveChangesButton />}>
       <form.AppField name="name">
         {field => (
           <field.TextField

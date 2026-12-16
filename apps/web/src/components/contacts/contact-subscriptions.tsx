@@ -79,7 +79,7 @@ export function ContactSubscriptions({ workspace, contact }: ContactSubscription
 
   return (
     <Card aria-busy={subscriptions.isLoading}>
-      <CardHeader size="panel" title="Subscriptions" description="Email preferences by topic." />
+      <CardHeader size="panel" title="Subscriptions" />
 
       {subscriptions.isLoading && (
         <CardPanel>
