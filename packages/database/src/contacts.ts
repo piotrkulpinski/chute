@@ -46,6 +46,9 @@ type WriteResult = { contact: Contact; isNew: boolean } | { exists: true } | Ref
 
 export type StoredContact = typeof contacts.$inferSelect
 
+/** A contact as every query answers it, with its properties as a plain object. */
+export type Contact = ReturnType<typeof toContact>
+
 /**
  * A stored `properties` value as a plain object of values. The column only ever holds what the
  * schema checked, so anything else, such as a hand-edited row, reads as no properties.
@@ -63,9 +66,6 @@ function readProperties(value: unknown): ContactProperties {
 export function toContact(contact: StoredContact) {
   return { ...contact, properties: readProperties(contact.properties) }
 }
-
-/** A contact as every query answers it, with its properties as a plain object. */
-export type Contact = ReturnType<typeof toContact>
 
 function getContactLookup(contact: string) {
   return contact.includes("@")

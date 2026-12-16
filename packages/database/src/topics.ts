@@ -2,7 +2,12 @@ import { hasOptedOut, isSubscribed } from "@chute/core/topics"
 import { chunk, uniq } from "@underpin/utils"
 import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { getNewContactStatus } from "./contacts"
-import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./enums"
+import {
+  SUBSCRIPTION_STATUSES,
+  type SubscriptionSource,
+  type SubscriptionStatus,
+  type TopicKind,
+} from "./enums"
 import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
 import { topics, subscriptions, contacts } from "./schema"
 import { matchesAnyText } from "./search"
@@ -231,7 +236,7 @@ export async function writeSubscriptions(
 ) {
   const now = new Date()
 
-  for (const status of ["subscribed", "unsubscribed"] as const) {
+  for (const status of SUBSCRIPTION_STATUSES) {
     const topicIds = changes
       .filter(change => change.status === status)
       .map(change => change.topicId)
@@ -287,6 +292,15 @@ export async function setContactSubscriptions(
   })
 }
 
+// Opt-outs include deleted topics so restoring a topic cannot resubscribe a contact.
+async function listAllTopicIds(transaction: Transaction, workspaceId: string) {
+  const topicRows = await transaction
+    .select({ id: topics.id })
+    .from(topics)
+    .where(eq(topics.workspaceId, workspaceId))
+  return topicRows.map(topic => topic.id)
+}
+
 /**
  * Unsubscribes the workspace's contacts at these addresses from every topic, writing a row for
  * each topic, so a default-on topic stops counting them too. Runs inside the caller's
@@ -297,11 +311,8 @@ export async function unsubscribeFromEveryTopic(
   workspaceId: string,
   emails: string[],
 ) {
-  const topicRows = await transaction
-    .select({ id: topics.id })
-    .from(topics)
-    .where(eq(topics.workspaceId, workspaceId))
-  if (topicRows.length === 0) return
+  const topicIds = await listAllTopicIds(transaction, workspaceId)
+  if (topicIds.length === 0) return
 
   const contactRows = await transaction
     .select({ id: contacts.id })
@@ -311,7 +322,7 @@ export async function unsubscribeFromEveryTopic(
   await writeSubscriptionBatch(transaction, {
     workspaceId,
     contactIds: contactRows.map(contact => contact.id),
-    topicIds: topicRows.map(topic => topic.id),
+    topicIds,
     status: "unsubscribed",
     source: "complaint",
     changedAt: new Date(),
@@ -341,15 +352,13 @@ export async function unsubscribeFromEverything(
         .where(eq(contacts.id, contactId))
     }
 
-    const topicRows = await transaction
-      .select({ id: topics.id })
-      .from(topics)
-      .where(eq(topics.workspaceId, workspaceId))
-    await writeSubscriptions(transaction, {
+    await writeSubscriptionBatch(transaction, {
       workspaceId,
-      contactId,
-      changes: getSubscriptionChanges(topicRows, "unsubscribed"),
+      contactIds: [contactId],
+      topicIds: await listAllTopicIds(transaction, workspaceId),
+      status: "unsubscribed",
       source,
+      changedAt: new Date(),
     })
     return true
   })

@@ -41,6 +41,15 @@ function instant() {
   return timestamp({ withTimezone: true, precision: 3 })
 }
 
+function buildTimestamps() {
+  return {
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  }
+}
+
 export const blockKind = pgEnum("block_kind", ["address", "domain"])
 export const blockAction = pgEnum("block_action", ["block", "allow"])
 export const broadcastStatus = pgEnum("broadcast_status", BROADCAST_STATUSES)
@@ -110,10 +119,7 @@ export const users = snakeCase.table(
     image: text(),
     // Set once the person confirmed a code from their authenticator app. Every session needs it.
     twoFactorEnabled: boolean().notNull().default(false),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
   },
   table => [uniqueIndex("users_email_key").on(table.email)],
 )
@@ -134,10 +140,7 @@ export const accounts = snakeCase.table(
     refreshTokenExpiresAt: instant(),
     scope: text(),
     password: text(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
   },
   table => [index("accounts_user_id_idx").on(table.userId)],
 )
@@ -153,10 +156,7 @@ export const sessions = snakeCase.table(
     expiresAt: instant().notNull(),
     ipAddress: text(),
     userAgent: text(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
   },
   table => [
     uniqueIndex("sessions_token_key").on(table.token),
@@ -187,10 +187,7 @@ export const verifications = snakeCase.table(
     identifier: text().notNull(),
     value: text().notNull(),
     expiresAt: instant().notNull(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
   },
   table => [index("verifications_identifier_idx").on(table.identifier)],
 )
@@ -229,10 +226,7 @@ export const workspaces = snakeCase.table(
       .default(sql`replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')`),
     // Which layout in `@chute/layouts` renders this workspace's broadcasts.
     layoutKey: text(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
   },
   table => [
     uniqueIndex("workspaces_slug_key").on(table.slug),
@@ -240,6 +234,12 @@ export const workspaces = snakeCase.table(
     uniqueIndex("workspaces_marketing_domain_key").on(table.marketingDomain),
   ],
 )
+
+function buildWorkspaceId() {
+  return text()
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" })
+}
 
 export const domains = snakeCase.table(
   "domains",
@@ -255,13 +255,8 @@ export const domains = snakeCase.table(
     // The records to publish, as `{ type, name, value }` objects.
     dnsRecords: jsonb().$type<Record<string, unknown>[]>().notNull().default([]),
     lastCheckedAt: instant(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     uniqueIndex("domains_workspace_id_name_stream_key").on(
@@ -287,9 +282,7 @@ export const apiKeys = snakeCase.table(
     // Set when the key is revoked. A revoked key authenticates nothing and stays listed.
     revokedAt: instant(),
     createdAt: instant().notNull().defaultNow(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
     // Null for a key the seed script made, or once its author's account is deleted. The key
     // belongs to the workspace and keeps working either way.
     createdById: text().references(() => users.id, { onDelete: "set null" }),
@@ -361,13 +354,8 @@ export const contacts = snakeCase.table(
     // created and kept after.
     source: text(),
     lastClickedAt: instant(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     unique("contacts_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -394,13 +382,8 @@ export const contactProperties = snakeCase.table(
     label: text().notNull(),
     // The allowed values of an `enum` property, in the order a menu lists them. Empty otherwise.
     options: text().array().notNull(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     uniqueIndex("contact_properties_workspace_id_name_key").on(table.workspaceId, table.name),
@@ -419,16 +402,11 @@ export const topics = snakeCase.table(
     // Whether a contact without a subscription row counts as subscribed. False makes the topic
     // opt-in: the contact must subscribe first.
     defaultSubscribed: boolean().notNull().default(false),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
+    ...buildTimestamps(),
     // Set when a person deletes the topic. A deleted topic is hidden and keeps its key and its
     // subscriptions, so a new topic can never take the key and reset everyone's choices.
     deletedAt: instant(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     unique("topics_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -445,9 +423,7 @@ export const subscriptions = snakeCase.table(
     // When the status last changed. A write that repeats the status leaves it.
     changedAt: instant().notNull().defaultNow(),
     createdAt: instant().notNull().defaultNow(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
     contactId: text().notNull(),
     topicId: text().notNull(),
   },
@@ -490,9 +466,7 @@ export const consents = snakeCase.table(
     emailedAt: instant(),
     // When the contact confirmed. Null while a double opt-in request waits for its link.
     confirmedAt: instant(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
     // Null once the contact is deleted, such as a pending contact that never confirmed.
     contactId: text(),
   },
@@ -522,13 +496,8 @@ export const segments = snakeCase.table(
     sortDirection: segmentSortDirection(),
     // How many contacts the segment keeps, the first in its order. Null keeps every match.
     limit: integer(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     uniqueIndex("segments_workspace_id_name_key").on(table.workspaceId, table.name),
@@ -576,13 +545,8 @@ export const broadcasts = snakeCase.table(
     // rates are past the stop's lines, so a stop they overrode does not fire again on the same
     // copies. Null counts every copy.
     safetyStopFrom: instant(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
     // The marketing topic whose subscribers get it. Required before it is scheduled.
     topicId: text(),
     // The person who approved it. Null until then, or once their account is deleted.
@@ -636,13 +600,8 @@ export const messages = snakeCase.table(
     sesMessageId: text(),
     attempts: integer().notNull().default(0),
     sentAt: instant(),
-    createdAt: instant().notNull().defaultNow(),
-    updatedAt: instant()
-      .notNull()
-      .$onUpdate(() => new Date()),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    ...buildTimestamps(),
+    workspaceId: buildWorkspaceId(),
     contactId: text(),
     // The topic the send named. Null for a send without one.
     topicId: text(),
@@ -705,9 +664,7 @@ export const events = snakeCase.table(
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
     occurredAt: instant().notNull(),
     createdAt: instant().notNull().defaultNow(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
     messageId: text().notNull(),
     contactId: text(),
   },
@@ -821,9 +778,7 @@ export const rateAlerts = snakeCase.table(
     // When the alert reached its channels. Null while every post has failed, so the next check retries.
     notifiedAt: instant(),
     resolvedAt: instant(),
-    workspaceId: text()
-      .notNull()
-      .references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: buildWorkspaceId(),
   },
   table => [
     index("rate_alerts_workspace_id_stream_metric_resolved_at_idx").on(

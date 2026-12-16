@@ -6,7 +6,7 @@ export function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23505"
 }
 
-/** Drizzle includes every bound value in the error message, including addresses and email bodies. */
+/** Postgres error details can include a full row or a conflicting value. */
 export function redactQueryError(error: unknown) {
   if (!(error instanceof DrizzleQueryError)) return error
   const cause = error.cause

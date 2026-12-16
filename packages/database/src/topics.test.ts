@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { db, requireRow } from "./index"
 import { contacts, subscriptions as subscriptionTable, topics } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
@@ -230,24 +230,18 @@ describe.skipIf(skipWithoutPostgres)("unsubscribeFromEveryTopic", () => {
       source: "api",
     })
 
+    const second = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: "second@example.com" }).returning(),
+    )
     await db.transaction(async transaction => {
-      const second = requireRow(
-        await transaction
-          .insert(contacts)
-          .values({ workspaceId, email: "second@example.com" })
-          .returning(),
-      )
       await unsubscribeFromEveryTopic(transaction, workspaceId, [contact.email, second.email])
-      expect(
-        await transaction.$count(subscriptionTable, eq(subscriptionTable.contactId, second.id)),
-      ).toBe(2)
     })
 
     const rows = await db
       .select()
       .from(subscriptionTable)
-      .where(eq(subscriptionTable.contactId, contact.id))
-    expect(rows).toHaveLength(2)
+      .where(inArray(subscriptionTable.contactId, [contact.id, second.id]))
+    expect(rows).toHaveLength(4)
     expect(rows.every(row => row.status === "unsubscribed" && row.source === "complaint")).toBe(
       true,
     )

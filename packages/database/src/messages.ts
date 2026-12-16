@@ -1,7 +1,7 @@
 import { formatRejectReason, type RejectReason } from "@chute/core/address-checks"
 import { normalizeEmail } from "@chute/core/email"
 import { isSubscribed } from "@chute/core/topics"
-import { getPagination } from "@underpin/utils"
+import { getPagination, pick } from "@underpin/utils"
 import { and, desc, eq, getColumns, gte, inArray, like, or, sql } from "drizzle-orm"
 import { isBlocked } from "./blocks"
 import { upsertContact } from "./contacts"
@@ -43,28 +43,46 @@ const BROADCAST_TEST_TEMPLATE_KEY = "broadcast-test"
 
 export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
 
-/** The columns a message is answered with. The bodies stay in the database. */
-const MESSAGE_SELECT = {
-  id: messages.id,
-  stream: messages.stream,
-  to: messages.to,
-  toName: messages.toName,
-  from: messages.from,
-  replyTo: messages.replyTo,
-  subject: messages.subject,
-  templateKey: messages.templateKey,
-  dedupeKey: messages.dedupeKey,
-  status: messages.status,
-  statusReason: messages.statusReason,
-  skipReason: messages.skipReason,
-  rejectReason: messages.rejectReason,
-  sesMessageId: messages.sesMessageId,
-  attempts: messages.attempts,
-  sentAt: messages.sentAt,
-  createdAt: messages.createdAt,
-  updatedAt: messages.updatedAt,
-  workspaceId: messages.workspaceId,
+const MESSAGE_FIELDS = {
+  id: true,
+  stream: true,
+  to: true,
+  toName: true,
+  from: true,
+  replyTo: true,
+  subject: true,
+  templateKey: true,
+  dedupeKey: true,
+  status: true,
+  statusReason: true,
+  skipReason: true,
+  rejectReason: true,
+  sesMessageId: true,
+  attempts: true,
+  sentAt: true,
+  createdAt: true,
+  updatedAt: true,
+  workspaceId: true,
 } as const
+
+const MESSAGE_SELECT = pick(
+  getColumns(messages),
+  Object.keys(MESSAGE_FIELDS) as (keyof typeof MESSAGE_FIELDS)[],
+)
+
+// A timeline omits the raw event payload, which contains headers and other recipients.
+const MESSAGE_WITH_EVENTS = db.query.messages
+  .findFirst({
+    where: { workspaceId: sql.placeholder("workspaceId"), id: sql.placeholder("id") },
+    columns: { ...MESSAGE_FIELDS, html: true, text: true },
+    with: {
+      events: {
+        columns: { id: true, type: true, bounceType: true, subType: true, occurredAt: true },
+        orderBy: { occurredAt: "asc", id: "asc" },
+      },
+    },
+  })
+  .prepare("message_with_events")
 
 /** The message the workspace stored under the dedupe key, or undefined. */
 export async function findMessageByDedupeKey(workspaceId: string, dedupeKey: string | undefined) {
@@ -483,20 +501,6 @@ export async function listMessages({
 
   return { data, total }
 }
-
-// A timeline omits the raw event payload, which contains headers and other recipients.
-const MESSAGE_WITH_EVENTS = db.query.messages
-  .findFirst({
-    where: { workspaceId: sql.placeholder("workspaceId"), id: sql.placeholder("id") },
-    columns: { contactId: false, topicId: false, broadcastId: false },
-    with: {
-      events: {
-        columns: { id: true, type: true, bounceType: true, subType: true, occurredAt: true },
-        orderBy: { occurredAt: "asc", id: "asc" },
-      },
-    },
-  })
-  .prepare("message_with_events")
 
 export async function findMessageWithEvents({ workspaceId, id }: WorkspaceRecordKey) {
   return await MESSAGE_WITH_EVENTS.execute({ workspaceId, id })
