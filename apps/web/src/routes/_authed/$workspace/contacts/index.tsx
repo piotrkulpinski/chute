@@ -81,7 +81,6 @@ interface ExportButtonProps {
   workspace: Workspace
 }
 
-/** Downloads every contact the table's filters match as one CSV file. */
 function ExportButton({ workspace }: ExportButtonProps) {
   const search = Route.useSearch()
   const exportContacts = useMutation(

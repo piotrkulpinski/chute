@@ -8,7 +8,6 @@ export function getEnumValues<Value extends string>(labels: Record<Value, unknow
   return Object.keys(labels) as [Value, ...Value[]]
 }
 
-/** Whether a string is one of `values`, such as a filter value read from the URL. */
 export function isOneOf<Value extends string>(
   values: readonly Value[],
   value: string,

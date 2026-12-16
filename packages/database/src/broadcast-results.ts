@@ -4,15 +4,9 @@ import { SENT_STATUSES } from "./deliverability"
 import { Prisma } from "./generated/client/client"
 import { db } from "./index"
 
-/**
- * What a broadcast's copies came to: the counts its page, the API and the safety stop read, and
- * the clicks its redirect records. Each count but `clicked` and `unsubscribed` counts copies, and
- * a broadcast holds one copy per contact, so every figure is also a count of contacts.
- */
-
-/** A broadcast's results. */
+/** Each recipient gets one copy, so these counts also measure distinct contacts. */
 export interface BroadcastResults {
-  /** Copies frozen, one per recipient. */
+  /** Counts frozen copies, including those still queued. */
   recipients: number
   /** Copies SES accepted. */
   sent: number
@@ -30,7 +24,6 @@ export interface BroadcastResults {
   unsubscribed: number
   /** Copies SES refused, or that could not go out. */
   failed: number
-  /** Copies still waiting for an attempt. */
   queued: number
 }
 
@@ -42,10 +35,8 @@ interface ClickKey {
   linkIndex: number
 }
 
-/** A row of counts as Postgres answers `count(*)`. */
 type BigintCounts<T> = Record<keyof T, bigint>
 
-/** Whether a copy, as `"Message"`, has an event of this type. */
 function hasEventSql(condition: Prisma.Sql) {
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "Event" WHERE "Event"."messageId" = "Message"."id" AND ${condition}
@@ -79,7 +70,6 @@ const UNSUBSCRIBED = Prisma.sql`EXISTS (
     )
 )`
 
-/** A broadcast's results, counted from its copies and their events. */
 export async function getBroadcastResults(broadcastId: string): Promise<BroadcastResults> {
   const [row] = await db.$queryRaw<BigintCounts<BroadcastResults>[]>`
     SELECT
@@ -160,7 +150,6 @@ export async function findBroadcastClick({ workspaceId, messageId, linkIndex }: 
   return { workspaceId, linkIndex, url, message }
 }
 
-/** A click a token named, as `findBroadcastClick` answers it. */
 type BroadcastClick = NonNullable<Awaited<ReturnType<typeof findBroadcastClick>>>
 
 /**

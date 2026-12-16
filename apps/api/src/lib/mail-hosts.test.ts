@@ -7,7 +7,6 @@ interface Answers {
   aaaa?: string[] | string
 }
 
-/** A resolver that answers each query with records, or fails it with the given error code. */
 function createResolver({ mx = "ENOTFOUND", a = "ENOTFOUND", aaaa = "ENOTFOUND" }: Answers) {
   function answer<T>(value: T[] | string) {
     if (typeof value !== "string") return Promise.resolve(value)

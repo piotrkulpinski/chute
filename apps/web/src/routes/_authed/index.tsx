@@ -20,7 +20,6 @@ export const Route = createFileRoute("/_authed/")({
   component: FirstWorkspacePage,
 })
 
-/** The first run: no workspace yet, so the page offers to create one. */
 function FirstWorkspacePage() {
   const [isCreating, setIsCreating] = useState(false)
   useDocumentTitle("New workspace")

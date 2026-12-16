@@ -12,10 +12,6 @@ interface WorkspaceSectionProps {
   workspace: Workspace
 }
 
-/**
- * "General" in a workspace's settings: its name and slug, and the id an API call may use in
- * the slug's place. A new slug moves the page to its new URL.
- */
 export function WorkspaceSection({ workspace }: WorkspaceSectionProps) {
   const navigate = useNavigate()
 

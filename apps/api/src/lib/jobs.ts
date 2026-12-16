@@ -11,7 +11,6 @@ import { env } from "../env"
 export type QueueTransaction = Parameters<typeof fromPrisma>[0]
 
 export interface JobRun {
-  /** The pg-boss job id. */
   jobId: string
   attempt: number
   /** True when a throw from this run fails the job for good instead of retrying it. */
@@ -55,7 +54,6 @@ export interface JobDefinition<TInput> {
   policy?: QueuePolicy
 }
 
-/** A definition with its payload type erased, which is what the registry holds. */
 interface RegisteredJob {
   name: string
   input: { parse: (data: unknown) => unknown }

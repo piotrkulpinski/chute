@@ -6,7 +6,6 @@ interface MessageBodyProps {
   message: Pick<MessageDetail, "html" | "text">
 }
 
-/** The email as it was sent: its HTML, or its text when it has none. */
 export function MessageBody({ message }: MessageBodyProps) {
   return (
     <Card>

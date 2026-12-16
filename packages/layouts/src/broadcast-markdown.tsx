@@ -6,7 +6,6 @@ import { Marked, type RendererObject, type Tokens } from "marked"
  * open, so a body written by an agent can never add a script, a form or a hidden element.
  */
 
-/** The colors and type a layout gives the Markdown and the blocks it renders. */
 export interface BroadcastTheme {
   fontFamily: string
   textColor: string
@@ -36,7 +35,6 @@ const ESCAPES: Record<string, string> = {
   "'": "&#39;",
 }
 
-/** The text with every character HTML reads as markup escaped. */
 function escapeHtml(text: string) {
   return text.replaceAll(/[&<>"']/g, character => ESCAPES[character] ?? character)
 }

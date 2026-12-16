@@ -1,8 +1,6 @@
 import type { ContactProperty } from "./generated/client/client"
 import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 
-/** The queries for a workspace's contact property schema. */
-
 type CreateContactPropertyOptions = Pick<
   ContactProperty,
   "workspaceId" | "name" | "type" | "label" | "options"
@@ -24,7 +22,6 @@ export async function listContactProperties(workspaceId: string) {
   })
 }
 
-/** A property of the workspace, or undefined. */
 export async function findContactProperty({ workspaceId, id }: WorkspaceRecordKey) {
   const property = await db.contactProperty.findFirst({ where: { id, workspaceId } })
   return property ?? undefined

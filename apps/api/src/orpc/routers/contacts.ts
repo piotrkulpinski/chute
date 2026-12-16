@@ -61,9 +61,6 @@ import {
   workspaceInput,
 } from "../schemas"
 
-/** A workspace's contacts: the people it sends to, with their properties. */
-
-/** How many topics one subscribe request may name. */
 const MAX_SUBSCRIBE_TOPICS = 20
 
 // Bun closes a request that sends nothing for 10 seconds. An import writes up to 10,000 contacts
@@ -124,7 +121,6 @@ const filterInput = workspaceInput.extend({
 
 type FilterInput = z.infer<typeof filterInput>
 
-/** A contact write's own fields, without the workspace it names. */
 function getContactInput(input: z.infer<typeof contactInput>): ContactInput {
   return {
     email: input.email,
@@ -135,7 +131,6 @@ function getContactInput(input: z.infer<typeof contactInput>): ContactInput {
   }
 }
 
-/** A refusal for properties that break the schema, with each issue in `data`. */
 function getIssuesError(issues: ContactPropertyIssue[]) {
   return new ORPCError("BAD_REQUEST", {
     message: formatContactPropertyIssues(issues),
@@ -143,7 +138,6 @@ function getIssuesError(issues: ContactPropertyIssue[]) {
   })
 }
 
-/** The list filter in the database's terms, its conditions checked against the schema. */
 async function getFilter(workspaceId: string, input: FilterInput) {
   const definitions = input.where?.length ? await listContactProperties(workspaceId) : []
   const { conditions, issues } = resolveContactPropertyConditions(definitions, input.where ?? [])
@@ -176,7 +170,6 @@ async function getRequestedTopics(workspaceId: string, keys: string[]) {
   })
 }
 
-/** A CSV's rows, or a 400 for text that is no CSV. */
 function readCsvRows(csv: string) {
   try {
     return parseCsv(csv)
@@ -185,7 +178,6 @@ function readCsvRows(csv: string) {
   }
 }
 
-/** The rows an import or a bulk upsert refused. */
 const rejectedOutput = z.object({
   errors: z.array(z.string()),
   email: z.string().optional(),
@@ -194,10 +186,8 @@ const rejectedOutput = z.object({
     .describe("Set when the address checks refused the address, which then has no contact."),
 })
 
-/** The rows of a CSV that an import or a copy refused, by row number. */
 const rejectedRowOutput = rejectedOutput.extend({ row: z.number().int() })
 
-/** A CSV upload: the file's text and where each column goes. */
 const csvInput = workspaceInput.extend({
   csv: z.string().min(1).max(MAX_IMPORT_CSV_BYTES).describe("The file's text, header first."),
   mapping: z

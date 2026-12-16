@@ -7,10 +7,8 @@ import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/da
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
-/** One message as the log lists it. */
 export type Message = AppOutputs["messages"]["list"]["data"][number]
 
-/** One message with its bodies and events, as its page shows it. */
 export type MessageDetail = AppOutputs["messages"]["get"]
 
 export type MessageStatus = Message["status"]
@@ -70,10 +68,6 @@ interface MessageFilterSearch {
   sent?: SentPeriod
 }
 
-/**
- * The log's search params: the page and its size, the search, and the three filters, each in a
- * param of its own so a link to "bounced in the last 7 days" reads as such.
- */
 export const MESSAGES_TABLE = createPagedTableSearch({
   readFilters: ({ stream, status, sent }: MessageFilterSearch) => ({
     stream: stream ? [stream] : [],
@@ -93,7 +87,6 @@ export const MESSAGES_TABLE = createPagedTableSearch({
   },
 })
 
-/** The route's search schema: the table's params and the filters, a stale value dropped. */
 export const messagesSearchSchema = MESSAGES_TABLE.schema.extend({
   stream: z.enum(STREAM_VALUES).optional().catch(undefined),
   status: getEnumListParam(STATUS_VALUES),
@@ -102,11 +95,7 @@ export const messagesSearchSchema = MESSAGES_TABLE.schema.extend({
 
 type MessagesSearch = z.infer<typeof messagesSearchSchema>
 
-/**
- * The page of messages the log's URL names. The last page stays on screen while the next loads.
- * `now` is fixed for the page's life, so the time filter names one window and the query key
- * holds still between renders.
- */
+/** Keep `now` fixed across renders so the time window and query key stay stable. */
 export function messagesQuery(workspace: string, search: MessagesSearch, now: number) {
   const state = MESSAGES_TABLE.read(search)
   const input: AppInputs["messages"]["list"] = {
@@ -125,12 +114,10 @@ export function messagesQuery(workspace: string, search: MessagesSearch, now: nu
   })
 }
 
-/** One message with its bodies and events. */
 export function messageQuery(workspace: string, id: string) {
   return orpc.messages.get.queryOptions({ input: { workspace, id } })
 }
 
-/** One line of a message's timeline. */
 export interface TimelineEntry extends ToneLabel {
   type: "queued" | "sent" | "skipped" | "failed" | MessageEvent["type"]
   id: string

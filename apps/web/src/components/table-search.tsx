@@ -1,7 +1,6 @@
 import type { DataTableToolbarContext } from "@underpin/ui/data-table"
 import { SearchInput } from "@underpin/ui/search-input"
 
-// How long the typing in the search pauses before it reaches the URL and runs the list.
 const SEARCH_DEBOUNCE_MS = 250
 
 interface TableSearchProps extends Pick<DataTableToolbarContext, "state" | "setState"> {
@@ -10,7 +9,6 @@ interface TableSearchProps extends Pick<DataTableToolbarContext, "state" | "setS
   label: string
 }
 
-/** A table toolbar's search, kept in the URL's search state. */
 export function TableSearch({ state, setState, placeholder, label }: TableSearchProps) {
   return (
     <SearchInput

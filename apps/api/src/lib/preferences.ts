@@ -13,7 +13,6 @@ import {
  * and only a POST changes a subscription: mail scanners open every link with a GET.
  */
 
-/** The contact a link names, as the preferences page needs it. */
 export type LinkContact = Pick<
   NonNullable<Awaited<ReturnType<typeof findContact>>>,
   "id" | "email" | "status"
@@ -35,7 +34,6 @@ interface SavePreferencesOptions {
   subscribedTopicIds: ReadonlySet<string>
 }
 
-/** The workspace whose public domain serves a preferences link. */
 interface PublicWorkspace {
   id: string
   publicDomain: string
@@ -101,7 +99,6 @@ export async function findPreferencesUrl(workspace: PublicWorkspace, contactId: 
   return `https://${workspace.publicDomain}/preferences/${token}`
 }
 
-/** The contact a preferences token names, or undefined. */
 export async function findPreferencesLink(workspaceId: string, token: string) {
   const secret = await findWorkspaceTokenSecret(workspaceId)
   if (secret === undefined) return

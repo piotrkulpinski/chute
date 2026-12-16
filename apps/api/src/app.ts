@@ -23,7 +23,6 @@ import { findBearerToken, type ProcedureContext } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
 import { servePublicRequest } from "./public/routes"
 
-/** The prefix the web app's RPC client calls. */
 const RPC_PREFIX = "/rpc"
 
 /**
@@ -42,7 +41,6 @@ const MAX_EMAIL_BODY_BYTES = 2 * 1024 * 1024
 /** The largest body a bulk upsert reads: 100 contacts, each with its properties. */
 const MAX_BULK_BODY_BYTES = 1024 * 1024
 
-/** The routes on `/v1` and on `/rpc` that read more than the default, with their limits. */
 const ROUTE_BODY_LIMITS = [
   {
     path: new RegExp(`^(?:${OPENAPI_PREFIX}/workspaces/[^/]+/emails|${RPC_PREFIX}/emails/send)$`),
@@ -84,7 +82,6 @@ const ROUTE_LIMITS = ROUTE_BODY_LIMITS.map(({ path, maxSize }) => ({
   limit: createBodyLimit(maxSize),
 }))
 
-/** The API's limit: a route's own where it has one, the default everywhere else. */
 async function limitApiBody(...[context, next]: Parameters<MiddlewareHandler>) {
   const route = ROUTE_LIMITS.find(({ path }) => path.test(context.req.path))
   return await (route?.limit ?? limitBody)(context, next)
@@ -105,12 +102,10 @@ interface ServerEnv {
   Bindings: { timeout?: (request: Request, seconds: number) => void }
 }
 
-/** Raises the idle timeout of this request, when a Bun server serves it. */
 function getTimeoutExtender(context: Context<ServerEnv>) {
   return (seconds: number) => context.env?.timeout?.(context.req.raw, seconds)
 }
 
-/** Serves the router through one oRPC handler, and passes on a path it does not match. */
 function serveRouter(
   handler: RPCHandler<ProcedureContext> | OpenAPIHandler<ProcedureContext>,
   prefix: `/${string}`,

@@ -6,20 +6,17 @@ import type { AppInputs, AppOutputs } from "~/lib/api-contract"
 import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 
-/** One blocked or allowed address or domain as the list shows it. */
 export type Block = AppOutputs["blocks"]["list"]["data"][number]
 
 type BlockKind = Block["kind"]
 
 type BlockAction = Block["action"]
 
-/** Each action as the list and the form name it. */
 export const BLOCK_ACTIONS = {
   block: "Block",
   allow: "Allow",
 } as const satisfies Record<BlockAction, string>
 
-/** Each kind as the list, its filter and the form name it. */
 export const BLOCK_KINDS = {
   address: "Address",
   domain: "Domain",
@@ -29,7 +26,6 @@ const KIND_VALUES = getEnumValues(BLOCK_KINDS)
 
 export const KIND_OPTIONS = KIND_VALUES.map(value => ({ value, label: BLOCK_KINDS[value] }))
 
-/** The list's search params: the page and its size, the search, and the kind filter. */
 export const BLOCKS_TABLE = createPagedTableSearch({
   readFilters: ({ kind }: { kind?: BlockKind[] }) => ({ kind: kind ?? [] }),
   writeFilters: filters => {
@@ -38,16 +34,12 @@ export const BLOCKS_TABLE = createPagedTableSearch({
   },
 })
 
-/** The route's search schema: the table's params and the kind filter, a stale value dropped. */
 export const blocksSearchSchema = BLOCKS_TABLE.schema.extend({
   kind: getEnumListParam(KIND_VALUES),
 })
 
 type BlocksSearch = z.infer<typeof blocksSearchSchema>
 
-/**
- * The page of blocks the list's URL names. The last page stays on screen while the next loads.
- */
 export function blocksQuery(search: BlocksSearch) {
   const state = BLOCKS_TABLE.read(search)
   const input: AppInputs["blocks"]["list"] = {
@@ -63,12 +55,10 @@ export function blocksQuery(search: BlocksSearch) {
   })
 }
 
-/** A new or removed block stales the list. */
 export async function invalidateBlocks(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.blocks.key() })
 }
 
-/** The form: block or allow, an address or a domain that matches the kind, and a note. */
 export const newBlockSchema = z
   .object({
     action: z.enum(getEnumValues(BLOCK_ACTIONS)),

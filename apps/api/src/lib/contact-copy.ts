@@ -31,7 +31,6 @@ interface CopyRejection {
   reason: RejectReason
 }
 
-/** How many addresses ended in each outcome, and the refused ones. */
 export interface CopyResult {
   /** New contacts, subscribed to the topics. */
   created: number
@@ -44,7 +43,6 @@ export interface CopyResult {
   rejected: CopyRejection[]
 }
 
-/** The note a suppression a copy adds carries. */
 const COPY_NOTE = "Copied from another tool"
 
 /**

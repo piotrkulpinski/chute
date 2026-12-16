@@ -17,7 +17,6 @@ interface TestSendFormProps {
   onDone: () => void
 }
 
-/** How the toast sums up the copies: how many went out, and how many were held back. */
 function formatTestOutcome(statuses: string[]) {
   const queued = statuses.filter(status => status === "queued").length
   const held = statuses.length - queued
@@ -72,7 +71,6 @@ interface TestSendButtonProps {
   broadcastId: string
 }
 
-/** The Send test button and the dialog it opens. */
 export function TestSendButton({ workspace, broadcastId }: TestSendButtonProps) {
   return (
     <FormDialogButton

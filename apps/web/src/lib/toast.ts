@@ -9,7 +9,6 @@ export function toastFailure(message: string, options: ExternalToast = {}) {
   toast.error(message, { duration: Infinity, ...options })
 }
 
-/** A request's failure, as a mutation's `onError`: `onError: toastError`. */
 export function toastError(error: unknown) {
   toastFailure(toError(error).message)
 }

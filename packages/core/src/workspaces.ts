@@ -23,7 +23,6 @@ export interface NamedWorkspaceBranding extends WorkspaceBranding {
   name: string
 }
 
-/** What `getWorkspaceBranding` reads of a workspace. */
 interface BrandedWorkspace {
   name: string
   /** The stored value, which `readWorkspaceBranding` checks. */
@@ -49,7 +48,6 @@ const ACCENT_COLOR_MAX_LENGTH = 7
 
 const ACCENT_COLOR_PATTERN = /^#(?:[\da-f]{3}|[\da-f]{6})$/i
 
-/** What a valid accent color is, as a form or an API refusal says it. */
 export const ACCENT_COLOR_RULE = "Use a hex color such as #0f766e."
 
 // Lowercase letters and digits in hyphen-separated runs.
@@ -90,11 +88,9 @@ const NUMERIC_LABEL_PATTERN = /^\d+$/
 /** The top-level domain that always resolves to this machine. */
 const LOCALHOST_LABEL = "localhost"
 
-/** What a valid public domain is, as a form or an API refusal says it. */
 export const PUBLIC_DOMAIN_RULE =
   "Use a host name with at least two parts, such as news.example.com, without https://, a path or an IP address."
 
-/** What a valid slug is, as a form or an API refusal says it. */
 export const WORKSPACE_SLUG_RULE =
   "Use 2 to 48 lowercase letters and digits, in runs joined by hyphens. A name the app uses for its own pages, such as api or login, is taken."
 
@@ -138,7 +134,6 @@ export function isPublicDomain(value: string, { allowLocalhost = true }: PublicD
   return labels.length >= 2 && labels.every(label => DOMAIN_LABEL_PATTERN.test(label))
 }
 
-/** Whether a value is a hex color an email client can show, such as `#0f766e` or `#fff`. */
 export function isAccentColor(value: string) {
   return ACCENT_COLOR_PATTERN.test(value)
 }

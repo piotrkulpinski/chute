@@ -5,7 +5,6 @@ import { REASON_OPTIONS } from "~/lib/suppressions"
 
 type SuppressionsToolbarProps = Pick<DataTableToolbarContext, "state" | "setState">
 
-/** The list's search and its reason filter. */
 export function SuppressionsToolbar({ state, setState }: SuppressionsToolbarProps) {
   const reasons = state.filters?.reason ?? []
 

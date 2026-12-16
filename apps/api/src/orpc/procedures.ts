@@ -7,7 +7,6 @@ import { auth } from "../lib/auth"
 /** Raises the idle timeout of the request being served to this many seconds. */
 export type ExtendTimeout = (seconds: number) => void
 
-/** What every procedure gets from the handler that serves it. */
 export interface ProcedureContext {
   headers: Headers
   /**
@@ -22,7 +21,6 @@ export interface ProcedureContext {
   extendTimeout?: ExtendTimeout
 }
 
-/** What a procedure declares about itself with `.meta()`, for the middleware to read. */
 export interface ProcedureMeta {
   /** The scope an API key needs to call the procedure. A signed-in person holds every scope. */
   scope?: ApiKeyScope
@@ -49,7 +47,6 @@ export type Caller =
   | { kind: "person"; userId: string }
   | { kind: "apiKey"; apiKey: Pick<ApiKey, "id" | "workspaceId" | "scopes"> }
 
-/** The token of an `Authorization: Bearer <token>` header, or undefined. */
 export function findBearerToken(authorization: string | null) {
   const match = authorization?.match(/^Bearer\s+(\S+)\s*$/i)
   return match?.[1]
@@ -116,10 +113,8 @@ export const authedProcedure = publicProcedure.use(async ({ context, next, proce
   return next({ context: { caller } })
 })
 
-/** A procedure that needs the `admin` scope, which a signed-in person always holds. */
 export const adminProcedure = authedProcedure.meta({ scope: "admin" })
 
-/** A procedure only a signed-in person may call, such as creating a workspace. */
 export const personProcedure = authedProcedure
   .meta({ personOnly: true })
   .use(({ context, next }) => {

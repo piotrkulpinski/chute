@@ -17,12 +17,10 @@ import {
  * compiles it to SQL.
  */
 
-/** Whether a group needs every condition to hold, or one. */
 export const SEGMENT_MATCHES = ["all", "any"] as const
 
 export type SegmentMatch = (typeof SEGMENT_MATCHES)[number]
 
-/** The contact fields a segment filters by besides its properties and topics. */
 export const SEGMENT_DATE_FIELDS = ["signedUpAt", "lastClickedAt"] as const
 
 export type SegmentDateField = (typeof SEGMENT_DATE_FIELDS)[number]
@@ -54,7 +52,6 @@ export const SEGMENT_SORT_DIRECTIONS = ["asc", "desc"] as const
 
 type SegmentSortDirection = (typeof SEGMENT_SORT_DIRECTIONS)[number]
 
-/** A condition on a property of the workspace's schema. */
 interface SegmentPropertyCondition extends ContactPropertyCondition {
   field: "property"
 }
@@ -70,10 +67,8 @@ interface SegmentTopicCondition {
   operator: SegmentTopicOperator
 }
 
-/** A contact's status, as the database stores it. */
 type ContactStatus = "pending" | "active" | "unsubscribed" | "bounced" | "complained"
 
-/** Whether the contact's status is one of these. */
 interface SegmentStatusCondition {
   field: "status"
   operator: SegmentStatusOperator
@@ -115,7 +110,6 @@ export interface SegmentSort {
   direction: SegmentSortDirection
 }
 
-/** A topic a condition may name, as the workspace holds it. */
 interface SegmentTopic {
   id: string
   key: string
@@ -131,7 +125,6 @@ export interface SegmentIssue {
 /** How a resolved date condition compares: the date property operators a date field can end as. */
 type ResolvedDateOperator = Exclude<ContactPropertyOperator, "neq" | "contains">
 
-/** A condition checked against the schema and ready to compile. */
 export type ResolvedSegmentCondition =
   | { field: "property"; condition: ResolvedContactPropertyCondition }
   | { field: "topic"; topicId: string; defaultSubscribed: boolean; subscribed: boolean }
@@ -153,20 +146,17 @@ export interface ResolvedSegmentGroup {
 /** The most conditions a tree holds, its groups' conditions included. */
 export const SEGMENT_MAX_CONDITIONS = 50
 
-/** The most conditions one group holds. */
 export const SEGMENT_GROUP_MAX_CONDITIONS = 20
 
 /** The longest look back of `withinDays` and `olderThanDays`, ten years. */
 export const SEGMENT_MAX_DAYS = 3650
 
-/** The largest `limit` a segment keeps. */
 export const SEGMENT_MAX_LIMIT = 10_000_000
 
 export const SEGMENT_NAME_MAX_LENGTH = 100
 
 export const SEGMENT_DESCRIPTION_MAX_LENGTH = 500
 
-/** The date operators each field allows, in the order a menu lists them. */
 const DATE_OPERATORS_BY_FIELD: Record<SegmentDateField, readonly SegmentDateOperator[]> = {
   signedUpAt: ["withinDays", "olderThanDays", "eq", "gt", "gte", "lt", "lte"],
   lastClickedAt: [
@@ -187,14 +177,12 @@ export function getSegmentDateOperators(field: SegmentDateField) {
   return DATE_OPERATORS_BY_FIELD[field]
 }
 
-/** Whether an item of a group is a nested group rather than a condition. */
 export function isSegmentGroup(
   item: SegmentCondition | SegmentNestedGroup,
 ): item is SegmentNestedGroup {
   return "match" in item
 }
 
-/** Whether a date operator takes a number of days rather than a date. */
 export function isRelativeDateOperator(operator: SegmentDateOperator) {
   return operator === "withinDays" || operator === "olderThanDays"
 }
@@ -207,7 +195,6 @@ export function countSegmentConditions(filter: SegmentFilter) {
   )
 }
 
-/** What a date field is called in a refusal. */
 const DATE_FIELD_NAMES: Record<SegmentDateField, string> = {
   signedUpAt: "The signup date",
   lastClickedAt: "The last click",
@@ -320,7 +307,6 @@ function resolveCondition(
 }
 
 interface ResolveSegmentOptions {
-  /** The workspace's property schema. */
   definitions: readonly ContactPropertyDefinition[]
   /** The workspace's topics that are not deleted. */
   topics: readonly SegmentTopic[]
@@ -371,7 +357,6 @@ export function resolveSegmentFilter(
   return { filter: { match: filter.match, conditions }, issues: [] }
 }
 
-/** The issues as one sentence each, for a refusal that lists them. */
 export function formatSegmentIssues(issues: readonly SegmentIssue[]) {
   return issues.map(issue => issue.message).join(" ")
 }

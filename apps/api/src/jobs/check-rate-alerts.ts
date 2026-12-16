@@ -32,7 +32,6 @@ interface CheckRateAlertsOptions {
   now?: Date
 }
 
-/** How far back the rates reach. */
 const ALERT_WINDOW_DAYS = 7
 
 const METRICS: DeliverabilityMetric[] = ["bounce", "complaint"]
@@ -46,7 +45,6 @@ function getMetricCount(counts: WorkspaceStreamCounts, metric: DeliverabilityMet
   return metric === "bounce" ? counts.hardBounces : counts.complaints
 }
 
-/** The alert's text, with the figures behind the rate and AWS's next line. */
 export function formatAlert(counts: WorkspaceStreamCounts, metric: DeliverabilityMetric) {
   const count = getMetricCount(counts, metric)
   const rate = getRate(count, counts.sends)
@@ -59,7 +57,6 @@ export function formatAlert(counts: WorkspaceStreamCounts, metric: Deliverabilit
   ].join(" ")
 }
 
-/** Opens or resolves the alert of each workspace, stream and metric, and posts what changed. */
 export async function checkRateAlerts({
   senders = ALERT_SENDERS,
   now = new Date(),

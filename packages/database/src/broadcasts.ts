@@ -52,10 +52,6 @@ interface ApproveBroadcastOptions extends WorkspaceRecordKey {
   updatedAt: Date
 }
 
-/**
- * The answer of a move between statuses: the broadcast after it, or why it did not happen.
- * `status` names the status that refused the move.
- */
 export type BroadcastMove<T> =
   | { broadcast: T }
   | { error: "not_found" }
@@ -66,7 +62,6 @@ const TOPIC_SELECT = {
   select: { id: true, key: true, name: true, kind: true, defaultSubscribed: true, deletedAt: true },
 } as const
 
-/** The columns a broadcast is answered with, without its body, for a list. */
 const BROADCAST_SUMMARY_SELECT = {
   id: true,
   subject: true,
@@ -94,7 +89,6 @@ export async function createBroadcast(options: CreateBroadcastOptions) {
   return await db.broadcast.create({ data: options, select: BROADCAST_SELECT })
 }
 
-/** A broadcast of the workspace with its body, or undefined. */
 export async function findBroadcast(
   { workspaceId, id }: WorkspaceRecordKey,
   client: Transaction = db,

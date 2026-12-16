@@ -23,7 +23,6 @@ const CONFIRMATION_DAYS = 7
 /** `CONFIRMATION_DAYS` in milliseconds, which the cleanup job counts back from now. */
 export const CONFIRMATION_MS = CONFIRMATION_DAYS * DAY_MS
 
-/** What the confirmation email needs of the workspace. */
 interface ConfirmationWorkspace {
   id: string
   name: string
@@ -69,7 +68,6 @@ export type ConfirmLinkCheck =
   | { result: "pending"; email: string }
   | Exclude<ConfirmSubscriptionResult, { result: "confirmed" }>
 
-/** The confirmation link on the workspace's public domain. */
 function getConfirmUrl(publicDomain: string, token: string) {
   return `https://${publicDomain}/confirm/${token}`
 }

@@ -14,7 +14,6 @@ import type { ReactNode } from "react"
 import type { BroadcastTheme } from "./broadcast-markdown"
 import { LayoutFooterLinks } from "./layout-footer"
 
-/** What every broadcast layout takes. */
 export interface BroadcastLayoutProps {
   /** The preheader: the line an inbox shows after the subject. */
   preview?: string

@@ -22,7 +22,6 @@ interface SendsChartProps {
   overview: Overview | undefined
 }
 
-/** Sends per day over the period, one line per stream that sent anything. */
 export function SendsChart({ overview }: SendsChartProps) {
   const streams = overview?.streams.filter(stream => stream.sends > 0) ?? []
   const days = overview?.streams[0]?.daily ?? []

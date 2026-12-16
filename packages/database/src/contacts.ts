@@ -36,12 +36,10 @@ interface ContactKey {
   contact: string
 }
 
-/** A write refused for its properties. */
 interface RefusedWrite {
   issues: ContactPropertyIssue[]
 }
 
-/** What one write did: created or merged the contact, found it already there, or refused it. */
 type WriteResult = { contact: Contact; isNew: boolean } | { exists: true } | RefusedWrite
 
 export const CONTACT_SELECT = {
@@ -87,7 +85,6 @@ function getContactWhere({ workspaceId, contact }: ContactKey): Prisma.ContactWh
     : { workspaceId, id: contact }
 }
 
-/** A contact of the workspace by id or address, or undefined. */
 export async function findContact(key: ContactKey) {
   const contact = await db.contact.findFirst({
     where: getContactWhere(key),
@@ -268,7 +265,6 @@ export async function upsertContact(
   return result
 }
 
-/** One input a bulk write refused, by its place in the request. */
 export interface RejectedContact {
   index: number
   email: string
@@ -412,7 +408,6 @@ function getFilterSql({ workspaceId, query, statuses, sources, conditions }: Con
 /** The columns of `CONTACT_SELECT`, for the raw queries the filters need. */
 const CONTACT_COLUMNS = Prisma.sql`"id", "email", "firstName", "lastName", "status", "properties", "source", "lastClickedAt", "createdAt", "updatedAt", "workspaceId"`
 
-/** How many contacts match a filter. */
 export async function countContacts(filter: ContactFilter) {
   const [row] = await db.$queryRaw<{ count: bigint }[]>`
     SELECT count(*) AS count FROM "Contact" WHERE ${getFilterSql(filter)}`
@@ -422,10 +417,7 @@ export async function countContacts(filter: ContactFilter) {
 
 interface ListContactsOptions extends ContactFilter, PageOptions {}
 
-/**
- * The workspace's contacts, newest first, one page at a time, with how many match across every
- * page. Raw SQL lets property filters check for a missing value or compare a date.
- */
+/** Raw SQL lets property filters check for missing values and compare dates. */
 export async function listContacts({ page, perPage, ...filter }: ListContactsOptions) {
   const { skip, take } = getPagination({ page, perPage })
   const [rows, total] = await Promise.all([

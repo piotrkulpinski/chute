@@ -4,7 +4,6 @@ import { OpenAPIGenerator } from "@orpc/openapi"
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4"
 import { appRouter } from "./router"
 
-/** The path the OpenAPI handler serves the router under. */
 export const OPENAPI_PREFIX = "/v1"
 
 /** The committed copy of the API's contract, so a change to it shows in a pull request's diff. */
@@ -37,7 +36,6 @@ export async function getOpenApiSpec() {
   })
 }
 
-/** The OpenAPI document as the snapshot file holds it. */
 export async function formatOpenApiSnapshot() {
   return `${JSON.stringify(await getOpenApiSpec(), null, 2)}\n`
 }

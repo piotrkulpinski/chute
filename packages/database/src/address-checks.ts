@@ -7,7 +7,6 @@ import { db } from "./index"
  * DNS answers about each domain's mail host. Both are account-wide, so neither has a workspace.
  */
 
-/** How many disposable domains one statement writes or deletes. */
 const BATCH_SIZE = 5000
 
 /** How long a mail host answer is trusted before DNS is asked again. */
@@ -82,7 +81,6 @@ export async function getMailHostChecks(domains: readonly string[], now = new Da
   return new Map(rows.map(row => [row.domain, row.hasMailHost]))
 }
 
-/** Stores what DNS answered about a domain's mail host, replacing an older answer. */
 export async function saveMailHostCheck(domain: string, hasMailHost: boolean, now = new Date()) {
   await db.mailHostCheck.upsert({
     where: { domain },

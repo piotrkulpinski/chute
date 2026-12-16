@@ -7,7 +7,6 @@ import { isHttpsUrl } from "./workspaces"
  * `parseBroadcastBody` returns, so the editor, the API and the email never read a body apart.
  */
 
-/** Where a broadcast stands, from its first draft to its last copy sent. */
 export const BROADCAST_STATUSES = [
   "draft",
   "awaiting_approval",
@@ -48,10 +47,8 @@ type BlockKind = Exclude<BroadcastSegment["kind"], "markdown">
 
 type BlockSegment = Exclude<BroadcastSegment, { kind: "markdown" }>
 
-/** A block line as read: its segment, or a message saying why it is not a valid block. */
 type BlockResult = { segment: BlockSegment } | { message: string }
 
-/** What `readBody` yields: a Markdown run, or a block line with its line number. */
 type BodyPart = { markdown: string } | { line: number; block: BlockResult }
 
 /** The blocks a body may hold, each on a line of its own, with what it writes and what it takes. */
@@ -67,7 +64,6 @@ const BROADCAST_BLOCKS: Record<BlockKind, { syntax: string; attributes: string[]
   },
 }
 
-/** How a body writes its blocks, as the API and the editor describe it. */
 export const BROADCAST_BODY_RULE = [
   "Markdown, with blocks on lines of their own:",
   ...Object.values(BROADCAST_BLOCKS).map(block => `\`${block.syntax}\``),
@@ -91,7 +87,6 @@ function isBlockKind(value: string): value is BlockKind {
   return Object.hasOwn(BROADCAST_BLOCKS, value)
 }
 
-/** The attributes of a block, or a message saying what is wrong with them. */
 function parseAttributes(
   kind: BlockKind,
   source: string | undefined,
@@ -116,7 +111,6 @@ function parseAttributes(
   return { attributes }
 }
 
-/** A block line as a segment, or a message saying why it is not a valid block. */
 function parseBlock(line: string): BlockResult {
   const match = BLOCK_PATTERN.exec(line)
   if (!match) return { message: "Write a block as ::kind[text](https://…) on a line of its own." }
@@ -234,12 +228,10 @@ export const SEGMENT_HOLDING_BROADCAST_STATUSES: readonly BroadcastStatus[] = [
   "paused",
 ]
 
-/** Whether a person or an agent may still change the broadcast's content and settings. */
 export function isBroadcastEditable(status: BroadcastStatus) {
   return EDITABLE_BROADCAST_STATUSES.includes(status)
 }
 
-/** Whether a person may cancel the broadcast. */
 export function isBroadcastCancellable(status: BroadcastStatus) {
   return CANCELLABLE_BROADCAST_STATUSES.includes(status)
 }

@@ -24,7 +24,6 @@ import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Suppression>()
 
-/** The list's columns, the last one opening the removal of its row. */
 function getColumns(onRemove: (suppression: Suppression) => void) {
   return column.columns([
     column.accessor("email", {

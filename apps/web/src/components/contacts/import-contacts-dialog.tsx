@@ -28,7 +28,6 @@ import { submit } from "~/lib/forms"
 import { UploadIcon } from "~/lib/icons"
 import type { Workspace } from "~/lib/workspaces"
 
-/** How many refused rows the result lists before it sums up the rest. */
 const SHOWN_REJECTIONS = 50
 
 const FIELD_LABELS: Record<(typeof CONTACT_IMPORT_FIELDS)[number], string> = {
@@ -37,14 +36,12 @@ const FIELD_LABELS: Record<(typeof CONTACT_IMPORT_FIELDS)[number], string> = {
   lastName: "Last name",
 }
 
-/** A file read for import: its text, and the columns its header names. */
 interface CsvFile {
   name: string
   text: string
   headers: string[]
 }
 
-/** The targets a column may map to: skip, a contact field, or a property. */
 function getTargetItems(properties: ContactProperty[]) {
   return {
     skip: "Skip this column",
@@ -55,12 +52,10 @@ function getTargetItems(properties: ContactProperty[]) {
   }
 }
 
-/** A column's label in the mapping form. A column with an empty header gets its number. */
 function formatColumnLabel(header: string, index: number) {
   return header === "" ? `Column ${index + 1}` : header
 }
 
-/** Reads a picked file, or says why it cannot be imported. */
 async function readCsvFile(file: File): Promise<CsvFile | { error: string }> {
   if (file.size > MAX_IMPORT_CSV_BYTES) {
     return {
@@ -91,7 +86,6 @@ interface MappingFormProps {
   onImported: (result: ContactImportResult) => void
 }
 
-/** The second step: what each column of the file maps to, then the import. */
 function MappingForm({ workspace, file, properties, onImported }: MappingFormProps) {
   const queryClient = useQueryClient()
   const targetItems = getTargetItems(properties)
@@ -139,7 +133,6 @@ interface ImportResultProps {
   result: ContactImportResult
 }
 
-/** The last step: how many contacts were added and updated, and each row that was refused. */
 function ImportResult({ result }: ImportResultProps) {
   const { created, updated, rejected } = result
   const hidden = rejected.length - SHOWN_REJECTIONS
@@ -189,7 +182,6 @@ interface FilePickerProps {
   onPick: (file: CsvFile) => void
 }
 
-/** The first step: pick a CSV file with a header row. */
 function FilePicker({ onPick }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string>()
@@ -262,7 +254,6 @@ interface ImportContactsButtonProps {
   workspace: Workspace
 }
 
-/** The page header's Import button and the dialog it opens. */
 export function ImportContactsButton({ workspace }: ImportContactsButtonProps) {
   return (
     <FormDialogButton

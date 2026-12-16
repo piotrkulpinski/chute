@@ -12,8 +12,6 @@ import {
   workspaceInput,
 } from "../schemas"
 
-/** The delivery log: every message a workspace sent or tried to send, and what happened to it. */
-
 const readProcedure = authedProcedure.meta({ scope: "send", readOnly: true })
 
 const listMessagesInput = workspaceInput.extend({

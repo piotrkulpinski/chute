@@ -21,14 +21,9 @@ import { DEFAULT_WORKSPACE_SETTINGS_SECTION } from "~/lib/settings"
 import { findWorkspaceIconUrl } from "~/lib/workspace-icons"
 import { useCurrentWorkspace, useWorkspaces } from "~/lib/workspaces"
 
-// A heading's action: a square of the heading's height, the icon alone.
 const HEADER_ACTION_CLASSES = "size-6 justify-center p-0"
 
-/**
- * The workspace switcher, as wide as its trigger: every workspace by name, the way into the
- * current one's settings, and New workspace. The current workspace only closes the menu, so
- * picking it never reloads the page.
- */
+// Selecting the current workspace should close the menu without reloading the page.
 export function WorkspaceMenu() {
   const { data: workspaces, error, refetch } = useWorkspaces()
   const current = useCurrentWorkspace()

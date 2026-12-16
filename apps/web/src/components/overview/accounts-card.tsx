@@ -57,7 +57,6 @@ function AccountStatus({ tone, label, children }: AccountStatusProps) {
   )
 }
 
-/** Whether the snapshot is out of date, switching on its own when the cutoff passes. */
 function useIsStale(checkedAt: Date) {
   const staleAt = getSesAccountStaleAt(checkedAt)
   const [now, setNow] = useState(Date.now)

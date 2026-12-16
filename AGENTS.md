@@ -69,16 +69,6 @@ Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.
 - **`process.env`**: only in an `env.ts` (per package, `@t3-oss/env-core` and Zod).
 - **Tests**: beside their source as `<module>.test.ts`, run by `bun test`. A Postgres suite passes `skipWithoutPostgres` from `@chute/database/test-postgres`, which skips locally without a database and fails in CI.
 
-### Comments
-
-A comment must make sense a year from now to someone who never saw the change. It says what the code does and why, never how it got there.
-
-- Full sentences, capitalised, ending in a period, placed above the subject. Trailing comments only on object properties, array entries and type members.
-- No provenance: no issue IDs, PR numbers, dates or agent markers.
-- No narrative: nothing about a prior state ("for now", "used to", "no longer", "not yet"). State the current behaviour and its reason.
-- No commented-out code.
-- A comment that restates the code is noise. Keep one that carries a non-obvious reason, an outside constraint or a trap.
-
 ## Verification checklist
 
 Run these before calling any work done. CI runs the same set, with a Postgres service for the tests.

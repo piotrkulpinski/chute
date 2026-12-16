@@ -68,7 +68,6 @@ export async function createPublicClient() {
     })
   }
 
-  /** The contact's row for a topic, or null. */
   async function findSubscription(topicId: string) {
     return await db.subscription.findUnique({
       where: { contactId_topicId: { contactId: contact.id, topicId } },

@@ -10,7 +10,6 @@ import { createClickToken, verifyClickToken } from "./link-tokens"
  * listed URL.
  */
 
-/** A copy's link placeholders, and the URLs they stand for. */
 export interface LinkTracker {
   /** The URLs in the order the placeholders number them. */
   links: string[]
@@ -18,7 +17,6 @@ export interface LinkTracker {
   trackLink: (url: string) => string
 }
 
-/** What a reader's copy needs to fill its link placeholders. */
 export interface CopyLinks {
   domain: string
   secret: string
@@ -46,12 +44,10 @@ export function createLinkTracker(existing: readonly string[] = []): LinkTracker
   }
 }
 
-/** The click redirect of a token on the workspace's marketing domain. */
 export function getClickUrl(domain: string, token: string) {
   return `https://${domain}/click/${token}`
 }
 
-/** A body with each link placeholder replaced by the reader's own redirect URL. */
 export function fillClickUrls(
   body: string,
   messageId: string,

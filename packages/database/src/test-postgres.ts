@@ -53,5 +53,4 @@ async function deleteStaleTestRows() {
 
 if (isPostgresAlive) await deleteStaleTestRows()
 
-/** What a Postgres integration suite passes as `test`'s `skip` option. */
 export const skipWithoutPostgres = !isPostgresAlive

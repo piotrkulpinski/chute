@@ -35,7 +35,6 @@ import {
  * tracked link counts as a click.
  */
 
-/** What a public route knows of the workspace whose domain the request came to. */
 export interface PublicWorkspace extends PageWorkspace {
   id: string
   confirmRedirectUrl: string | null
@@ -52,7 +51,6 @@ interface PublicEnv {
 
 type PublicContext = Context<PublicEnv>
 
-/** A page that states one outcome, with its status. */
 interface MessagePage {
   status: ContentfulStatusCode
   title: string
@@ -325,7 +323,6 @@ publicApp.get("/click/:token", async context => {
 
 publicApp.all("*", context => renderMessage(context, NOT_FOUND_PAGE))
 
-/** Answers a request that came to a workspace's public domain. */
 export async function servePublicRequest(request: Request, workspace: PublicWorkspace) {
   return await publicApp.fetch(request, { workspace })
 }
