@@ -4,11 +4,11 @@ import { Button } from "@underpin/ui/button"
 import { Callout } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { DisabledReason } from "@underpin/ui/disabled-reason"
-import { FactsCard } from "@underpin/ui/facts-card"
 import { formatDateTime, formatNumber, toError } from "@underpin/utils"
 import { type ReactNode, useState } from "react"
 import { toast } from "sonner"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
+import { RecordFacts } from "~/components/record-facts"
 import { orpc } from "~/lib/api"
 import {
   type Broadcast,
@@ -108,7 +108,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
     <div className="flex flex-col gap-4">
       {isBlocked && <Callout tone="warning" message={broadcast.sendIssues.join(" ")} />}
 
-      <FactsCard
+      <RecordFacts
         title={isWaiting ? "Waiting for your approval" : "Send details"}
         description={
           isWaiting

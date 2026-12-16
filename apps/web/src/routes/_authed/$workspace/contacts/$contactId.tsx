@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { DetailLayout } from "@underpin/ui/detail-layout"
-import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
+import { CopyFact, FactList } from "@underpin/ui/facts-card"
 import { DeleteIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
@@ -13,6 +13,7 @@ import { ContactMessages } from "~/components/contacts/contact-messages"
 import { ContactStatusBadge } from "~/components/contacts/contact-status-badge"
 import { ContactSubscriptions } from "~/components/contacts/contact-subscriptions"
 import { WorkspacePage } from "~/components/layout/workspace-page"
+import { RecordFacts } from "~/components/record-facts"
 import { orpc, rethrowNotFound } from "~/lib/api"
 import { contactPropertiesQuery } from "~/lib/contact-properties"
 import {
@@ -93,7 +94,7 @@ function ContactPage() {
       <DetailLayout
         aside={
           <>
-            <FactsCard title="Details" facts={facts} />
+            <RecordFacts title="Details" facts={facts} />
             <ContactSubscriptions workspace={workspace} contact={contact} />
           </>
         }
@@ -108,7 +109,7 @@ function ContactPage() {
           />
         }
       >
-        <FactsCard
+        <RecordFacts
           title="Properties"
           description={
             propertyFacts.length === 0
