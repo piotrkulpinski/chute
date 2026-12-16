@@ -25,6 +25,9 @@ model Workspace {
   transactionalReplyTo String?
   marketingFrom        String?
   marketingReplyTo     String?
+  /// The switcher prefers the uploaded icon over the sender’s favicon.
+  icon                 Bytes?
+  favicon              Bytes?
   /// The name, logo, accent color and footer address the workspace's email layout shows, read
   /// with `readWorkspaceBranding` from `@chute/core/workspaces`.
   branding             Json?

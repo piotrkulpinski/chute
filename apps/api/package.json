@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --watch --env-file=../../.env src/index.ts",
     "check-types": "tsc --noEmit",
+    "db:backfill:favicons": "bun --env-file=../../.env scripts/backfill-favicons.ts",
     "db:seed:demo": "bun --env-file=../../.env scripts/seed-demo.ts",
     "openapi:write": "bun --preload ../../packages/database/src/test-preload.ts --preload ./src/test-preload.ts scripts/write-openapi.ts"
   },
@@ -22,10 +23,12 @@
     "@orpc/zod": "^1.17.3",
     "@t3-oss/env-core": "^0.13.11",
     "@underpin/email": "^0.17.2",
+    "@underpin/favicon": "^0.1.1",
     "@underpin/utils": "^3.8.3",
     "better-auth": "^1.7.29",
     "hono": "^4.13.23",
     "pg-boss": "^12.40.1",
+    "tldts": "^7.6.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

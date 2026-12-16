@@ -539,6 +539,9 @@
                       "type": "string",
                       "format": "date-time",
                       "x-native-type": "date"
+                    },
+                    "hasCustomIcon": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -555,7 +558,8 @@
                     "layoutKey",
                     "branding",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "hasCustomIcon"
                   ]
                 }
               }
@@ -565,7 +569,7 @@
       },
       "patch": {
         "operationId": "updateWorkspace",
-        "summary": "Change a workspace's name, slug, domains, redirect, branding or layout",
+        "summary": "Change a workspace's name, slug, icon, domains, redirect, branding or layout",
         "description": "A field left out keeps its value. `branding` replaces the whole branding, and null clears it, as it does every domain and `confirmRedirectUrl`. A new public or marketing domain breaks the links in every email sent before from it. A domain may belong to one workspace only. Needs the `admin` scope.",
         "parameters": [
           {
@@ -661,6 +665,19 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 57344,
+                        "contentEncoding": "base64"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A base64-encoded PNG, JPEG or WebP up to 42 KiB. Null restores the sender’s favicon."
                   },
                   "layoutKey": {
                     "anyOf": [
