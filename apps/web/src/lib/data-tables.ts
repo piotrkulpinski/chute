@@ -12,11 +12,15 @@ const PER_PAGE = 50
  * A filter param that holds several values: one arrives as a plain value (`?kind=domain`),
  * several as an array. A stale value drops the whole filter rather than failing the page.
  */
-export function getEnumListParam<Value extends string>(values: readonly [Value, ...Value[]]) {
+export function getListParam<T extends z.ZodType>(item: T) {
   return z
-    .union([z.array(z.enum(values)), z.enum(values).transform(value => [value])])
+    .union([z.array(item), item.transform(value => [value])])
     .optional()
     .catch(undefined)
+}
+
+export function getEnumListParam<Value extends string>(values: readonly [Value, ...Value[]]) {
+  return getListParam(z.enum(values))
 }
 
 /** A paged list's search params, with the page sizes every list offers. */

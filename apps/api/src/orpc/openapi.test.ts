@@ -43,6 +43,7 @@ describe("the OpenAPI document", () => {
       "GET /workspaces/{workspace}/contact-properties listContactProperties",
       "GET /workspaces/{workspace}/contacts listContacts",
       "GET /workspaces/{workspace}/contacts/export exportContacts",
+      "GET /workspaces/{workspace}/contacts/sources listContactSources",
       "GET /workspaces/{workspace}/contacts/{contact} getContact",
       "GET /workspaces/{workspace}/contacts/{contact}/subscriptions listSubscriptions",
       "GET /workspaces/{workspace}/emails/{id} getEmail",

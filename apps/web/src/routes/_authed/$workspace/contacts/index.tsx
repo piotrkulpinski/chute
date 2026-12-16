@@ -17,6 +17,7 @@ import { contactPropertiesQuery } from "~/lib/contact-properties"
 import {
   type Contact,
   CONTACTS_TABLE,
+  contactSourcesQuery,
   contactsQuery,
   contactsSearchSchema,
   formatContactName,
@@ -111,6 +112,7 @@ function ContactsPage() {
   const router = useRouter()
   const workspace = useWorkspace()
   const properties = useQuery(contactPropertiesQuery(workspace.id))
+  const sources = useQuery(contactSourcesQuery(workspace.id))
   useWorkspaceTitle("Contacts")
 
   const contacts = useQuery(contactsQuery(workspace.id, search))
@@ -152,7 +154,13 @@ function ContactsPage() {
           hint: "Try part of an address, or remove a filter.",
           clearLabel: "Clear filters",
         }}
-        toolbar={context => <ContactsToolbar {...context} properties={properties.data ?? []} />}
+        toolbar={context => (
+          <ContactsToolbar
+            {...context}
+            properties={properties.data ?? []}
+            sources={sources.data ?? []}
+          />
+        )}
       />
     </WorkspacePage>
   )
