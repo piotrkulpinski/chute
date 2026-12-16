@@ -2,14 +2,14 @@ import { formatRejectReason, type RejectReason } from "@chute/core/address-check
 import { normalizeEmail } from "@chute/core/email"
 import { isSubscribed } from "@chute/core/topics"
 import { getPagination } from "@underpin/utils"
-import { and, desc, eq, getTableColumns, gte, inArray, like, or, sql } from "drizzle-orm"
+import { and, desc, eq, getColumns, gte, inArray, like, or, sql } from "drizzle-orm"
 import { isBlocked } from "./blocks"
 import { upsertContact } from "./contacts"
 import type { MessageStatus, Stream } from "./enums"
 import { isUniqueViolation } from "./errors"
 import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
 import type { PageOptions } from "./pagination"
-import { broadcasts, contacts, events, messages, subscriptions, topics } from "./schema"
+import { broadcasts, contacts, messages, subscriptions, topics } from "./schema"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
 import type { SubscriptionTopic } from "./topics"
@@ -370,7 +370,7 @@ export async function startMessageAttempt(id: string) {
 
   const [message] = await db
     .select({
-      ...getTableColumns(messages),
+      ...getColumns(messages),
       broadcast: { html: broadcasts.html, text: broadcasts.text },
     })
     .from(messages)
@@ -484,27 +484,20 @@ export async function listMessages({
   return { data, total }
 }
 
-/**
- * A message of the workspace with its bodies and its events, oldest event first, or undefined.
- * An event's raw payload stays out: it repeats the recipient list and the headers.
- */
-export async function findMessageWithEvents({ workspaceId, id }: WorkspaceRecordKey) {
-  const [message] = await db
-    .select({ ...MESSAGE_SELECT, html: messages.html, text: messages.text })
-    .from(messages)
-    .where(and(eq(messages.id, id), eq(messages.workspaceId, workspaceId)))
-  if (!message) return
+// A timeline omits the raw event payload, which contains headers and other recipients.
+const MESSAGE_WITH_EVENTS = db.query.messages
+  .findFirst({
+    where: { workspaceId: sql.placeholder("workspaceId"), id: sql.placeholder("id") },
+    columns: { contactId: false, topicId: false, broadcastId: false },
+    with: {
+      events: {
+        columns: { id: true, type: true, bounceType: true, subType: true, occurredAt: true },
+        orderBy: { occurredAt: "asc", id: "asc" },
+      },
+    },
+  })
+  .prepare("message_with_events")
 
-  const timeline = await db
-    .select({
-      id: events.id,
-      type: events.type,
-      bounceType: events.bounceType,
-      subType: events.subType,
-      occurredAt: events.occurredAt,
-    })
-    .from(events)
-    .where(eq(events.messageId, id))
-    .orderBy(events.occurredAt, events.id)
-  return { ...message, events: timeline }
+export async function findMessageWithEvents({ workspaceId, id }: WorkspaceRecordKey) {
+  return await MESSAGE_WITH_EVENTS.execute({ workspaceId, id })
 }

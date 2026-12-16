@@ -1,2 +1,2 @@
 *.gen.ts linguist-generated=true
-packages/database/drizzle/meta/*.json linguist-generated=true
+packages/database/drizzle/*/snapshot.json linguist-generated=true

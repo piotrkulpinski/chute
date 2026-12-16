@@ -17,7 +17,7 @@ import {
   boolean,
   jsonb,
   pgEnum,
-  pgTable,
+  snakeCase,
   text,
   timestamp,
   unique,
@@ -37,8 +37,8 @@ const bytes = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
   },
 })
 
-function instant(name: string) {
-  return timestamp(name, { withTimezone: true, precision: 3 })
+function instant() {
+  return timestamp({ withTimezone: true, precision: 3 })
 }
 
 export const blockKind = pgEnum("block_kind", ["address", "domain"])
@@ -100,61 +100,61 @@ export const subscriptionSource = pgEnum("subscription_source", [
 ])
 export const stream = pgEnum("stream", ["transactional", "marketing"])
 
-export const users = pgTable(
+export const users = snakeCase.table(
   "users",
   {
     id: primaryId("User"),
-    name: text("name").notNull(),
-    email: text("email").notNull(),
-    emailVerified: boolean("email_verified").notNull().default(false),
-    image: text("image"),
+    name: text().notNull(),
+    email: text().notNull(),
+    emailVerified: boolean().notNull().default(false),
+    image: text(),
     // Set once the person confirmed a code from their authenticator app. Every session needs it.
-    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    twoFactorEnabled: boolean().notNull().default(false),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
   },
   table => [uniqueIndex("users_email_key").on(table.email)],
 )
 
-export const accounts = pgTable(
+export const accounts = snakeCase.table(
   "accounts",
   {
     id: primaryId("Account"),
-    userId: text("user_id")
+    userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    accountId: text("account_id").notNull(),
-    providerId: text("provider_id").notNull(),
-    accessToken: text("access_token"),
-    refreshToken: text("refresh_token"),
-    idToken: text("id_token"),
-    accessTokenExpiresAt: instant("access_token_expires_at"),
-    refreshTokenExpiresAt: instant("refresh_token_expires_at"),
-    scope: text("scope"),
-    password: text("password"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    accountId: text().notNull(),
+    providerId: text().notNull(),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: instant(),
+    refreshTokenExpiresAt: instant(),
+    scope: text(),
+    password: text(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
   },
   table => [index("accounts_user_id_idx").on(table.userId)],
 )
 
-export const sessions = pgTable(
+export const sessions = snakeCase.table(
   "sessions",
   {
     id: primaryId("Session"),
-    userId: text("user_id")
+    userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    token: text("token").notNull(),
-    expiresAt: instant("expires_at").notNull(),
-    ipAddress: text("ip_address"),
-    userAgent: text("user_agent"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    token: text().notNull(),
+    expiresAt: instant().notNull(),
+    ipAddress: text(),
+    userAgent: text(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
   },
@@ -164,73 +164,73 @@ export const sessions = pgTable(
   ],
 )
 
-export const twoFactors = pgTable(
+export const twoFactors = snakeCase.table(
   "two_factors",
   {
     id: primaryId("TwoFactor"),
-    secret: text("secret").notNull(),
-    backupCodes: text("backup_codes").notNull(),
-    userId: text("user_id")
+    secret: text().notNull(),
+    backupCodes: text().notNull(),
+    userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    verified: boolean("verified").default(true),
-    failedVerificationCount: integer("failed_verification_count").default(0),
-    lockedUntil: instant("locked_until"),
+    verified: boolean().default(true),
+    failedVerificationCount: integer().default(0),
+    lockedUntil: instant(),
   },
   table => [uniqueIndex("two_factors_user_id_key").on(table.userId)],
 )
 
-export const verifications = pgTable(
+export const verifications = snakeCase.table(
   "verifications",
   {
     id: primaryId("Verification"),
-    identifier: text("identifier").notNull(),
-    value: text("value").notNull(),
-    expiresAt: instant("expires_at").notNull(),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: instant().notNull(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
   },
   table => [index("verifications_identifier_idx").on(table.identifier)],
 )
 
-export const workspaces = pgTable(
+export const workspaces = snakeCase.table(
   "workspaces",
   {
     id: primaryId("Workspace"),
-    name: text("name").notNull(),
+    name: text().notNull(),
     // Unique and URL-safe (`@chute/core/workspaces`), so an agent can name a workspace by it.
-    slug: text("slug").notNull(),
+    slug: text().notNull(),
     // The host that serves the recipient-facing pages and links, such as `email.example.com`.
-    publicDomain: text("public_domain"),
+    publicDomain: text(),
     // The host that serves the marketing stream's pages and links (one-click unsubscribe,
     // preferences, web version, click redirect), such as `news.example.com`. It reaches the same
     // public routes as `publicDomain`, and no host may belong to two workspaces.
-    marketingDomain: text("marketing_domain"),
+    marketingDomain: text(),
     // Where a confirmed double opt-in link sends the person, such as the app's thank-you page.
     // Without one, the public domain shows its own confirmation page.
-    confirmRedirectUrl: text("confirm_redirect_url"),
+    confirmRedirectUrl: text(),
     // The sender identity per stream, as a full `From` value (`Name <hello@example.com>`).
-    transactionalFrom: text("transactional_from"),
-    transactionalReplyTo: text("transactional_reply_to"),
-    marketingFrom: text("marketing_from"),
-    marketingReplyTo: text("marketing_reply_to"),
+    transactionalFrom: text(),
+    transactionalReplyTo: text(),
+    marketingFrom: text(),
+    marketingReplyTo: text(),
     // The switcher prefers the uploaded icon over the sender's favicon.
-    icon: bytes("icon"),
-    favicon: bytes("favicon"),
+    icon: bytes(),
+    favicon: bytes(),
     // The name, logo, accent color and footer address the workspace's email layout shows, read
     // with `readWorkspaceBranding` from `@chute/core/workspaces`.
-    branding: jsonb("branding").$type<WorkspaceBranding>(),
+    branding: jsonb().$type<WorkspaceBranding>(),
     // Signs the links in the workspace's emails, such as a confirmation link. Generated by
     // Postgres from two random UUIDs, 64 hex characters. Every query leaves it out unless it asks.
-    tokenSecret: text("token_secret")
+    tokenSecret: text()
       .notNull()
       .default(sql`replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')`),
     // Which layout in `@chute/layouts` renders this workspace's broadcasts.
-    layoutKey: text("layout_key"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    layoutKey: text(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
   },
@@ -241,25 +241,25 @@ export const workspaces = pgTable(
   ],
 )
 
-export const domains = pgTable(
+export const domains = snakeCase.table(
   "domains",
   {
     id: primaryId("Domain"),
     // The domain as SES knows it, such as `example.com`.
-    name: text("name").notNull(),
-    stream: stream("stream").notNull(),
-    identityStatus: verificationStatus("identity_status").notNull().default("not_started"),
-    dkimStatus: verificationStatus("dkim_status").notNull().default("not_started"),
-    mailFromDomain: text("mail_from_domain"),
-    mailFromStatus: verificationStatus("mail_from_status").notNull().default("not_started"),
+    name: text().notNull(),
+    stream: stream().notNull(),
+    identityStatus: verificationStatus().notNull().default("not_started"),
+    dkimStatus: verificationStatus().notNull().default("not_started"),
+    mailFromDomain: text(),
+    mailFromStatus: verificationStatus().notNull().default("not_started"),
     // The records to publish, as `{ type, name, value }` objects.
-    dnsRecords: jsonb("dns_records").$type<Record<string, unknown>[]>().notNull().default([]),
-    lastCheckedAt: instant("last_checked_at"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    dnsRecords: jsonb().$type<Record<string, unknown>[]>().notNull().default([]),
+    lastCheckedAt: instant(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -272,27 +272,27 @@ export const domains = pgTable(
   ],
 )
 
-export const apiKeys = pgTable(
+export const apiKeys = snakeCase.table(
   "api_keys",
   {
     id: primaryId("ApiKey"),
-    name: text("name").notNull(),
-    keyHash: text("key_hash").notNull(),
+    name: text().notNull(),
+    keyHash: text().notNull(),
     // The token's last four characters, so a list can tell keys apart without exposing them.
-    keyHint: text("key_hint").notNull(),
+    keyHint: text().notNull(),
     // What the key may do, from `API_KEY_SCOPES` in `@chute/core/api-keys`. Strings rather than
     // a Postgres enum, since a scope such as `broadcasts:draft` is no valid enum name.
-    scopes: text("scopes").array().notNull(),
-    lastUsedAt: instant("last_used_at"),
+    scopes: text().array().notNull(),
+    lastUsedAt: instant(),
     // Set when the key is revoked. A revoked key authenticates nothing and stays listed.
-    revokedAt: instant("revoked_at"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    workspaceId: text("workspace_id")
+    revokedAt: instant(),
+    createdAt: instant().notNull().defaultNow(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // Null for a key the seed script made, or once its author's account is deleted. The key
     // belongs to the workspace and keeps working either way.
-    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdById: text().references(() => users.id, { onDelete: "set null" }),
   },
   table => [
     uniqueIndex("api_keys_key_hash_key").on(table.keyHash),
@@ -300,19 +300,19 @@ export const apiKeys = pgTable(
   ],
 )
 
-export const blocks = pgTable(
+export const blocks = snakeCase.table(
   "blocks",
   {
     id: primaryId("Block"),
-    action: blockAction("action").notNull().default("block"),
-    kind: blockKind("kind").notNull(),
+    action: blockAction().notNull().default("block"),
+    kind: blockKind().notNull(),
     // A normalized address (`normalizeEmail`) or a lowercased domain.
-    value: text("value").notNull(),
+    value: text().notNull(),
     // Why it was blocked, in the words of whoever added it.
-    note: text("note"),
-    createdAt: instant("created_at").notNull().defaultNow(),
+    note: text(),
+    createdAt: instant().notNull().defaultNow(),
     // The person who added it. Null for an API key, or once that account is deleted.
-    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdById: text().references(() => users.id, { onDelete: "set null" }),
   },
   table => [
     uniqueIndex("blocks_action_kind_value_key").on(table.action, table.kind, table.value),
@@ -321,51 +321,51 @@ export const blocks = pgTable(
   ],
 )
 
-export const disposableDomains = pgTable(
+export const disposableDomains = snakeCase.table(
   "disposable_domains",
   {
     id: primaryId("DisposableDomain"),
     // Lowercased, such as `mailinator.com`.
-    domain: text("domain").notNull(),
-    createdAt: instant("created_at").notNull().defaultNow(),
+    domain: text().notNull(),
+    createdAt: instant().notNull().defaultNow(),
   },
   table => [uniqueIndex("disposable_domains_domain_key").on(table.domain)],
 )
 
-export const mailHostChecks = pgTable(
+export const mailHostChecks = snakeCase.table(
   "mail_host_checks",
   {
     id: primaryId("MailHostCheck"),
     // Lowercased, such as `example.com`.
-    domain: text("domain").notNull(),
+    domain: text().notNull(),
     // Whether the domain has an MX record, or an A or AAAA record to fall back on, and no null MX.
-    hasMailHost: boolean("has_mail_host").notNull(),
-    checkedAt: instant("checked_at").notNull(),
+    hasMailHost: boolean().notNull(),
+    checkedAt: instant().notNull(),
   },
   table => [uniqueIndex("mail_host_checks_domain_key").on(table.domain)],
 )
 
-export const contacts = pgTable(
+export const contacts = snakeCase.table(
   "contacts",
   {
     id: primaryId("Contact"),
     // Normalized with `normalizeEmail` from `@chute/core/email`.
-    email: text("email").notNull(),
-    firstName: text("first_name"),
-    lastName: text("last_name"),
-    status: contactStatus("status").notNull().default("active"),
+    email: text().notNull(),
+    firstName: text(),
+    lastName: text(),
+    status: contactStatus().notNull().default("active"),
     // Values keyed by the name of a `ContactProperty` of the workspace, checked against it on
     // every write (`@chute/core/contact-properties`). A date is a full ISO 8601 string in UTC.
-    properties: jsonb("properties").$type<ContactProperties>().notNull().default({}),
+    properties: jsonb().$type<ContactProperties>().notNull().default({}),
     // Where the contact came from, such as `newsletter-form` or `import`. Set when the contact is
     // created and kept after.
-    source: text("source"),
-    lastClickedAt: instant("last_clicked_at"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    source: text(),
+    lastClickedAt: instant(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -382,23 +382,23 @@ export const contacts = pgTable(
   ],
 )
 
-export const contactProperties = pgTable(
+export const contactProperties = snakeCase.table(
   "contact_properties",
   {
     id: primaryId("ContactProperty"),
     // The key in `properties`, from `isContactPropertyName` in `@chute/core/contact-properties`.
     // Fixed once created, as is the type, since stored values are keyed and typed by them.
-    name: text("name").notNull(),
-    type: contactPropertyType("type").notNull(),
+    name: text().notNull(),
+    type: contactPropertyType().notNull(),
     // How the web app names the property.
-    label: text("label").notNull(),
+    label: text().notNull(),
     // The allowed values of an `enum` property, in the order a menu lists them. Empty otherwise.
-    options: text("options").array().notNull(),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    options: text().array().notNull(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -407,26 +407,26 @@ export const contactProperties = pgTable(
   ],
 )
 
-export const topics = pgTable(
+export const topics = snakeCase.table(
   "topics",
   {
     id: primaryId("Topic"),
     // How the API and the apps name the topic. Fixed once created, since sends name it.
-    key: text("key").notNull(),
-    name: text("name").notNull(),
-    description: text("description"),
-    kind: topicKind("kind").notNull(),
+    key: text().notNull(),
+    name: text().notNull(),
+    description: text(),
+    kind: topicKind().notNull(),
     // Whether a contact without a subscription row counts as subscribed. False makes the topic
     // opt-in: the contact must subscribe first.
-    defaultSubscribed: boolean("default_subscribed").notNull().default(false),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    defaultSubscribed: boolean().notNull().default(false),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
     // Set when a person deletes the topic. A deleted topic is hidden and keeps its key and its
     // subscriptions, so a new topic can never take the key and reset everyone's choices.
-    deletedAt: instant("deleted_at"),
-    workspaceId: text("workspace_id")
+    deletedAt: instant(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -436,20 +436,20 @@ export const topics = pgTable(
   ],
 )
 
-export const subscriptions = pgTable(
+export const subscriptions = snakeCase.table(
   "subscriptions",
   {
     id: primaryId("Subscription"),
-    status: subscriptionStatus("status").notNull(),
-    source: subscriptionSource("source").notNull(),
+    status: subscriptionStatus().notNull(),
+    source: subscriptionSource().notNull(),
     // When the status last changed. A write that repeats the status leaves it.
-    changedAt: instant("changed_at").notNull().defaultNow(),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    workspaceId: text("workspace_id")
+    changedAt: instant().notNull().defaultNow(),
+    createdAt: instant().notNull().defaultNow(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    contactId: text("contact_id").notNull(),
-    topicId: text("topic_id").notNull(),
+    contactId: text().notNull(),
+    topicId: text().notNull(),
   },
   table => [
     foreignKey({
@@ -470,31 +470,31 @@ export const subscriptions = pgTable(
 
 // Drizzle Kit omits the column list on SET NULL. The migration names only the
 // optional id so deleting a parent never clears the required workspace id.
-export const consents = pgTable(
+export const consents = snakeCase.table(
   "consents",
   {
     id: primaryId("Consent"),
     // The address the request named, normalized with `normalizeEmail`. Kept when the contact is
     // deleted, so the record still says whose request it was.
-    email: text("email").notNull(),
-    method: consentMethod("method").notNull(),
+    email: text().notNull(),
+    method: consentMethod().notNull(),
     // The keys of the topics the request named, as they were when it arrived.
-    topicKeys: text("topic_keys").array().notNull(),
+    topicKeys: text().array().notNull(),
     // The address, browser and page the request came from, as the app reported them.
-    ipAddress: text("ip_address"),
-    userAgent: text("user_agent"),
-    pageUrl: text("page_url"),
-    requestedAt: instant("requested_at").notNull().defaultNow(),
+    ipAddress: text(),
+    userAgent: text(),
+    pageUrl: text(),
+    requestedAt: instant().notNull().defaultNow(),
     // When Chute queued the confirmation email. Null for a double opt-in request that went over
     // the per-address limit, which is kept as evidence but mailed nothing, and for other methods.
-    emailedAt: instant("emailed_at"),
+    emailedAt: instant(),
     // When the contact confirmed. Null while a double opt-in request waits for its link.
-    confirmedAt: instant("confirmed_at"),
-    workspaceId: text("workspace_id")
+    confirmedAt: instant(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // Null once the contact is deleted, such as a pending contact that never confirmed.
-    contactId: text("contact_id"),
+    contactId: text(),
   },
   table => [
     foreignKey({
@@ -507,26 +507,26 @@ export const consents = pgTable(
   ],
 )
 
-export const segments = pgTable(
+export const segments = snakeCase.table(
   "segments",
   {
     id: primaryId("Segment"),
-    name: text("name").notNull(),
-    description: text("description"),
+    name: text().notNull(),
+    description: text(),
     // The tree of conditions, a `SegmentFilter` from `@chute/core/segments`. Checked against the
     // property schema and the topics on every write and again on every count, since a property
     // or a topic it names may be gone since.
-    filter: jsonb("filter").$type<SegmentFilter>().notNull(),
+    filter: jsonb().$type<SegmentFilter>().notNull(),
     // The order the segment lists its contacts in. Null lists the newest signups first.
-    sortField: segmentSortField("sort_field"),
-    sortDirection: segmentSortDirection("sort_direction"),
+    sortField: segmentSortField(),
+    sortDirection: segmentSortDirection(),
     // How many contacts the segment keeps, the first in its order. Null keeps every match.
-    limit: integer("limit"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    limit: integer(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
@@ -536,57 +536,57 @@ export const segments = pgTable(
   ],
 )
 
-export const broadcasts = pgTable(
+export const broadcasts = snakeCase.table(
   "broadcasts",
   {
     id: primaryId("Broadcast"),
-    subject: text("subject").notNull(),
+    subject: text().notNull(),
     // The line an inbox shows after the subject.
-    preheader: text("preheader"),
+    preheader: text(),
     // Markdown with blocks (button, image, tool card), as `@chute/core/broadcasts` reads it.
-    body: text("body").notNull(),
-    status: broadcastStatus("status").notNull().default("draft"),
+    body: text().notNull(),
+    status: broadcastStatus().notNull().default("draft"),
     // When to send. Null sends as soon as it is approved.
-    scheduledAt: instant("scheduled_at"),
+    scheduledAt: instant(),
     // The most recipients this send reaches, for a warm-up. Null sends to everyone it selects.
-    warmupCap: integer("warmup_cap"),
+    warmupCap: integer(),
     // The segment that narrows the topic's subscribers. A plain id rather than a relation, so
     // deleting a segment never quietly widens an approved broadcast to the whole topic: the sender
     // pauses a broadcast whose segment is gone. Null sends to every subscriber of the topic.
-    segmentId: text("segment_id"),
-    approvedAt: instant("approved_at"),
-    cancelledAt: instant("cancelled_at"),
+    segmentId: text(),
+    approvedAt: instant(),
+    cancelledAt: instant(),
     // Why it paused, for a person to read. Null in every other status.
-    statusReason: text("status_reason"),
+    statusReason: text(),
     // The copy as it went out, rendered once when its recipients were frozen. Each reader's copy
     // fills `{{unsubscribe_url}}` with their own link. Null until then.
-    html: text("html"),
-    text: text("text"),
+    html: text(),
+    text: text(),
     // The content links of the copy, in the order their redirect tokens number them. Each copy
     // links to `/click/<token>` on the marketing domain instead, and the redirect forwards only to
     // a URL listed here. A later cohort appends, so a number never changes once a copy carries it.
-    links: text("links").array().notNull().default([]),
+    links: text().array().notNull().default([]),
     // How many recipients were frozen, one message each.
-    recipientCount: integer("recipient_count"),
+    recipientCount: integer(),
     // When its recipients were frozen and the first copy queued.
-    startedAt: instant("started_at"),
+    startedAt: instant(),
     // When its last copy left the queue.
-    sentAt: instant("sent_at"),
+    sentAt: instant(),
     // The safety stop counts only the copies sent since then. A person's resume sets it when the
     // rates are past the stop's lines, so a stop they overrode does not fire again on the same
     // copies. Null counts every copy.
-    safetyStopFrom: instant("safety_stop_from"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    safetyStopFrom: instant(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // The marketing topic whose subscribers get it. Required before it is scheduled.
-    topicId: text("topic_id"),
+    topicId: text(),
     // The person who approved it. Null until then, or once their account is deleted.
-    approvedById: text("approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedById: text().references(() => users.id, { onDelete: "set null" }),
   },
   table => [
     unique("broadcasts_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -608,47 +608,47 @@ export const broadcasts = pgTable(
   ],
 )
 
-export const messages = pgTable(
+export const messages = snakeCase.table(
   "messages",
   {
     id: primaryId("Message"),
-    stream: stream("stream").notNull(),
+    stream: stream().notNull(),
     // The recipient's address, normalized with `normalizeEmail` from `@chute/core/email`.
-    to: text("to").notNull(),
+    to: text().notNull(),
     // The recipient's display name exactly as the `To` header carried it, such as an RFC 2047
     // encoded word (`=?UTF-8?B?6JKL?=`), which is case-sensitive. Null for a bare address.
-    toName: text("to_name"),
-    from: text("from").notNull(),
-    replyTo: text("reply_to"),
-    subject: text("subject").notNull(),
-    html: text("html"),
-    text: text("text"),
+    toName: text(),
+    from: text().notNull(),
+    replyTo: text(),
+    subject: text().notNull(),
+    html: text(),
+    text: text(),
     // The sending app's name for the template, such as `password-reset`.
-    templateKey: text("template_key"),
+    templateKey: text(),
     // The caller's key for this send. A repeated key returns the existing message.
-    dedupeKey: text("dedupe_key"),
-    status: messageStatus("status").notNull().default("queued"),
-    statusReason: text("status_reason"),
+    dedupeKey: text(),
+    status: messageStatus().notNull().default("queued"),
+    statusReason: text(),
     // Set on a `skipped` message, for an app to act on. `statusReason` says it for a person.
-    skipReason: skipReason("skip_reason"),
+    skipReason: skipReason(),
     // Set on a `failed` message that Chute refused before sending, for an app to act on.
-    rejectReason: rejectReason("reject_reason"),
-    sesMessageId: text("ses_message_id"),
-    attempts: integer("attempts").notNull().default(0),
-    sentAt: instant("sent_at"),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    updatedAt: instant("updated_at")
+    rejectReason: rejectReason(),
+    sesMessageId: text(),
+    attempts: integer().notNull().default(0),
+    sentAt: instant(),
+    createdAt: instant().notNull().defaultNow(),
+    updatedAt: instant()
       .notNull()
       .$onUpdate(() => new Date()),
-    workspaceId: text("workspace_id")
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    contactId: text("contact_id"),
+    contactId: text(),
     // The topic the send named. Null for a send without one.
-    topicId: text("topic_id"),
+    topicId: text(),
     // The broadcast this copy belongs to. Its bodies stay on the broadcast, so `html` and `text`
     // are null here.
-    broadcastId: text("broadcast_id"),
+    broadcastId: text(),
   },
   table => [
     unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
@@ -689,27 +689,27 @@ export const messages = pgTable(
   ],
 )
 
-export const events = pgTable(
+export const events = snakeCase.table(
   "events",
   {
     id: primaryId("Event"),
-    type: eventType("type").notNull(),
+    type: eventType().notNull(),
     // The stream whose SES account reported the event: the queue it arrived on.
-    stream: stream("stream").notNull(),
-    bounceType: bounceType("bounce_type"),
+    stream: stream().notNull(),
+    bounceType: bounceType(),
     // SES's finer reason, such as `NoEmail` for a bounce or `abuse` for a complaint.
-    subType: text("sub_type"),
+    subType: text(),
     // The id the source gave the event, so a duplicate delivery of it is stored once.
-    externalId: text("external_id").notNull(),
+    externalId: text().notNull(),
     // The event as received.
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
-    occurredAt: instant("occurred_at").notNull(),
-    createdAt: instant("created_at").notNull().defaultNow(),
-    workspaceId: text("workspace_id")
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    occurredAt: instant().notNull(),
+    createdAt: instant().notNull().defaultNow(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    messageId: text("message_id").notNull(),
-    contactId: text("contact_id"),
+    messageId: text().notNull(),
+    contactId: text(),
   },
   table => [
     foreignKey({
@@ -728,27 +728,27 @@ export const events = pgTable(
   ],
 )
 
-export const suppressions = pgTable(
+export const suppressions = snakeCase.table(
   "suppressions",
   {
     id: primaryId("Suppression"),
     // Normalized with `normalizeEmail` from `@chute/core/email`.
-    email: text("email").notNull(),
-    reason: suppressionReason("reason").notNull(),
+    email: text().notNull(),
+    reason: suppressionReason().notNull(),
     // Where an address added through the API came from, in the caller's words.
-    note: text("note"),
-    createdAt: instant("created_at").notNull().defaultNow(),
+    note: text(),
+    createdAt: instant().notNull().defaultNow(),
     // Null for an account-wide suppression. A partial unique index in the migration keeps one
     // account-wide row per address, since Postgres counts nulls as distinct in the unique below.
-    workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
     // The workspace whose email bounced or complained, or that reported the address through the
     // API. Null once that workspace is deleted: an account-wide bounce outlives the workspace
     // that found it.
-    sourceWorkspaceId: text("source_workspace_id").references(() => workspaces.id, {
+    sourceWorkspaceId: text().references(() => workspaces.id, {
       onDelete: "set null",
     }),
     // The SES bounce or complaint that added or last raised it. Null for a manual or API one.
-    eventId: text("event_id").references(() => events.id, { onDelete: "set null" }),
+    eventId: text().references(() => events.id, { onDelete: "set null" }),
   },
   table => [
     uniqueIndex("suppressions_workspace_id_email_key").on(table.workspaceId, table.email),
@@ -762,22 +762,22 @@ export const suppressions = pgTable(
   ],
 )
 
-export const suppressionRemovals = pgTable(
+export const suppressionRemovals = snakeCase.table(
   "suppression_removals",
   {
     id: primaryId("SuppressionRemoval"),
     // The address that was suppressed, normalized like the suppression's.
-    email: text("email").notNull(),
+    email: text().notNull(),
     // Why the address was suppressed.
-    suppressionReason: suppressionReason("suppression_reason").notNull(),
-    suppressedAt: instant("suppressed_at").notNull(),
+    suppressionReason: suppressionReason().notNull(),
+    suppressedAt: instant().notNull(),
     // Why the person removed it, in their words. Required.
-    note: text("note").notNull(),
-    createdAt: instant("created_at").notNull().defaultNow(),
+    note: text().notNull(),
+    createdAt: instant().notNull().defaultNow(),
     // Null when the suppression was account-wide.
-    workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    workspaceId: text().references(() => workspaces.id, { onDelete: "cascade" }),
     // The person who removed it. Null once that account is deleted.
-    removedById: text("removed_by_id").references(() => users.id, { onDelete: "set null" }),
+    removedById: text().references(() => users.id, { onDelete: "set null" }),
   },
   table => [
     index("suppression_removals_workspace_id_created_at_idx").on(
@@ -788,40 +788,40 @@ export const suppressionRemovals = pgTable(
   ],
 )
 
-export const sesAccountSnapshots = pgTable(
+export const sesAccountSnapshots = snakeCase.table(
   "ses_account_snapshots",
   {
     id: primaryId("SesAccountSnapshot"),
-    stream: stream("stream").notNull(),
+    stream: stream().notNull(),
     // The AWS region the account was read in.
-    region: text("region").notNull(),
-    sendingEnabled: boolean("sending_enabled").notNull(),
-    productionAccessEnabled: boolean("production_access_enabled").notNull(),
-    enforcementStatus: sesEnforcementStatus("enforcement_status").notNull(),
+    region: text().notNull(),
+    sendingEnabled: boolean().notNull(),
+    productionAccessEnabled: boolean().notNull(),
+    enforcementStatus: sesEnforcementStatus().notNull(),
     // The most emails the account may send in 24 hours.
-    max24HourSend: doublePrecision("max24_hour_send").notNull(),
+    max24HourSend: doublePrecision().notNull(),
     // The most emails the account may send per second.
-    maxSendRate: doublePrecision("max_send_rate").notNull(),
-    sentLast24Hours: doublePrecision("sent_last24_hours").notNull(),
-    checkedAt: instant("checked_at").notNull().defaultNow(),
+    maxSendRate: doublePrecision().notNull(),
+    sentLast24Hours: doublePrecision().notNull(),
+    checkedAt: instant().notNull().defaultNow(),
   },
   table => [index("ses_account_snapshots_stream_checked_at_idx").on(table.stream, table.checkedAt)],
 )
 
-export const rateAlerts = pgTable(
+export const rateAlerts = snakeCase.table(
   "rate_alerts",
   {
     id: primaryId("RateAlert"),
-    stream: stream("stream").notNull(),
-    metric: rateMetric("metric").notNull(),
+    stream: stream().notNull(),
+    metric: rateMetric().notNull(),
     // The rate that opened the alert, as a fraction.
-    rate: doublePrecision("rate").notNull(),
-    sends: integer("sends").notNull(),
-    openedAt: instant("opened_at").notNull().defaultNow(),
+    rate: doublePrecision().notNull(),
+    sends: integer().notNull(),
+    openedAt: instant().notNull().defaultNow(),
     // When the alert reached its channels. Null while every post has failed, so the next check retries.
-    notifiedAt: instant("notified_at"),
-    resolvedAt: instant("resolved_at"),
-    workspaceId: text("workspace_id")
+    notifiedAt: instant(),
+    resolvedAt: instant(),
+    workspaceId: text()
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },

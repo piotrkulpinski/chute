@@ -4,7 +4,7 @@ The application uses Drizzle with the `pg` driver. Bun loads the root `.env` for
 
 ## What lives here
 
-- `src/schema.ts` defines the tables, enums, indexes and constraints. Use plural snake_case table names, snake_case columns and camelCase TypeScript fields. Use `instant` for timestamps.
+- `src/schema.ts` defines the tables, enums, indexes and constraints. Pass plural snake_case table names to `snakeCase.table`. It maps camelCase TypeScript fields to snake_case columns. Use `instant` for timestamps.
 - `src/ids.ts` defines the prefix of each primary key. Use `primaryId` on every table, including the Better Auth tables.
 - Workspace queries return the explicit public selection in `src/workspaces.ts`. Only the signing code reads the secret. Only the image route reads image bytes.
 - `src/workspaces.ts` and `src/api-keys.ts`: the queries for workspaces and API keys. The rules they apply (slug format, scopes, token hashing) live in `@chute/core`, which cannot import this package.
@@ -19,9 +19,9 @@ The application uses Drizzle with the `pg` driver. Bun loads the root `.env` for
 
 ## Migrations
 
-1. Edit the schema and run `bun run db:generate`. Review the SQL and commit the files in `drizzle/`, including the metadata.
+1. Edit the schema and run `bun run db:generate`. Review `migration.sql` and commit its timestamped folder in `drizzle/`, including `snapshot.json`.
 2. Run `bun run db:deploy` on an isolated local database. The default Compose database is shared by all worktrees. Never reset it, run `drizzle-kit push`, or apply schema changes to a database another checkout still uses.
-3. Run the tests on the migrated database. CI compares the migrated database with the schema that Drizzle Kit exports.
+3. Run the tests on the migrated database. CI runs `drizzle-kit check` and compares the migrated database with the schema that Drizzle Kit exports.
 
 A relation within a workspace includes the workspace id in its foreign key. For optional relations, add the column list to the generated SQL, for example `ON DELETE SET NULL (contact_id)`. Drizzle Kit omits the list and would clear the required workspace id too. A broadcast keeps its segment id after segment deletion so a missing segment pauses delivery.
 

@@ -33,7 +33,7 @@ packages/
 
 ## Tech stack
 
-Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 17 with Drizzle ORM and `pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
+Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 18.7 with Drizzle ORM and `pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
 
 ## Commands
 
@@ -49,7 +49,7 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 ### Docker Compose
 
-`docker-compose.yml` runs Postgres 17 at `localhost:6970` (user, password and database `chute`). It pins `name: chute` and the container name, so every worktree shares one stack and one volume, and a migration you apply is visible to every other agent. Never run `docker compose down -v`: it deletes everyone's data. A taken port usually means the stack is already running. Copy `.env.example` to `.env` for local values. Local settings belong in that root `.env`, which the apps read themselves: Turborepo passes a variable exported in the shell to the dev servers only when `turbo.json` lists it under `passThroughEnv`.
+`docker-compose.yml` runs Postgres 18.7 at `localhost:6970` (user, password and database `chute`). It pins `name: chute` and the container name, so every worktree shares one stack and one volume, and a migration you apply is visible to every other agent. Never run `docker compose down -v`: it deletes everyone's data. A taken port usually means the stack is already running. Copy `.env.example` to `.env` for local values. Local settings belong in that root `.env`, which the apps read themselves: Turborepo passes a variable exported in the shell to the dev servers only when `turbo.json` lists it under `passThroughEnv`.
 
 ### Production image
 

@@ -67,16 +67,34 @@ export function toContact(contact: StoredContact) {
 /** A contact as every query answers it, with its properties as a plain object. */
 export type Contact = ReturnType<typeof toContact>
 
-function buildContactWhere({ workspaceId, contact }: ContactKey) {
-  return and(
-    eq(contacts.workspaceId, workspaceId),
-    contact.includes("@") ? eq(contacts.email, normalizeEmail(contact)) : eq(contacts.id, contact),
-  )
+function getContactLookup(contact: string) {
+  return contact.includes("@")
+    ? { field: "email" as const, value: normalizeEmail(contact) }
+    : { field: "id" as const, value: contact }
 }
 
-export async function findContact(key: ContactKey) {
-  const [contact] = await db.select().from(contacts).where(buildContactWhere(key))
-  return contact ? toContact(contact) : undefined
+function prepareContactLookup(field: "email" | "id") {
+  return db
+    .select()
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.workspaceId, sql.placeholder("workspaceId")),
+        eq(contacts[field], sql.placeholder("value")),
+      ),
+    )
+    .prepare(`contact_by_${field}`)
+}
+
+const CONTACT_LOOKUPS = {
+  email: prepareContactLookup("email"),
+  id: prepareContactLookup("id"),
+}
+
+export async function findContact({ workspaceId, contact }: ContactKey) {
+  const { field, value } = getContactLookup(contact)
+  const [row] = await CONTACT_LOOKUPS[field].execute({ workspaceId, value })
+  return row ? toContact(row) : undefined
 }
 
 /** The workspace's contacts for these addresses, in the order asked. Unknown addresses are left out. */
@@ -301,7 +319,11 @@ export async function upsertContacts(workspaceId: string, inputs: readonly Conta
 
 /** Deletes a contact of the workspace. Its messages stay, unlinked. Undefined when it is gone. */
 export async function deleteContact(key: ContactKey) {
-  const [contact] = await db.delete(contacts).where(buildContactWhere(key)).returning()
+  const { field, value } = getContactLookup(key.contact)
+  const [contact] = await db
+    .delete(contacts)
+    .where(and(eq(contacts.workspaceId, key.workspaceId), eq(contacts[field], value)))
+    .returning()
   return contact ? toContact(contact) : undefined
 }
 

@@ -575,12 +575,14 @@ describe.skipIf(skipWithoutPostgres)("findMessageWithEvents", () => {
       status: "bounced",
       events: [
         { type: "bounce", bounceType: "permanent", occurredAt: new Date("2026-11-02T10:05:00Z") },
-        { type: "delivery", occurredAt: new Date("2026-11-02T10:01:00Z") },
+        { type: "delivery", occurredAt: new Date("2026-11-02T10:01:00.123Z") },
       ],
     })
 
     const found = await findMessageWithEvents({ workspaceId: fixture.workspace.id, id: message.id })
     expect(found?.html).toBe("<p>Hello</p>")
+    expect(found?.events[0]?.occurredAt).toEqual(new Date("2026-11-02T10:01:00.123Z"))
+    expect(found?.events[0]).not.toHaveProperty("payload")
     expect(found?.events.map(event => [event.type, event.bounceType])).toEqual([
       ["delivery", null],
       ["bounce", "permanent"],

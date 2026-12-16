@@ -17,7 +17,7 @@ bun run dev
 
 Before `bun run db:seed`, set `BETTER_AUTH_SECRET` in `.env` to the output of `openssl rand -base64 32`.
 
-- `docker compose up -d` starts Postgres 17 on `localhost:6970`.
+- `docker compose up -d` starts Postgres 18.7 on `localhost:6970`.
 - `bun run db:seed` creates a local workspace and an API key, and prints the key once. It also creates the demo account (`demo@example.com`, password `demo1234`) with two-factor sign-in already set up, and prints its authenticator link and a current code.
 - `bun run db:seed:demo` recreates only the demo account and prints a fresh code.
 - `bun run db:seed:messages` adds 90 days of made-up mail, so the overview and the messages log have something to show.
@@ -51,16 +51,24 @@ The tests need the local Postgres. CI runs the same set against a Postgres servi
 
 ## Database migrations
 
-Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup. The initial migration expects an empty application schema. For a database created before Drizzle, run the separate conversion script before starting the new image. The script lives outside this repository.
+Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup.
 
-For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its metadata together.
+For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its snapshot together.
+
+### Upgrading from PostgreSQL 17
+
+Stop Chute and all other writers. Back up the entire database with `pg_dump -Fc`, including the job queue. Keep the old volume intact. PostgreSQL 18 cannot use PostgreSQL 17 data files.
+
+Set `POSTGRES_VOLUME` to a new volume name and start only the `postgres` service. Restore the dump into the empty database with `pg_restore --exit-on-error --no-owner`. For a database created before Drizzle, run the separate conversion script outside this repository. Check the message counts and queued jobs before starting Chute. Keep the volume setting for future deployments.
+
+Before Chute resumes writes, you can roll back by starting the old images with the old volume. After writes resume, reconcile new messages and jobs before rolling back.
 
 ## Deployment
 
 Chute runs as one Dokploy compose, [`docker-compose.prod.yml`](docker-compose.prod.yml), with two services:
 
 - `chute` is built from [`apps/api/Dockerfile`](apps/api/Dockerfile). One Bun process serves the API, the MCP server, the job workers, the SES event consumer and the built web app. At boot it applies the committed migrations, then starts listening on port 3000.
-- `postgres` is Postgres 17 with its own volume. Only `chute` can reach it, and no port is published.
+- `postgres` is Postgres 18.7 with its own volume. Only `chute` can reach it, and no port is published.
 
 A person does every step below, in order, by hand. An agent never does them: each one changes the production host, Dokploy, DNS or Cloudflare.
 
