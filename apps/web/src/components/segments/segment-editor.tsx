@@ -8,14 +8,15 @@ import { useSelector } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useAppForm } from "@underpin/ui/app-form"
-import { Card } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
-import { FormSection, FormCard } from "@underpin/ui/form-section"
+import { FormCard } from "@underpin/ui/form-section"
 import { StatStripItem } from "@underpin/ui/stat-strip"
 import { useUnsavedChanges } from "@underpin/ui/unsaved-changes"
 import { formatNumber } from "@underpin/utils"
 import { useMemo } from "react"
 import { toast } from "sonner"
+import { CardMetrics } from "~/components/card-metrics"
 import { SegmentBuilder } from "~/components/segments/segment-builder"
 import { orpc } from "~/lib/api"
 import { contactPropertiesQuery } from "~/lib/contact-properties"
@@ -94,28 +95,31 @@ interface SegmentCountProps {
 /** How many contacts the segment holds now, and how many match before its limit. */
 function SegmentCount({ isPending, matched, count, hasIssues, isError }: SegmentCountProps) {
   if (hasIssues) {
-    return <p className="py-5 text-ink-muted text-sm">Fix the conditions to see the count.</p>
+    return (
+      <CardPanel className="text-ink-muted text-sm">Fix the conditions to see the count.</CardPanel>
+    )
   }
   if (!isPending && (isError || count === undefined || matched === undefined)) {
     return (
-      <p className="py-5 text-ink-muted text-sm">
-        Couldn't count the contacts. Try again in a moment.
-      </p>
+      <CardPanel className="text-ink-muted text-sm">
+        Couldn’t count the contacts. Try again in a moment.
+      </CardPanel>
     )
   }
 
   return (
-    <StatStripItem
-      className="py-5"
-      label="Contacts"
-      value={count ?? 0}
-      loading={isPending}
-      hint={
-        matched !== undefined && count !== undefined && matched > count
-          ? `The first ${formatNumber(count)} of ${formatNumber(matched)} that match.`
-          : undefined
-      }
-    />
+    <CardMetrics>
+      <StatStripItem
+        label="Contacts"
+        value={formatNumber(count ?? 0)}
+        loading={isPending}
+        hint={
+          matched !== undefined && count !== undefined && matched > count
+            ? `The first ${formatNumber(count)} of ${formatNumber(matched)} that match.`
+            : undefined
+        }
+      />
+    </CardMetrics>
   )
 }
 
@@ -290,18 +294,18 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
       </div>
 
       <Card className="lg:sticky lg:top-4">
-        <FormSection
+        <CardHeader
+          size="panel"
           title="Contacts now"
           description="Counted as the conditions stand, saved or not."
-        >
-          <SegmentCount
-            isPending={preview.isPending || (!isSettled && preview.isError)}
-            matched={preview.data?.matched}
-            count={preview.data?.count}
-            hasIssues={issues.length > 0}
-            isError={preview.isError}
-          />
-        </FormSection>
+        />
+        <SegmentCount
+          isPending={preview.isPending || (!isSettled && preview.isError)}
+          matched={preview.data?.matched}
+          count={preview.data?.count}
+          hasIssues={issues.length > 0}
+          isError={preview.isError}
+        />
       </Card>
     </Form>
   )

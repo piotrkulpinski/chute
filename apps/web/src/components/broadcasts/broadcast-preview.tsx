@@ -65,7 +65,7 @@ export function BroadcastPreview({ workspace, content }: BroadcastPreviewProps) 
           </SegmentedControl>
         }
       />
-      <CardPanel className="border-t-0 pt-0">
+      <CardPanel>
         {!canRender && (
           <p className="text-ink-muted text-sm">Write a subject and a body to see them here.</p>
         )}

@@ -1,83 +1,214 @@
+import { getSesAccountStaleAt, SES_ACCOUNT_SYNC_MINUTES } from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { DetailRow } from "@underpin/ui/detail-row"
 import { EmptyState } from "@underpin/ui/empty-state"
+import { Heading } from "@underpin/ui/heading"
+import { InfoIcon } from "@underpin/ui/icons"
+import { InlineAction } from "@underpin/ui/inline-action"
+import { Ping } from "@underpin/ui/ping"
+import { Popover, PopoverContent, PopoverTrigger } from "@underpin/ui/popover"
 import { RelativeTime } from "@underpin/ui/relative-time"
+import { Skeleton } from "@underpin/ui/skeleton"
+import { Stack } from "@underpin/ui/stack"
+import type { Tone } from "@underpin/ui/tone"
+import { cn } from "@underpin/ui/variants"
 import { formatNumber } from "@underpin/utils"
-import { MESSAGE_STREAMS } from "~/lib/messages"
+import { type ReactNode, useEffect, useState } from "react"
+import { MESSAGE_STREAMS, STREAM_OPTIONS } from "~/lib/messages"
 import { ENFORCEMENT_STATUSES, type SesAccount } from "~/lib/overview"
+
+interface AccountDetailProps {
+  label: ReactNode
+  children: ReactNode
+}
+
+function AccountDetail({ label, children }: AccountDetailProps) {
+  return (
+    <DetailRow
+      density="compact"
+      className="flex-wrap items-center gap-x-2 gap-y-1 py-0"
+      label={label}
+      valueClassName="ms-auto text-end whitespace-normal wrap-anywhere"
+    >
+      {children}
+    </DetailRow>
+  )
+}
+
+interface AccountStatusProps {
+  tone: Tone
+  label: string
+  children: ReactNode
+}
+
+function AccountStatus({ tone, label, children }: AccountStatusProps) {
+  return (
+    <AccountDetail
+      label={
+        <span className="flex items-center gap-2">
+          <Ping tone={tone} size="sm" />
+          {label}
+        </span>
+      }
+    >
+      <span className="text-ink">{children}</span>
+    </AccountDetail>
+  )
+}
+
+/** Whether the snapshot is out of date, switching on its own when the cutoff passes. */
+function useIsStale(checkedAt: Date) {
+  const staleAt = getSesAccountStaleAt(checkedAt)
+  const [now, setNow] = useState(Date.now)
+  const stale = now >= staleAt
+
+  useEffect(() => {
+    if (stale) return
+    const timer = setTimeout(() => setNow(Date.now()), staleAt - Date.now())
+    return () => clearTimeout(timer)
+  }, [stale, staleAt])
+
+  return stale
+}
 
 interface AccountRowsProps {
   account: SesAccount
 }
 
-/** One account's sending status, enforcement status and quota, as SES last answered. */
 function AccountRows({ account }: AccountRowsProps) {
+  const [open, setOpen] = useState(false)
+  const stale = useIsStale(account.checkedAt)
+  const name = MESSAGE_STREAMS[account.stream]
+  const details = `${name} account details`
   const enforcement = ENFORCEMENT_STATUSES[account.enforcementStatus]
 
   return (
-    <CardPanel className="py-3">
-      <div className="flex flex-col gap-0.5 pb-1">
-        <span className="font-medium text-sm">{MESSAGE_STREAMS[account.stream]}</span>
-        <span className="text-ink-muted text-xs">
-          {account.region}, checked <RelativeTime date={account.checkedAt} />
-        </span>
-      </div>
-
-      <dl className="divide-y">
-        <DetailRow density="compact" label="Sending">
-          <Badge tone={account.sendingEnabled ? "success" : "danger"} size="sm" dot>
-            {account.sendingEnabled ? "Enabled" : "Paused"}
-          </Badge>
-        </DetailRow>
-        <DetailRow density="compact" label="Reputation">
-          <Badge tone={enforcement.tone} size="sm" dot>
-            {enforcement.label}
-          </Badge>
-        </DetailRow>
-        <DetailRow density="compact" label="Sent in 24 hours">
-          {formatNumber(account.sentLast24Hours)} of {formatNumber(account.max24HourSend)}
-        </DetailRow>
-        <DetailRow density="compact" label="Send rate">
-          {formatNumber(account.maxSendRate)} per second
-        </DetailRow>
-        {!account.productionAccessEnabled && (
-          <DetailRow density="compact" label="Access">
-            <Badge tone="warning" size="sm" dot>
+    <CardPanel className="py-4">
+      <Stack className="justify-between gap-2">
+        <Stack wrap={false} className="gap-1.5">
+          <Heading as="h3" size="h6">
+            {name}
+          </Heading>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger
+              render={<InlineAction touchTarget />}
+              aria-label={details}
+              className="-m-1.5 rounded-sm p-1.5 pointer-coarse:-mx-3 pointer-coarse:px-3"
+              openOnHover
+              onFocus={event => {
+                if (event.currentTarget.matches(":focus-visible")) setOpen(true)
+              }}
+            >
+              <InfoIcon className="size-4" />
+            </PopoverTrigger>
+            <PopoverContent aria-label={details} initialFocus={false} className="w-64 p-3 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium text-ink">{name}</span>
+                <Badge tone="neutral" size="sm">
+                  {account.region}
+                </Badge>
+              </div>
+              <dl className="mt-2 grid gap-1.5 border-t pt-2">
+                <AccountStatus tone={account.sendingEnabled ? "success" : "danger"} label="Sending">
+                  {account.sendingEnabled ? "Enabled" : "Paused"}
+                </AccountStatus>
+                <AccountStatus tone={enforcement.tone} label="Reputation">
+                  {enforcement.label}
+                </AccountStatus>
+                <AccountStatus
+                  tone={account.productionAccessEnabled ? "success" : "warning"}
+                  label="Access"
+                >
+                  {account.productionAccessEnabled ? "Production" : "Sandbox"}
+                </AccountStatus>
+              </dl>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2">
+                <span
+                  className={cn(
+                    "flex items-center gap-2",
+                    stale ? "text-warning" : "text-ink-muted",
+                  )}
+                >
+                  {stale && <Ping tone="warning" size="sm" label="Out of date" />}
+                  <span>
+                    Checked <RelativeTime date={account.checkedAt} agoStyle="narrow" />
+                  </span>
+                </span>
+                <span className="text-ink-muted">Every {SES_ACCOUNT_SYNC_MINUTES}m</span>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </Stack>
+        <Stack className="gap-1.5 empty:hidden">
+          {stale && (
+            <Badge tone="warning" size="sm">
+              Out of date
+            </Badge>
+          )}
+          {!account.sendingEnabled && (
+            <Badge tone="danger" size="sm" dot>
+              Paused
+            </Badge>
+          )}
+          {account.enforcementStatus !== "healthy" && (
+            <Badge tone={enforcement.tone} size="sm">
+              {enforcement.label}
+            </Badge>
+          )}
+          {!account.productionAccessEnabled && (
+            <Badge tone="warning" size="sm">
               Sandbox
             </Badge>
-          </DetailRow>
-        )}
+          )}
+        </Stack>
+      </Stack>
+
+      <dl className="mt-3 grid gap-1.5 text-copy">
+        <AccountDetail label="Sent in 24 hours">
+          {formatNumber(account.sentLast24Hours)}{" "}
+          <span className="text-ink-muted">of {formatNumber(account.max24HourSend)}</span>
+        </AccountDetail>
+        <AccountDetail label="Rate limit">
+          {formatNumber(account.maxSendRate)} <span className="text-ink-muted">per second</span>
+        </AccountDetail>
       </dl>
     </CardPanel>
   )
 }
 
 interface AccountsCardProps {
-  accounts: SesAccount[]
+  accounts: SesAccount[] | undefined
 }
 
-/** The SES account behind each stream, which every workspace on that stream shares. */
 export function AccountsCard({ accounts }: AccountsCardProps) {
   return (
-    <Card>
+    <Card aria-busy={!accounts}>
       <CardHeader
         size="panel"
         title="SES accounts"
-        description="Shared by every workspace on the stream. Checked every 15 minutes."
+        description="Each account is shared across workspaces."
       />
 
-      {accounts.length === 0 ? (
-        <CardPanel className="py-6">
-          <EmptyState
-            size="sm"
-            title="Not checked yet"
-            description="The first check runs within 15 minutes of the API starting with an SES region set."
-          />
-        </CardPanel>
-      ) : (
-        accounts.map(account => <AccountRows key={account.stream} account={account} />)
+      {!accounts &&
+        STREAM_OPTIONS.map(({ value }) => (
+          <CardPanel key={value} className="py-4">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="mt-3 h-4.5 w-full" />
+            <Skeleton className="mt-1.5 h-4.5 w-full" />
+          </CardPanel>
+        ))}
+      {accounts?.length === 0 && (
+        <EmptyState
+          className="border-t"
+          size="sm"
+          title="Not checked yet"
+          description={`The first check runs within ${SES_ACCOUNT_SYNC_MINUTES} minutes of the API starting with an SES region set.`}
+        />
       )}
+      {accounts?.map(account => (
+        <AccountRows key={account.stream} account={account} />
+      ))}
     </Card>
   )
 }

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Card, CardHeader } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { ErrorState } from "@underpin/ui/error-state"
 import { Skeleton } from "@underpin/ui/skeleton"
 import { formatDateTime, formatNumber } from "@underpin/utils"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
+import { SettingsListRow } from "~/components/settings-list"
 import { type Contact, contactMessagesQuery } from "~/lib/contacts"
 import { MessagesIcon } from "~/lib/icons"
 import type { Workspace } from "~/lib/workspaces"
@@ -22,7 +23,7 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
   const shown = messages.data?.data.length ?? 0
 
   return (
-    <Card>
+    <Card aria-busy={messages.isLoading}>
       <CardHeader
         size="panel"
         title="Messages"
@@ -33,46 +34,49 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
         }
       />
 
-      <div className="px-(--card-inset) pb-4" aria-busy={messages.isLoading ? true : undefined}>
-        {messages.isLoading && <Skeleton className="h-24 w-full" />}
-        {messages.error && !messages.data && <ErrorState onRetry={() => messages.refetch()} />}
-        {messages.data?.data.length === 0 && (
-          <EmptyState
-            size="sm"
-            icon={<MessagesIcon />}
-            title="No messages yet"
-            description="Emails sent to this address show here."
-          />
-        )}
+      {messages.isLoading && (
+        <CardPanel>
+          <Skeleton className="h-24 w-full" />
+        </CardPanel>
+      )}
+      {messages.error && !messages.data && (
+        <ErrorState className="border-t" onRetry={() => messages.refetch()} />
+      )}
+      {messages.data?.data.length === 0 && (
+        <EmptyState
+          className="border-t"
+          size="sm"
+          icon={<MessagesIcon />}
+          title="No messages yet"
+          description="Emails sent to this address show here."
+        />
+      )}
 
-        {shown > 0 && (
-          <ol className="flex flex-col">
-            {messages.data?.data.map(message => (
-              <li
-                key={message.id}
-                className="flex items-center justify-between gap-4 border-t py-3 first:border-t-0"
-              >
-                <div className="flex min-w-0 flex-col gap-1">
+      {shown > 0 && (
+        <CardPanel render={<ol />} className="divide-y py-0">
+          {messages.data?.data.map(message => (
+            <li key={message.id}>
+              <SettingsListRow
+                name={
                   <Link
                     to="/$workspace/messages/$messageId"
                     params={{ workspace: workspace.slug, messageId: message.id }}
-                    className="truncate font-medium text-sm hover:underline"
+                    className="hover:underline"
                   >
                     {message.subject}
                   </Link>
-                  <MessageStatusBadge status={message.status} />
-                </div>
-                <time
-                  dateTime={message.createdAt.toISOString()}
-                  className="shrink-0 text-ink-muted text-xs tabular-nums"
-                >
-                  {formatDateTime(message.createdAt)}
-                </time>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+                }
+                badges={<MessageStatusBadge status={message.status} />}
+                detail={
+                  <time dateTime={message.createdAt.toISOString()} className="tabular-nums">
+                    {formatDateTime(message.createdAt)}
+                  </time>
+                }
+              />
+            </li>
+          ))}
+        </CardPanel>
+      )}
     </Card>
   )
 }

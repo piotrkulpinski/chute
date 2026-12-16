@@ -11,11 +11,10 @@ import { Form } from "@underpin/ui/form"
 import { DeleteIcon, KeyIcon, PlusIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { RowAction } from "@underpin/ui/row-action"
-import { SettingsListRow } from "@underpin/ui/settings-list"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogButton } from "~/components/form-dialog-button"
-import { SettingsList } from "~/components/settings-list"
+import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
 import {
   type ApiKey,
@@ -154,14 +153,14 @@ function ApiKeyRow({ apiKey, onRevoke }: ApiKeyRowProps) {
       detail={
         apiKey.revokedAt ? (
           <>
-            Revoked <RelativeTime date={apiKey.revokedAt} />
+            Revoked <RelativeTime date={apiKey.revokedAt} agoStyle="narrow" />
           </>
         ) : (
           <>
-            Created <RelativeTime date={apiKey.createdAt} /> ·{" "}
+            Created <RelativeTime date={apiKey.createdAt} agoStyle="narrow" /> ·{" "}
             {apiKey.lastUsedAt ? (
               <>
-                Last used <RelativeTime date={apiKey.lastUsedAt} />
+                Last used <RelativeTime date={apiKey.lastUsedAt} agoStyle="narrow" />
               </>
             ) : (
               "Never used"

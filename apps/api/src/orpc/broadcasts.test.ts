@@ -134,6 +134,60 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     expect(read.body).toMatchObject({ topicSubscribers: 0, sendIssues: [] })
   })
 
+  test("pages broadcasts matching any selected status in this workspace", async () => {
+    await using client = await createClient()
+    await using other = await createTestWorkspace()
+    const draft = { workspaceId: client.workspace.id, subject: DRAFT.subject, body: DRAFT.body }
+    await db.broadcast.createMany({
+      data: [
+        draft,
+        { ...draft, status: "sent" },
+        { ...draft, status: "cancelled" },
+        { ...draft, workspaceId: other.workspace.id },
+      ],
+    })
+
+    const query = "?status[]=draft&status[]=sent&perPage=1"
+    const first = await client.send<{ data: BroadcastBody[]; total: number }>("GET", query)
+    const second = await client.send<{ data: BroadcastBody[] }>("GET", `${query}&page=2`)
+
+    expect(first.body.total).toBe(2)
+    expect(first.body.data).toHaveLength(1)
+    expect(second.body.data).toHaveLength(1)
+    expect([first.body.data[0]?.status, second.body.data[0]?.status]).toEqual(
+      expect.arrayContaining(["draft", "sent"]),
+    )
+  })
+
+  test("searches subjects and topic names within the selected statuses and workspace", async () => {
+    await using client = await createClient()
+    await using other = await createTestWorkspace()
+    const workspaceId = client.workspace.id
+    const topic = await db.topic.create({
+      data: { workspaceId, key: "offers", name: "Seasonal offers", kind: "marketing" },
+    })
+    const draft = { workspaceId, subject: "Summer offer_10%", body: DRAFT.body }
+    await db.broadcast.createMany({
+      data: [
+        draft,
+        { ...draft, subject: "July sale", topicId: topic.id },
+        { ...draft, subject: "OfferX100", status: "sent" },
+        { ...draft, workspaceId: other.workspace.id },
+      ],
+    })
+
+    const matches = await client.send<{ data: BroadcastBody[]; total: number }>(
+      "GET",
+      "?query=%20OFFeR%20&status=draft",
+    )
+    expect(matches.body.total).toBe(2)
+    expect(matches.body.data.map(row => row.subject)).toEqual(
+      expect.arrayContaining([draft.subject, "July sale"]),
+    )
+    const literal = await client.send("GET", "?query=offer_10%25")
+    expect(literal.body).toMatchObject({ total: 1, data: [{ subject: draft.subject }] })
+  })
+
   test("refuses a notification topic, an unknown topic and a broken block", async () => {
     await using client = await createClient()
 

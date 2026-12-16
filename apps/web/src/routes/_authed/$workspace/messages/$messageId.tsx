@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { DetailLayout } from "@underpin/ui/detail-layout"
-import { CopyFact, FactList, FactsCard } from "@underpin/ui/facts-card"
+import { CopyFact, FactList } from "@underpin/ui/facts-card"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { BackLink } from "@underpin/ui/section-header"
 import type { ReactNode } from "react"
@@ -9,6 +9,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageBody } from "~/components/messages/message-body"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessageTimeline } from "~/components/messages/message-timeline"
+import { RecordFacts } from "~/components/record-facts"
 import { rethrowNotFound } from "~/lib/api"
 import { formatRecipient, formatSender } from "~/lib/mailboxes"
 import { MESSAGE_STREAMS, messageQuery } from "~/lib/messages"
@@ -55,7 +56,7 @@ function MessagePage() {
       description={`To ${formatRecipient(message)}`}
     >
       <DetailLayout
-        aside={<FactsCard title="Details" facts={facts} />}
+        aside={<RecordFacts title="Details" facts={facts} />}
         asideFooter={
           <FactList
             variant="plain"

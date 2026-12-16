@@ -19,19 +19,14 @@ interface WorkspacePageProps {
   children: ReactNode
 }
 
-/**
- * A workspace page that shows data, at the page's full width: the overview, the messages log
- * and a message. The description stops at 480px, so it wraps rather than running under the
- * actions.
- */
 export function WorkspacePage({ title, description, back, actions, children }: WorkspacePageProps) {
   return (
     <Page>
-      <SectionHeader wrap={false} className="items-start">
-        <SectionHeaderBody className="min-w-0">
+      <SectionHeader>
+        <SectionHeaderBody>
           {back && <SectionHeaderBack>{back}</SectionHeaderBack>}
           <SectionHeaderTitle className="truncate">{title}</SectionHeaderTitle>
-          <SectionHeaderDescription className="max-w-120 truncate">
+          <SectionHeaderDescription className="max-w-120 wrap-anywhere">
             {description}
           </SectionHeaderDescription>
         </SectionHeaderBody>

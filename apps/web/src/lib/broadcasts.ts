@@ -1,6 +1,7 @@
 import {
   BROADCAST_BODY_MAX_LENGTH,
   BROADCAST_PREHEADER_MAX_LENGTH,
+  BROADCAST_STATUSES,
   BROADCAST_SUBJECT_MAX_LENGTH,
   type BroadcastStatus,
   getBroadcastBodyIssues,
@@ -10,8 +11,8 @@ import { formatDateTime } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, getPageInput } from "~/lib/data-tables"
-import { getEnumValues } from "~/lib/enums"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
+import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
 /** One broadcast as the list shows it, without its body. */
@@ -44,43 +45,43 @@ export function formatSendTime({
   return status === "awaiting_approval" || status === "approved" ? "Once approved" : "–"
 }
 
-/** The list's views, each a set of statuses. `all` names none. */
-const BROADCAST_VIEWS = {
-  all: { label: "All", statuses: [] },
-  drafts: { label: "Drafts", statuses: ["draft"] },
-  approval: { label: "Awaiting approval", statuses: ["awaiting_approval"] },
-  upcoming: { label: "Upcoming", statuses: ["approved", "scheduled", "sending", "paused"] },
-  sent: { label: "Sent", statuses: ["sent"] },
-  cancelled: { label: "Cancelled", statuses: ["cancelled"] },
-} as const satisfies Record<string, { label: string; statuses: BroadcastStatus[] }>
-
-export type BroadcastView = keyof typeof BROADCAST_VIEWS
-
-const VIEW_VALUES = getEnumValues(BROADCAST_VIEWS)
-
-export const VIEW_OPTIONS = VIEW_VALUES.map(value => ({
+export const STATUS_OPTIONS = BROADCAST_STATUSES.map(value => ({
   value,
-  label: BROADCAST_VIEWS[value].label,
+  label: BROADCAST_STATUS_COPY[value].label,
 }))
 
-/** The list's search params: the page and its size, and the view. */
-export const BROADCASTS_TABLE = createPagedTableSearch()
+// Bookmarked views can include several statuses, even when they have a single label.
+export const BROADCAST_VIEW_STATUSES = {
+  all: undefined,
+  drafts: ["draft"],
+  approval: ["awaiting_approval"],
+  upcoming: ["approved", "scheduled", "sending", "paused"],
+  sent: ["sent"],
+  cancelled: ["cancelled"],
+} satisfies Record<string, BroadcastStatus[] | undefined>
+
+export const BROADCASTS_TABLE = createPagedTableSearch({
+  readFilters: ({ status }: { status?: BroadcastStatus[] }) => ({ status: status ?? [] }),
+  writeFilters: filters => {
+    const statuses = filters.status?.filter(status => isOneOf(BROADCAST_STATUSES, status)) ?? []
+    return { status: statuses.length > 0 ? statuses : undefined }
+  },
+})
 
 export const broadcastsSearchSchema = BROADCASTS_TABLE.schema.extend({
-  view: z.enum(VIEW_VALUES).optional().catch(undefined),
+  status: getEnumListParam(BROADCAST_STATUSES),
+  view: z.enum(getEnumValues(BROADCAST_VIEW_STATUSES)).optional().catch(undefined),
 })
 
 type BroadcastsSearch = z.infer<typeof broadcastsSearchSchema>
 
-/**
- * The page of broadcasts the list's URL names. The last page stays on screen while the next loads.
- */
 export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
-  const statuses = BROADCAST_VIEWS[search.view ?? "all"].statuses
+  const state = BROADCASTS_TABLE.read(search)
   const input: AppInputs["broadcasts"]["list"] = {
     workspace,
-    ...getPageInput(BROADCASTS_TABLE.read(search)),
-    status: statuses.length > 0 ? [...statuses] : undefined,
+    ...getPageInput(state),
+    query: state.search,
+    status: search.status,
   }
 
   return orpc.broadcasts.list.queryOptions({

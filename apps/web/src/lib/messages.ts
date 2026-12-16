@@ -19,13 +19,10 @@ export type MessageStream = Message["stream"]
 
 type MessageEvent = MessageDetail["events"][number]
 
-/**
- * Each status as a badge shows it: a delivery green, a bounce, complaint or failure red, and a
- * skip amber, since it was the suppression list doing its job.
- */
+// Sending succeeds when SES accepts the message. Delivery is a separate event.
 export const MESSAGE_STATUSES = {
   queued: { label: "Queued", tone: "neutral" },
-  sent: { label: "Sent", tone: "neutral" },
+  sent: { label: "Sent", tone: "success" },
   delivered: { label: "Delivered", tone: "success" },
   bounced: { label: "Bounced", tone: "danger" },
   complained: { label: "Complained", tone: "danger" },
@@ -135,6 +132,7 @@ export function messageQuery(workspace: string, id: string) {
 
 /** One line of a message's timeline. */
 export interface TimelineEntry extends ToneLabel {
+  type: "queued" | "sent" | "skipped" | "failed" | MessageEvent["type"]
   id: string
   /** SES's finer reason or the stored one, under the label. */
   detail?: string
@@ -142,7 +140,7 @@ export interface TimelineEntry extends ToneLabel {
 }
 
 // A transient bounce may still deliver later, so it reads as a warning, not a failure.
-function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date"> {
+function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date" | "type"> {
   const detail = event.subType ?? undefined
 
   if (event.type === "delivery") return { label: "Delivered", tone: "success", detail }
@@ -160,12 +158,13 @@ function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date"> 
  */
 export function getTimeline(message: MessageDetail): TimelineEntry[] {
   const entries: TimelineEntry[] = [
-    { id: "created", label: "Queued", tone: "neutral", date: message.createdAt },
+    { id: "created", type: "queued", ...MESSAGE_STATUSES.queued, date: message.createdAt },
   ]
 
   if (message.status === "skipped" || message.status === "failed") {
     entries.push({
       id: message.status,
+      type: message.status,
       ...MESSAGE_STATUSES[message.status],
       detail: message.statusReason ?? undefined,
       date: message.status === "skipped" ? message.createdAt : message.updatedAt,
@@ -174,11 +173,22 @@ export function getTimeline(message: MessageDetail): TimelineEntry[] {
   }
 
   if (message.sentAt) {
-    entries.push({ id: "sent", label: "Accepted by SES", tone: "neutral", date: message.sentAt })
+    entries.push({
+      id: "sent",
+      type: "sent",
+      label: "Accepted by SES",
+      tone: MESSAGE_STATUSES.sent.tone,
+      date: message.sentAt,
+    })
   }
 
   for (const event of message.events) {
-    entries.push({ id: event.id, ...getEventEntry(event), date: event.occurredAt })
+    entries.push({
+      id: event.id,
+      type: event.type,
+      ...getEventEntry(event),
+      date: event.occurredAt,
+    })
   }
 
   return entries
