@@ -80,8 +80,9 @@ describe.skipIf(skipWithoutPostgres)("listContactSubscriptions", () => {
   })
 })
 
-describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
-  test("Postgres rejects a topic or contact from another workspace", async () => {
+test.skipIf(skipWithoutPostgres)(
+  "Postgres rejects a topic or contact from another workspace",
+  async () => {
     const { fixture, contact } = await createFixture()
     await using first = fixture
     const { fixture: other, optIn } = await createFixture()
@@ -100,8 +101,10 @@ describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
         .catch((error: unknown) => error)
       expect(result).toMatchObject({ cause: { code: "23503" } })
     }
-  })
+  },
+)
 
+describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
   for (const status of ["complained", "unsubscribed"] as const) {
     test(`refuses to subscribe a contact who ${status} and writes nothing`, async () => {
       const { fixture, workspaceId, optIn, contact } = await createFixture()
