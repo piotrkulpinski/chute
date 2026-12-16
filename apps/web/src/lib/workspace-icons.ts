@@ -4,7 +4,13 @@ import type { Workspace } from "~/lib/workspaces"
 
 const ICON_SIZE = 128
 
-export function getWorkspaceIconUrl({ id, updatedAt }: Pick<Workspace, "id" | "updatedAt">) {
+export function findWorkspaceIconUrl({
+  id,
+  updatedAt,
+  hasIcon,
+}: Pick<Workspace, "id" | "updatedAt" | "hasIcon">) {
+  if (!hasIcon) return
+
   return `/api/workspaces/${id}/icon?v=${updatedAt.getTime()}`
 }
 

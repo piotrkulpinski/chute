@@ -8,9 +8,8 @@ import {
 import { isUniqueViolation } from "@chute/database/errors"
 import {
   createWorkspace,
-  findWorkspace,
   findWorkspaceByHost,
-  hasWorkspaceIcon,
+  getWorkspaceIconStatus,
   listWorkspaces,
   updateWorkspace,
   updateWorkspaceSenders,
@@ -38,11 +37,15 @@ import {
   workspaceSlug,
 } from "../schemas"
 
-const workspaceName = z.string().trim().min(1).max(100)
+const WORKSPACE_NAME = z.string().trim().min(1).max(100)
+
+const WORKSPACE_WITH_ICON = workspaceOutput.extend({
+  hasIcon: z.boolean().describe("The workspace has an uploaded icon or a saved sender favicon."),
+})
 
 const ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"])
 
-const workspaceIcon = z
+const WORKSPACE_ICON = z
   .base64()
   .max(4 * Math.ceil(WORKSPACE_ICON_MAX_BYTES / 3))
   .transform(value => Uint8Array.fromBase64(value))
@@ -104,12 +107,12 @@ export const workspacesRouter = {
       summary: "List the workspaces the caller reaches",
       description: "A person reaches every workspace. An API key reaches its own.",
     })
-    .output(z.object({ data: z.array(workspaceOutput) }))
+    .output(z.object({ data: z.array(WORKSPACE_WITH_ICON) }))
     .handler(async ({ context }) => {
-      if (context.caller.kind === "person") return { data: await listWorkspaces() }
+      const { caller } = context
+      if (caller.kind === "person") return { data: await listWorkspaces() }
 
-      const workspace = await findWorkspace(context.caller.apiKey.workspaceId)
-      return { data: workspace ? [workspace] : [] }
+      return { data: await listWorkspaces({ onlyId: caller.apiKey.workspaceId }) }
     }),
 
   get: authedProcedure
@@ -122,10 +125,10 @@ export const workspacesRouter = {
     })
     .input(workspaceInput)
     .use(workspaceMiddleware)
-    .output(workspaceOutput.extend({ hasCustomIcon: z.boolean() }))
+    .output(WORKSPACE_WITH_ICON.extend({ hasCustomIcon: z.boolean() }))
     .handler(async ({ context }) => ({
       ...context.workspace,
-      hasCustomIcon: await hasWorkspaceIcon(context.workspace.id),
+      ...(await getWorkspaceIconStatus(context.workspace.id)),
     })),
 
   create: personProcedure
@@ -139,7 +142,7 @@ export const workspacesRouter = {
     })
     .input(
       z.object({
-        name: workspaceName,
+        name: WORKSPACE_NAME,
         slug: workspaceSlug.optional().describe("Derived from the name when left out."),
       }),
     )
@@ -181,14 +184,13 @@ export const workspacesRouter = {
     })
     .input(
       workspaceInput.extend({
-        name: workspaceName.optional(),
+        name: WORKSPACE_NAME.optional(),
         slug: workspaceSlug.optional(),
         publicDomain: publicDomain.nullable().optional(),
         marketingDomain: marketingDomain.nullable().optional(),
         confirmRedirectUrl: confirmRedirectUrl.nullable().optional(),
         branding: workspaceBranding.nullable().optional(),
-        icon: workspaceIcon
-          .nullable()
+        icon: WORKSPACE_ICON.nullable()
           .optional()
           .describe(
             `A base64-encoded PNG, JPEG or WebP up to ${WORKSPACE_ICON_MAX_BYTES / 1024} KiB. Null restores the sender’s favicon.`,

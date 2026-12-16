@@ -118,9 +118,24 @@ export async function updateWorkspace({
   })
 }
 
-/** Every workspace, by name. */
-export async function listWorkspaces() {
-  return await db.workspace.findMany({ orderBy: { name: "asc" } })
+interface ListWorkspacesOptions {
+  onlyId?: string
+}
+
+type ListedWorkspace = Awaited<ReturnType<typeof createWorkspace>> & { hasIcon: boolean }
+
+/** Raw SQL bypasses Prisma's omit settings, so list only the public fields. */
+export async function listWorkspaces({ onlyId }: ListWorkspacesOptions = {}) {
+  const filter = onlyId === undefined ? Prisma.empty : Prisma.sql`WHERE id = ${onlyId}`
+
+  return await db.$queryRaw<ListedWorkspace[]>`
+    SELECT id, name, slug, "publicDomain", "marketingDomain", "confirmRedirectUrl",
+           "transactionalFrom", "transactionalReplyTo", "marketingFrom", "marketingReplyTo",
+           branding, "layoutKey", "createdAt", "updatedAt",
+           (icon IS NOT NULL OR favicon IS NOT NULL) AS "hasIcon"
+    FROM "Workspace"
+    ${filter}
+    ORDER BY name`
 }
 
 /** The workspace a reference names, by id or by slug, or undefined. */
@@ -178,8 +193,12 @@ export async function findWorkspaceIcon(id: string) {
   })
 }
 
-export async function hasWorkspaceIcon(id: string) {
-  return (await db.workspace.count({ where: { id, icon: { not: null } } })) > 0
+export async function getWorkspaceIconStatus(id: string) {
+  const { icon, favicon } = await db.workspace.count({
+    where: { id },
+    select: { icon: true, favicon: true },
+  })
+  return { hasIcon: icon > 0 || favicon > 0, hasCustomIcon: icon > 0 }
 }
 
 /** Save the sender and its favicon together unless a sender changed during the download. */

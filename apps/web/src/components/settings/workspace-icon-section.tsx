@@ -4,7 +4,7 @@ import { FormCard } from "@underpin/ui/form-section"
 import { type ChangeEvent, useRef, useTransition } from "react"
 import { toast } from "sonner"
 import { toastError } from "~/lib/toast"
-import { getWorkspaceIconUrl, getScaledWorkspaceIcon } from "~/lib/workspace-icons"
+import { findWorkspaceIconUrl, getScaledWorkspaceIcon } from "~/lib/workspace-icons"
 import { type Workspace, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface WorkspaceIconSectionProps {
@@ -46,7 +46,7 @@ export function WorkspaceIconSection({ workspace }: WorkspaceIconSectionProps) {
           shape="square"
           inset
           name={workspace.name}
-          src={getWorkspaceIconUrl(workspace)}
+          src={findWorkspaceIconUrl(workspace)}
         />
         <div className="flex flex-wrap gap-2">
           <input
