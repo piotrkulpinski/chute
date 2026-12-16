@@ -43,14 +43,12 @@ export function SendsChart({ overview }: SendsChartProps) {
         title="Sends per day"
         description="Every email SES accepted, by the UTC day it was sent."
       />
-      {/* The chart loads separately. Reserve its plot and one legend row until both arrive. */}
       <CardPanel>
         <div className="grid min-h-[calc(256px+1.75rem)] content-center">
+          {/* Both the data and the lazy chart show an aria-hidden plot skeleton without a legend. */}
+          <Skeleton className="mb-3 hidden h-4 w-48 max-w-full has-[+_[aria-hidden=true]]:block" />
           {!overview ? (
-            <>
-              <Skeleton className="mb-3 h-4 w-48 max-w-full" />
-              <TimeSeriesChartSkeleton />
-            </>
+            <TimeSeriesChartSkeleton />
           ) : streams.length === 0 ? (
             <EmptyState
               title="Nothing sent in this period"
