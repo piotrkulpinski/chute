@@ -4,13 +4,12 @@ import type { Tone } from "@underpin/ui/tone"
 interface StatusBadgeProps {
   label: string
   tone: Tone
-  className?: string
 }
 
 /** A status, as a dot and its name in the status's tone. */
-export function StatusBadge({ label, tone, className }: StatusBadgeProps) {
+export function StatusBadge({ label, tone }: StatusBadgeProps) {
   return (
-    <Badge tone={tone} variant="outline" size="sm" dot className={className}>
+    <Badge tone={tone} variant="outline" size="sm" dot>
       {label}
     </Badge>
   )

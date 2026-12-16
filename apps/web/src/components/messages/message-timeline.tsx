@@ -1,4 +1,4 @@
-import { Card, CardHeader } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { formatDateTime } from "@underpin/utils"
 import { StatusBadge } from "~/components/status-badge"
 import { getTimeline, type MessageDetail } from "~/lib/messages"
@@ -20,16 +20,16 @@ export function MessageTimeline({ message }: MessageTimelineProps) {
         description={isWaiting ? "SES has not reported a delivery or a bounce yet." : undefined}
       />
 
-      <ol className="flex flex-col px-(--card-inset) pb-4">
+      <CardPanel render={<ol />} className="@container divide-y py-0">
         {entries.map(entry => (
           <li
             key={entry.id}
-            className="flex items-start justify-between gap-4 border-t py-3 first:border-t-0"
+            className="flex flex-col items-start justify-between gap-x-4 gap-y-1 py-4 @xs:flex-row"
           >
-            <div className="flex min-w-0 flex-col gap-1">
-              <StatusBadge label={entry.label} tone={entry.tone} className="self-start" />
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              <StatusBadge label={entry.label} tone={entry.tone} />
               {entry.detail && (
-                <span className="break-words text-ink-muted text-xs">{entry.detail}</span>
+                <span className="text-ink-muted text-xs wrap-anywhere">{entry.detail}</span>
               )}
             </div>
             <time
@@ -40,7 +40,7 @@ export function MessageTimeline({ message }: MessageTimelineProps) {
             </time>
           </li>
         ))}
-      </ol>
+      </CardPanel>
     </Card>
   )
 }

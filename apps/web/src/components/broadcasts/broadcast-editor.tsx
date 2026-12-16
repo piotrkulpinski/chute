@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
 import { Callout } from "@underpin/ui/callout"
-import { Card, CardPanel } from "@underpin/ui/card"
+import { Card, CardFooter, CardPanel } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
 import { useUnsavedChanges } from "@underpin/ui/unsaved-changes"
 import { useEffect, useState } from "react"
@@ -119,7 +119,7 @@ export function BroadcastEditor({
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
-      <Card>
+      <Card render={<Form form={form} />}>
         <CardPanel className="flex flex-col gap-4">
           {isStale && isDirty && (
             <Callout
@@ -134,63 +134,60 @@ export function BroadcastEditor({
             />
           )}
 
-          <Form form={form} className="flex flex-col gap-4">
-            <form.AppField name="subject">
-              {field => <field.TextField label="Subject" maxLength={200} />}
-            </form.AppField>
+          <form.AppField name="subject">
+            {field => <field.TextField label="Subject" maxLength={200} />}
+          </form.AppField>
 
-            <form.AppField name="preheader">
+          <form.AppField name="preheader">
+            {field => (
+              <field.TextField
+                label="Preheader"
+                description="Optional. The line an inbox shows after the subject."
+                maxLength={200}
+              />
+            )}
+          </form.AppField>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="topic">
               {field => (
-                <field.TextField
-                  label="Preheader"
-                  description="Optional. The line an inbox shows after the subject."
-                  maxLength={200}
+                <field.SelectField
+                  label="Topic"
+                  description="Its subscribers get the broadcast."
+                  items={marketingTopics}
+                  placeholder="Pick a marketing topic"
                 />
               )}
             </form.AppField>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <form.AppField name="topic">
-                {field => (
-                  <field.SelectField
-                    label="Topic"
-                    description="Its subscribers get the broadcast."
-                    items={marketingTopics}
-                    placeholder="Pick a marketing topic"
-                  />
-                )}
-              </form.AppField>
-
-              <form.AppField name="warmupCap">
-                {field => (
-                  <field.NumberField
-                    label="Warm-up cap"
-                    description="Optional. The most recipients this send reaches."
-                    nullable
-                    min={1}
-                  />
-                )}
-              </form.AppField>
-            </div>
-
-            <form.AppField name="body">
+            <form.AppField name="warmupCap">
               {field => (
-                <field.TextareaField
-                  label="Body"
-                  description={BROADCAST_BODY_RULE}
-                  rows={22}
-                  className="font-mono text-sm"
+                <field.NumberField
+                  label="Warm-up cap"
+                  description="Optional. The most recipients this send reaches."
+                  nullable
+                  min={1}
                 />
               )}
             </form.AppField>
+          </div>
 
-            <div className="flex justify-end">
-              <form.SubmitButton>
-                {broadcast?.status === "awaiting_approval" ? "Save as draft" : "Save draft"}
-              </form.SubmitButton>
-            </div>
-          </Form>
+          <form.AppField name="body">
+            {field => (
+              <field.TextareaField
+                label="Body"
+                description={BROADCAST_BODY_RULE}
+                rows={22}
+                className="font-mono text-sm"
+              />
+            )}
+          </form.AppField>
         </CardPanel>
+        <CardFooter>
+          <form.SubmitButton>
+            {broadcast?.status === "awaiting_approval" ? "Save as draft" : "Save draft"}
+          </form.SubmitButton>
+        </CardFooter>
       </Card>
 
       <form.Subscribe

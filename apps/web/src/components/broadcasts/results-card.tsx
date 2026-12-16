@@ -1,8 +1,9 @@
 import { BROADCAST_SAFETY_STOP, formatRate, getRate } from "@chute/core/deliverability"
 import { useQuery } from "@tanstack/react-query"
-import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
-import { StatStrip, StatStripItem } from "@underpin/ui/stat-strip"
+import { Card, CardHeader } from "@underpin/ui/card"
+import { StatStripItem } from "@underpin/ui/stat-strip"
 import { formatNumber } from "@underpin/utils"
+import { CardMetrics } from "~/components/card-metrics"
 import { broadcastResultsQuery } from "~/lib/broadcasts"
 
 /** How often the figures refresh while the broadcast sends. */
@@ -37,61 +38,64 @@ export function ResultsCard({ workspace, broadcastId, isSending }: ResultsCardPr
   const delivered = results?.delivered ?? 0
 
   return (
-    <Card>
+    <Card aria-busy={isPending}>
       <CardHeader size="panel" title="Results" description={SAFETY_STOP_HINT} />
-      <CardPanel size="none" className="border-t-0 p-1">
-        <StatStrip variant="track">
-          <StatStripItem
-            label="Recipients"
-            value={results?.recipients ?? 0}
-            hint={
-              results && results.queued > 0
-                ? `${formatNumber(results.queued)} still queued`
-                : "Copies frozen"
-            }
-            loading={isPending}
-          />
-          <StatStripItem label="Sent" value={sent} hint="Accepted by SES" loading={isPending} />
-          <StatStripItem
-            label="Delivered"
-            value={delivered}
-            hint={sent > 0 ? `${formatRate(getRate(delivered, sent))} of sent` : undefined}
-            loading={isPending}
-          />
-          <StatStripItem
-            label="Failed"
-            value={results?.failed ?? 0}
-            hint="Refused or never sent"
-            loading={isPending}
-          />
-        </StatStrip>
-        <StatStrip variant="track">
-          <StatStripItem
-            label="Hard bounces"
-            value={formatShare(results?.bounced ?? 0, sent)}
-            hint={`Stops past ${formatRate(BROADCAST_SAFETY_STOP.bounce)} of sent`}
-            loading={isPending}
-          />
-          <StatStripItem
-            label="Complaints"
-            value={formatShare(results?.complained ?? 0, sent)}
-            hint={`Stops past ${formatRate(BROADCAST_SAFETY_STOP.complaint)} of sent`}
-            loading={isPending}
-          />
-          <StatStripItem
-            label="Clicked"
-            value={formatShare(results?.clicked ?? 0, delivered)}
-            hint="Readers who clicked a link"
-            loading={isPending}
-          />
-          <StatStripItem
-            label="Unsubscribed"
-            value={formatShare(results?.unsubscribed ?? 0, delivered)}
-            hint="Left the topic after it"
-            loading={isPending}
-          />
-        </StatStrip>
-      </CardPanel>
+      <CardMetrics>
+        <StatStripItem
+          label="Recipients"
+          value={formatNumber(results?.recipients ?? 0)}
+          hint={
+            results && results.queued > 0
+              ? `${formatNumber(results.queued)} still queued`
+              : "Copies frozen"
+          }
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Sent"
+          value={formatNumber(sent)}
+          hint="Accepted by SES"
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Delivered"
+          value={formatNumber(delivered)}
+          hint={sent > 0 ? `${formatRate(getRate(delivered, sent))} of sent` : undefined}
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Failed"
+          value={formatNumber(results?.failed ?? 0)}
+          hint="Refused or never sent"
+          loading={isPending}
+        />
+      </CardMetrics>
+      <CardMetrics>
+        <StatStripItem
+          label="Hard bounces"
+          value={formatShare(results?.bounced ?? 0, sent)}
+          hint={`Stops past ${formatRate(BROADCAST_SAFETY_STOP.bounce)} of sent`}
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Complaints"
+          value={formatShare(results?.complained ?? 0, sent)}
+          hint={`Stops past ${formatRate(BROADCAST_SAFETY_STOP.complaint)} of sent`}
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Clicked"
+          value={formatShare(results?.clicked ?? 0, delivered)}
+          hint="Readers who clicked a link"
+          loading={isPending}
+        />
+        <StatStripItem
+          label="Unsubscribed"
+          value={formatShare(results?.unsubscribed ?? 0, delivered)}
+          hint="Left the topic after it"
+          loading={isPending}
+        />
+      </CardMetrics>
     </Card>
   )
 }

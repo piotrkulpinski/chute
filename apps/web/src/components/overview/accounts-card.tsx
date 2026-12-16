@@ -156,13 +156,12 @@ export function AccountsCard({ accounts }: AccountsCardProps) {
           </CardPanel>
         ))}
       {accounts?.length === 0 && (
-        <CardPanel className="py-6">
-          <EmptyState
-            size="sm"
-            title="Not checked yet"
-            description="The first check runs within 15 minutes of the API starting with an SES region set."
-          />
-        </CardPanel>
+        <EmptyState
+          className="border-t"
+          size="sm"
+          title="Not checked yet"
+          description="The first check runs within 15 minutes of the API starting with an SES region set."
+        />
       )}
       {accounts?.map(account => (
         <AccountRows key={account.stream} account={account} />

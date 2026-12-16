@@ -1,8 +1,9 @@
 import { formatRate } from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader } from "@underpin/ui/card"
-import { StatStrip, StatStripItem } from "@underpin/ui/stat-strip"
+import { StatStripItem } from "@underpin/ui/stat-strip"
 import { formatNumber } from "@underpin/utils"
+import { CardMetrics } from "~/components/card-metrics"
 import { MESSAGE_STREAMS } from "~/lib/messages"
 import {
   formatThresholds,
@@ -49,11 +50,7 @@ export function StreamCard({ stream, metrics }: StreamCardProps) {
             : "Newsletters and other mail sent to a list."
         }
       />
-      <StatStrip
-        variant="track"
-        row="wide"
-        className="[&_[data-label]]:flex-wrap [&_[data-label]]:gap-y-1 [&_.truncate:not([data-value])]:whitespace-normal"
-      >
+      <CardMetrics>
         <StatStripItem
           loading={!metrics}
           label="Sends"
@@ -80,7 +77,7 @@ export function StreamCard({ stream, metrics }: StreamCardProps) {
           hint={formatThresholds("complaint")}
           trend={hasSends && <LevelBadge level={metrics.complaintLevel} />}
         />
-      </StatStrip>
+      </CardMetrics>
     </Card>
   )
 }

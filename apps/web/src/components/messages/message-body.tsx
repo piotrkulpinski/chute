@@ -11,7 +11,7 @@ export function MessageBody({ message }: MessageBodyProps) {
   return (
     <Card>
       <CardHeader size="panel" title="Content" />
-      <CardPanel className="border-t-0 pt-0">
+      <CardPanel>
         {message.html !== null ? (
           <EmailFrame title="Email content" html={message.html} className="h-96" />
         ) : (

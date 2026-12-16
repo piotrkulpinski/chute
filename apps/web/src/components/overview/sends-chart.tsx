@@ -45,7 +45,7 @@ export function SendsChart({ overview }: SendsChartProps) {
         description="Every email SES accepted, by the UTC day it was sent."
       />
       {/* The chart loads separately. Reserve its plot and one legend row until both arrive. */}
-      <CardPanel className="border-t-0 pt-0">
+      <CardPanel>
         <div className="grid min-h-[calc(256px+1.75rem)] content-center">
           {!overview ? (
             <>
