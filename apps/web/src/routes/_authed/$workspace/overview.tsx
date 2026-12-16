@@ -4,12 +4,11 @@ import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
 import { RangePicker } from "@underpin/ui/range-picker"
-import { Skeleton } from "@underpin/ui/skeleton"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { AccountsCard } from "~/components/overview/accounts-card"
 import { SendsChart } from "~/components/overview/sends-chart"
 import { StreamCard } from "~/components/overview/stream-card"
-import { MESSAGE_STREAMS } from "~/lib/messages"
+import { MESSAGE_STREAMS, STREAM_OPTIONS } from "~/lib/messages"
 import {
   getRateWarnings,
   METRIC_LABELS,
@@ -56,37 +55,30 @@ function RateCallout({ overview }: RateCalloutProps) {
   )
 }
 
-function OverviewSkeleton() {
-  return (
-    <div className="flex flex-col gap-5">
-      <Skeleton className="h-80 w-full rounded-lg" />
-      <Skeleton className="h-36 w-full rounded-lg" />
-      <Skeleton className="h-36 w-full rounded-lg" />
-    </div>
-  )
-}
-
 interface OverviewContentProps {
   overview: UseQueryResult<Overview>
 }
 
 function OverviewContent({ overview }: OverviewContentProps) {
-  if (overview.isPending) return <OverviewSkeleton />
   if (overview.isError) {
     return <ErrorState title="Couldn’t load the overview" onRetry={() => void overview.refetch()} />
   }
 
   return (
     <>
-      <RateCallout overview={overview.data} />
+      {overview.data && <RateCallout overview={overview.data} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <SendsChart overview={overview.data} />
-        <AccountsCard accounts={overview.data.accounts} />
+        <AccountsCard accounts={overview.data?.accounts} />
       </div>
 
-      {overview.data.streams.map(stream => (
-        <StreamCard key={stream.stream} stream={stream} />
+      {STREAM_OPTIONS.map(({ value }) => (
+        <StreamCard
+          key={value}
+          stream={value}
+          metrics={overview.data?.streams.find(item => item.stream === value)}
+        />
       ))}
     </>
   )
