@@ -49,11 +49,9 @@ bun run lint:knip
 
 The tests need the local Postgres. CI runs the same set against a Postgres service.
 
-## Database upgrades
+## Database migrations
 
-The first Drizzle migration creates an empty database schema or upgrades an existing one in place. Before upgrading, finish all migrations from the previous release, including `20261216115552_simplify_workspace_icons`. Run the read-only checks in `packages/database/checks/preflight.sql` against the old database. Resolve any rows they report before upgrading. Back up the database and stop every process running the old code. The upgrade renames tables and columns, treats existing timestamps as UTC and checks that related rows belong to the same workspace. Allow downtime for PostgreSQL to rewrite timestamps and validate constraints. Test the upgrade on a backup to measure how long the tables stay locked.
-
-Run `bun run db:deploy` once. The container runs the same command at startup. A failed migration rolls back. After a successful upgrade, running the previous application requires restoring the backup. Use a separate database for checkouts that still use the old schema.
+Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup. The initial migration expects an empty application schema. Convert any existing database before starting the new image.
 
 For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its metadata together.
 

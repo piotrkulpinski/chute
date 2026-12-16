@@ -19,8 +19,8 @@ The application uses Drizzle with the `pg` driver. Bun loads the root `.env` for
 ## Migrations
 
 1. Edit the schema and run `bun run db:generate`. Review the SQL and commit the files in `drizzle/`, including the metadata.
-2. Run `bun run db:deploy` on an isolated local database. The default Compose database is shared by all worktrees. Never reset it, run `drizzle-kit push`, or apply the initial upgrade to a database another checkout still uses.
-3. Run the tests on the migrated database. Check both an empty database and the upgrade fixture when changing the migration runner. The SQL in `legacy/` serves only as test input.
+2. Run `bun run db:deploy` on an isolated local database. The default Compose database is shared by all worktrees. Never reset it, run `drizzle-kit push`, or apply schema changes to a database another checkout still uses.
+3. Run the tests on the migrated database. CI compares the migrated database with the schema that Drizzle Kit exports.
 
 A relation within a workspace includes the workspace id in its foreign key. For optional relations, add the column list to the generated SQL, for example `ON DELETE SET NULL (contact_id)`. Drizzle Kit omits the list and would clear the required workspace id too. A broadcast keeps its segment id after segment deletion so a missing segment pauses delivery.
 
