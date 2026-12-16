@@ -1,5 +1,8 @@
-import type { BlockAction, BlockKind } from "./generated/client/enums"
+import { eq } from "drizzle-orm"
+import type { BlockAction, BlockKind } from "./enums"
 import { db } from "./index"
+import { blocks, disposableDomains } from "./schema"
+import { insertTestRow } from "./test-rows"
 
 /**
  * Account-wide rows for one test: a block or an allow, a disposable domain and a unique domain to
@@ -19,24 +22,24 @@ export async function createTestBlock(
   value: string,
   action: BlockAction = "block",
 ) {
-  const block = await db.block.create({ data: { action, kind, value } })
+  const block = await insertTestRow(blocks, { action, kind, value })
 
   return {
     block,
     [Symbol.asyncDispose]: async () => {
-      await db.block.deleteMany({ where: { id: block.id } })
+      await db.delete(blocks).where(eq(blocks.id, block.id))
     },
   }
 }
 
 /** Lists the domain as disposable for the length of the test. */
 export async function createTestDisposableDomain(domain = createTestDomain()) {
-  await db.disposableDomain.create({ data: { domain } })
+  await db.insert(disposableDomains).values({ domain })
 
   return {
     domain,
     [Symbol.asyncDispose]: async () => {
-      await db.disposableDomain.deleteMany({ where: { domain } })
+      await db.delete(disposableDomains).where(eq(disposableDomains.domain, domain))
     },
   }
 }

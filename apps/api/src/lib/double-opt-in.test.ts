@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import { contacts, subscriptions, suppressions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
+import { eq } from "drizzle-orm"
 import { createSubscribeClient } from "../test-subscribe"
 import { tamper } from "../test-tokens"
 import { confirmSubscription } from "./double-opt-in"
@@ -42,7 +45,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
         await confirmSubscription({ workspaceId: client.workspaceId, token: tampered }),
       ).toEqual({ result: "invalid" })
     }
-    expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "pending",
     })
   })
@@ -68,7 +71,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
     })
 
     expect(result).toEqual({ result: "expired" })
-    expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "pending",
     })
   })
@@ -90,7 +93,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
   test("answers expired, not invalid, once the cleanup deleted the contact", async () => {
     const { client, token, contactId } = await createRequest()
     await using _ = client
-    await db.contact.delete({ where: { id: contactId } })
+    await db.delete(contacts).where(eq(contacts.id, contactId))
 
     const result = await confirmSubscription({
       workspaceId: client.workspaceId,
@@ -104,20 +107,20 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
   test("refuses a token whose address was suppressed after the request", async () => {
     const { client, token, contactId } = await createRequest()
     await using _ = client
-    await db.suppression.create({
-      data: { workspaceId: client.workspaceId, email: EMAIL, reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: client.workspaceId, email: EMAIL, reason: "complaint" })
 
     const result = await confirmSubscription({ workspaceId: client.workspaceId, token })
 
     expect(result).toEqual({ result: "suppressed" })
-    expect(await db.subscription.count({ where: { contactId } })).toBe(0)
+    expect(await db.$count(subscriptions, eq(subscriptions.contactId, contactId))).toBe(0)
   })
 
   test("refuses a token whose contact was deleted", async () => {
     const { client, token, contactId } = await createRequest()
     await using _ = client
-    await db.contact.delete({ where: { id: contactId } })
+    await db.delete(contacts).where(eq(contacts.id, contactId))
 
     const result = await confirmSubscription({ workspaceId: client.workspaceId, token })
 
@@ -137,10 +140,10 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
 
     expect(first).toEqual({ result: "confirmed", contactId, topicKeys: ["newsletter"] })
     expect(second).toEqual({ result: "already_confirmed" })
-    expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "active",
     })
-    expect(await db.subscription.findFirstOrThrow({ where: { contactId } })).toMatchObject({
+    expect(await getTestRow(subscriptions, eq(subscriptions.contactId, contactId))).toMatchObject({
       status: "subscribed",
       source: "confirmation",
     })

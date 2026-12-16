@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
 import { createContactProperty, deleteContactProperty } from "@chute/database/contact-properties"
+import { broadcasts, contacts, segments, subscriptions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { createTopic } from "@chute/database/topics"
+import { eq } from "drizzle-orm"
 import { createTestKey, requestJson } from "../test-api"
 
 interface SegmentBody {
@@ -58,18 +61,18 @@ async function createClient() {
       ["ben", "ok"],
       ["cat", "ok"],
       ["dan", "unknown"],
-    ]) {
-      const contact = await db.contact.create({
-        data: { workspaceId, email: `${name}@example.com`, properties: { verification } },
+    ] as const) {
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${name}@example.com`,
+        properties: { verification },
       })
-      await db.subscription.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          topicId: newsletter.id,
-          status: "subscribed",
-          source: "api",
-        },
+      await db.insert(subscriptions).values({
+        workspaceId,
+        contactId: contact.id,
+        topicId: newsletter.id,
+        status: "subscribed",
+        source: "api",
       })
     }
 
@@ -127,7 +130,7 @@ describe.skipIf(skipWithoutPostgres)("segments", () => {
     })
 
     expect(preview).toEqual({ status: 200, body: { matched: 3, count: 3 } })
-    expect(await db.segment.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(segments, eq(segments.workspaceId, client.workspaceId))).toBe(0)
   })
 
   test("refuses a filter the schema does not take, naming where each issue sits", async () => {
@@ -153,7 +156,7 @@ describe.skipIf(skipWithoutPostgres)("segments", () => {
     expect(refused.status).toBe(400)
     expect(refused.body.data?.issues.map(issue => issue.path)).toEqual([[0], [1, 0]])
     expect(malformed.status).toBe(400)
-    expect(await db.segment.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(segments, eq(segments.workspaceId, client.workspaceId))).toBe(0)
   })
 
   test("answers 409 for a name the workspace has, and for a count after its property is gone", async () => {
@@ -182,14 +185,12 @@ describe.skipIf(skipWithoutPostgres)("segments", () => {
       filter: VERIFIED_READERS,
       limit: 2,
     })
-    const broadcast = await db.broadcast.create({
-      data: {
-        workspaceId: client.workspaceId,
-        subject: "Issue 1",
-        body: "Hello",
-        segmentId: created.body.id,
-        status: "approved",
-      },
+    const broadcast = await insertTestRow(broadcasts, {
+      workspaceId: client.workspaceId,
+      subject: "Issue 1",
+      body: "Hello",
+      segmentId: created.body.id,
+      status: "approved",
     })
 
     const limited = await client.send("PATCH", `/segments/${created.body.id}`, { limit: 5 })
@@ -197,7 +198,7 @@ describe.skipIf(skipWithoutPostgres)("segments", () => {
     const renamed = await client.send<SegmentBody>("PATCH", `/segments/${created.body.id}`, {
       name: "First cohort",
     })
-    await db.broadcast.update({ where: { id: broadcast.id }, data: { status: "sent" } })
+    await db.update(broadcasts).set({ status: "sent" }).where(eq(broadcasts.id, broadcast.id))
     const afterSend = await client.send<SegmentBody>("PATCH", `/segments/${created.body.id}`, {
       limit: 5,
     })

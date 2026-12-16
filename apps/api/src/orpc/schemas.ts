@@ -1,4 +1,5 @@
 import { API_KEY_SCOPES } from "@chute/core/api-keys"
+import { CONTACT_PROPERTY_TYPES } from "@chute/core/contact-properties"
 import { RATE_LEVELS } from "@chute/core/deliverability"
 import { isMailbox } from "@chute/core/email"
 import {
@@ -15,22 +16,21 @@ import {
   WORKSPACE_SLUG_RULE,
 } from "@chute/core/workspaces"
 import {
-  BlockAction,
-  BlockKind,
-  BounceType,
-  ContactPropertyType,
-  ContactStatus,
-  EventType,
-  MessageStatus,
-  RejectReason,
-  SesEnforcementStatus,
-  SkipReason,
-  Stream,
-  SubscriptionSource,
-  SubscriptionStatus,
-  SuppressionReason,
-  TopicKind,
-} from "@chute/database/generated/client/enums"
+  BLOCK_ACTIONS,
+  BLOCK_KINDS,
+  BOUNCE_TYPES,
+  CONTACT_STATUSES,
+  EVENT_TYPES,
+  MESSAGE_STATUSES,
+  REJECT_REASONS,
+  SES_ENFORCEMENT_STATUSES,
+  SKIP_REASONS,
+  STREAMS,
+  SUBSCRIPTION_SOURCES,
+  SUBSCRIPTION_STATUSES,
+  SUPPRESSION_REASONS,
+  TOPIC_KINDS,
+} from "@chute/database/enums"
 import { z } from "zod"
 import { env, isLocalStage } from "../env"
 
@@ -172,12 +172,12 @@ export const mailbox = z
   .trim()
   .refine(isMailbox, "Use an address, alone or with a name: `Name <hello@example.com>`.")
 
-export const stream = z.enum(Stream)
+export const stream = z.enum(STREAMS)
 
-export const messageStatus = z.enum(MessageStatus)
+export const messageStatus = z.enum(MESSAGE_STATUSES)
 
 export const rejectReason = z
-  .enum(RejectReason)
+  .enum(REJECT_REASONS)
   .describe(
     "Why Chute refused the address: `invalid_format` for an address no mail server accepts, `no_mail_host` for a domain without a mail server, `disposable` for a throwaway address domain, `blocked` for an address or domain blocked for every workspace.",
   )
@@ -200,7 +200,7 @@ export const messageOutput = z.object({
   status: messageStatus.describe("`failed` and `skipped` carry the reason in `statusReason`."),
   statusReason: z.string().nullable(),
   skipReason: z
-    .enum(SkipReason)
+    .enum(SKIP_REASONS)
     .nullable()
     .describe(
       "Why a `skipped` message was never sent: `suppressed` for an address on the suppression list, `unsubscribed` for a contact not subscribed to the topic.",
@@ -220,8 +220,8 @@ export const messageOutput = z.object({
 
 const eventOutput = z.object({
   id: z.string(),
-  type: z.enum(EventType),
-  bounceType: z.enum(BounceType).nullable().describe("Set on a bounce: only `permanent` counts."),
+  type: z.enum(EVENT_TYPES),
+  bounceType: z.enum(BOUNCE_TYPES).nullable().describe("Set on a bounce: only `permanent` counts."),
   subType: z.string().nullable().describe("SES's finer reason, such as `NoEmail` or `abuse`."),
   occurredAt: z.date(),
 })
@@ -266,7 +266,7 @@ export const overviewOutput = z.object({
         region: z.string(),
         sendingEnabled: z.boolean(),
         productionAccessEnabled: z.boolean(),
-        enforcementStatus: z.enum(SesEnforcementStatus),
+        enforcementStatus: z.enum(SES_ENFORCEMENT_STATUSES),
         max24HourSend: z.number(),
         maxSendRate: z.number(),
         sentLast24Hours: z.number(),
@@ -278,7 +278,7 @@ export const overviewOutput = z.object({
     ),
 })
 
-export const contactStatus = z.enum(ContactStatus)
+export const contactStatus = z.enum(CONTACT_STATUSES)
 
 const propertyValue = z.union([z.string(), z.number(), z.boolean()])
 
@@ -298,7 +298,7 @@ export const contactOutput = z.object({
   workspaceId: z.string(),
 })
 
-export const contactPropertyType = z.enum(ContactPropertyType)
+export const contactPropertyType = z.enum(CONTACT_PROPERTY_TYPES)
 
 export const contactPropertyOutput = z.object({
   id: z.string(),
@@ -311,7 +311,7 @@ export const contactPropertyOutput = z.object({
   workspaceId: z.string(),
 })
 
-export const topicKind = z.enum(TopicKind)
+export const topicKind = z.enum(TOPIC_KINDS)
 
 export const topicOutput = z.object({
   id: z.string(),
@@ -327,7 +327,7 @@ export const topicOutput = z.object({
   workspaceId: z.string(),
 })
 
-export const subscriptionStatus = z.enum(SubscriptionStatus)
+export const subscriptionStatus = z.enum(SUBSCRIPTION_STATUSES)
 
 export const subscriptionOutput = z.object({
   topic: topicOutput,
@@ -335,7 +335,7 @@ export const subscriptionOutput = z.object({
     .nullable()
     .describe("The contact's choice. Null when it made none and the topic's default applies."),
   source: z
-    .enum(SubscriptionSource)
+    .enum(SUBSCRIPTION_SOURCES)
     .nullable()
     .describe(
       "Who changed it last: an API key, a person in the web app, a spam complaint, or the contact confirming a double opt-in request.",
@@ -348,7 +348,7 @@ export const subscriptionOutput = z.object({
     ),
 })
 
-export const suppressionReason = z.enum(SuppressionReason)
+export const suppressionReason = z.enum(SUPPRESSION_REASONS)
 
 export const suppressionOutput = z.object({
   id: z.string(),
@@ -371,10 +371,10 @@ export const suppressionOutput = z.object({
     ),
 })
 
-export const blockKind = z.enum(BlockKind)
+export const blockKind = z.enum(BLOCK_KINDS)
 
 export const blockAction = z
-  .enum(BlockAction)
+  .enum(BLOCK_ACTIONS)
   .describe(
     "`block` stops every workspace from sending to it. `allow` lets it pass the disposable domain check, and a block still wins.",
   )

@@ -1,5 +1,9 @@
+import { expect } from "bun:test"
 import { getErrorMessage } from "@underpin/utils"
+import { and, eq, isNull } from "drizzle-orm"
+import { isUniqueViolation } from "./errors"
 import { db } from "./index"
+import { suppressions, workspaces } from "./schema"
 import { createWorkspace } from "./workspaces"
 
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>
@@ -31,10 +35,12 @@ export async function createTestWorkspace<T>(setup?: (fixture: TestWorkspace) =>
   const fixture: TestWorkspace = {
     workspace,
     [Symbol.asyncDispose]: async () => {
-      await db.suppression.deleteMany({
-        where: { workspaceId: null, sourceWorkspaceId: workspace.id },
-      })
-      await db.workspace.delete({ where: { id: workspace.id } })
+      await db
+        .delete(suppressions)
+        .where(
+          and(isNull(suppressions.workspaceId), eq(suppressions.sourceWorkspaceId, workspace.id)),
+        )
+      await db.delete(workspaces).where(eq(workspaces.id, workspace.id))
     },
   }
 
@@ -54,4 +60,9 @@ export async function createTestWorkspace<T>(setup?: (fixture: TestWorkspace) =>
  */
 export async function findRejection(promise: Promise<unknown>) {
   return await promise.then(() => undefined, getErrorMessage)
+}
+
+export async function expectUniqueViolation(write: Promise<unknown>) {
+  const error = await write.catch((caught: unknown) => caught)
+  expect(isUniqueViolation(error)).toBe(true)
 }

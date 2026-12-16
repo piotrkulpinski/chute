@@ -7,11 +7,12 @@ import {
   type SegmentSort,
 } from "@chute/core/segments"
 import { OPTED_OUT_CONTACT_STATUSES } from "@chute/core/topics"
+import { and, eq, notInArray, sql, type SQL } from "drizzle-orm"
 import { listContactProperties } from "./contact-properties"
 import { getPropertyConditionSql } from "./contacts"
-import { Prisma } from "./generated/client/client"
-import type { SegmentSortDirection, SegmentSortField } from "./generated/client/enums"
-import { db, type WorkspaceRecordKey } from "./index"
+import { db, matchesWorkspaceRecord, requireRow, type WorkspaceRecordKey } from "./index"
+import { consents, contacts, segments, subscriptions } from "./schema"
+import { COMPARISON_SQL, matchesAnyText } from "./search"
 import { listTopics } from "./topics"
 
 /**
@@ -35,33 +36,20 @@ interface CreateSegmentOptions extends SegmentFields {
   filter: SegmentFilter
 }
 
-export interface SegmentQuery {
+interface SegmentQuery {
   workspaceId: string
   filter: ResolvedSegmentGroup
   sort?: SegmentSort | null
   limit?: number | null
 }
 
-const SEGMENT_SELECT = {
-  id: true,
-  name: true,
-  description: true,
-  filter: true,
-  sortField: true,
-  sortDirection: true,
-  limit: true,
-  createdAt: true,
-  updatedAt: true,
-  workspaceId: true,
-} as const
-
-type StoredSegment = Prisma.SegmentGetPayload<{ select: typeof SEGMENT_SELECT }>
+type StoredSegment = typeof segments.$inferSelect
 
 /**
  * A stored tree as a `SegmentFilter`. Every write checked it, so this reads its shape only and
  * throws on a row edited by hand, which must never count as "every contact".
  */
-function readSegmentFilter(value: Prisma.JsonValue): SegmentFilter {
+function readSegmentFilter(value: SegmentFilter): SegmentFilter {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -72,7 +60,7 @@ function readSegmentFilter(value: Prisma.JsonValue): SegmentFilter {
     throw new Error("A stored segment filter is not a segment tree.")
   }
 
-  return value as unknown as SegmentFilter
+  return value
 }
 
 function toSegment({ filter, sortField, sortDirection, ...segment }: StoredSegment) {
@@ -86,7 +74,7 @@ function getSegmentData({ name, description, filter, sort, limit }: SegmentField
   return {
     name,
     description,
-    filter: filter === undefined ? undefined : (filter as unknown as Prisma.InputJsonObject),
+    filter,
     sortField: sort === undefined ? undefined : (sort?.field ?? null),
     sortDirection: sort === undefined ? undefined : (sort?.direction ?? null),
     limit,
@@ -95,17 +83,17 @@ function getSegmentData({ name, description, filter, sort, limit }: SegmentField
 
 /** The workspace's segments, by name. */
 export async function listSegments(workspaceId: string) {
-  const rows = await db.segment.findMany({
-    where: { workspaceId },
-    select: SEGMENT_SELECT,
-    orderBy: [{ name: "asc" }],
-  })
+  const rows = await db
+    .select()
+    .from(segments)
+    .where(eq(segments.workspaceId, workspaceId))
+    .orderBy(segments.name)
 
   return rows.map(toSegment)
 }
 
-export async function findSegment({ workspaceId, id }: WorkspaceRecordKey) {
-  const row = await db.segment.findFirst({ where: { id, workspaceId }, select: SEGMENT_SELECT })
+export async function findSegment(key: WorkspaceRecordKey) {
+  const [row] = await db.select().from(segments).where(matchesWorkspaceRecord(segments, key))
   return row ? toSegment(row) : undefined
 }
 
@@ -114,15 +102,17 @@ export async function findSegment({ workspaceId, id }: WorkspaceRecordKey) {
  * workspace already has a segment of that name.
  */
 export async function createSegment({ workspaceId, ...fields }: CreateSegmentOptions) {
-  const row = await db.segment.create({
-    data: {
-      ...getSegmentData(fields),
-      workspaceId,
-      name: fields.name,
-      filter: fields.filter as unknown as Prisma.InputJsonObject,
-    },
-    select: SEGMENT_SELECT,
-  })
+  const row = requireRow(
+    await db
+      .insert(segments)
+      .values({
+        ...getSegmentData(fields),
+        workspaceId,
+        name: fields.name,
+        filter: fields.filter,
+      })
+      .returning(),
+  )
 
   return toSegment(row)
 }
@@ -136,22 +126,23 @@ export async function updateSegment({
   id,
   ...fields
 }: WorkspaceRecordKey & SegmentFields) {
-  const { count } = await db.segment.updateMany({
-    where: { id, workspaceId },
-    data: getSegmentData(fields),
-  })
-  if (count === 0) return
+  const data = getSegmentData(fields)
+  if (Object.values(data).every(value => value === undefined)) {
+    return await findSegment({ workspaceId, id })
+  }
 
-  return await findSegment({ workspaceId, id })
+  const [row] = await db
+    .update(segments)
+    .set(data)
+    .where(matchesWorkspaceRecord(segments, { workspaceId, id }))
+    .returning()
+  return row ? toSegment(row) : undefined
 }
 
 /** Deletes a segment of the workspace. Undefined when it is gone. */
 export async function deleteSegment(key: WorkspaceRecordKey) {
-  const segment = await findSegment(key)
-  if (!segment) return
-
-  const { count } = await db.segment.deleteMany({ where: { id: segment.id } })
-  return count > 0 ? segment : undefined
+  const [row] = await db.delete(segments).where(matchesWorkspaceRecord(segments, key)).returning()
+  return row ? toSegment(row) : undefined
 }
 
 /**
@@ -201,26 +192,18 @@ export async function findSegmentQuery(
  * list copied from another tool keeps each address's signup time on its consent, while the
  * contact rows were all created on the day of the copy.
  */
-const SIGNED_UP_AT_SQL = Prisma.sql`COALESCE((
-  SELECT min("Consent"."confirmedAt") FROM "Consent" WHERE "Consent"."contactId" = "Contact"."id"
-), "Contact"."createdAt")`
+const SIGNED_UP_AT_SQL = sql`COALESCE((
+  SELECT min(${consents.confirmedAt}) FROM ${consents} WHERE ${consents.contactId} = ${contacts.id}
+), ${contacts.createdAt})`
 
-const DATE_FIELD_SQL: Record<SegmentSortField, Prisma.Sql> = {
+const DATE_FIELD_SQL: Record<SegmentSort["field"], SQL> = {
   signedUpAt: SIGNED_UP_AT_SQL,
-  lastClickedAt: Prisma.sql`"Contact"."lastClickedAt"`,
+  lastClickedAt: sql`${contacts.lastClickedAt}`,
 }
 
-const COMPARISON_SQL = {
-  eq: Prisma.sql`=`,
-  gt: Prisma.sql`>`,
-  gte: Prisma.sql`>=`,
-  lt: Prisma.sql`<`,
-  lte: Prisma.sql`<=`,
-} as const
-
-const DIRECTION_SQL: Record<SegmentSortDirection, Prisma.Sql> = {
-  asc: Prisma.sql`ASC`,
-  desc: Prisma.sql`DESC`,
+const DIRECTION_SQL: Record<SegmentSort["direction"], SQL> = {
+  asc: sql`ASC`,
+  desc: sql`DESC`,
 }
 
 /**
@@ -229,35 +212,35 @@ const DIRECTION_SQL: Record<SegmentSortDirection, Prisma.Sql> = {
  * topic's default without one.
  */
 function getSubscribedSql(topicId: string, defaultSubscribed: boolean) {
-  return Prisma.sql`("Contact"."status"::text <> ALL(${[...OPTED_OUT_CONTACT_STATUSES]}) AND COALESCE((
-    SELECT "Subscription"."status"::text = 'subscribed' FROM "Subscription"
-    WHERE "Subscription"."contactId" = "Contact"."id" AND "Subscription"."topicId" = ${topicId}
+  return sql`(${notInArray(contacts.status, [...OPTED_OUT_CONTACT_STATUSES])} AND COALESCE((
+    SELECT ${subscriptions.status} = 'subscribed' FROM ${subscriptions}
+    WHERE ${subscriptions.contactId} = ${contacts.id} AND ${subscriptions.topicId} = ${topicId}
   ), ${defaultSubscribed}))`
 }
 
-function getSegmentConditionSql(condition: ResolvedSegmentCondition): Prisma.Sql {
+function getSegmentConditionSql(condition: ResolvedSegmentCondition): SQL {
   switch (condition.field) {
     case "property":
       return getPropertyConditionSql(condition.condition)
     case "topic": {
       const subscribed = getSubscribedSql(condition.topicId, condition.defaultSubscribed)
-      return condition.subscribed ? subscribed : Prisma.sql`NOT ${subscribed}`
+      return condition.subscribed ? subscribed : sql`NOT ${subscribed}`
     }
     case "status": {
-      const matches = Prisma.sql`"Contact"."status"::text = ANY(${condition.statuses})`
-      return condition.negate ? Prisma.sql`NOT ${matches}` : matches
+      const matches = matchesAnyText(sql<string>`${contacts.status}::text`, condition.statuses)
+      return condition.negate ? sql`NOT ${matches}` : matches
     }
     case "signedUpAt":
     case "lastClickedAt": {
       const column = DATE_FIELD_SQL[condition.field]
-      if (condition.operator === "exists") return Prisma.sql`${column} IS NOT NULL`
-      if (condition.operator === "notExists") return Prisma.sql`${column} IS NULL`
+      if (condition.operator === "exists") return sql`${column} IS NOT NULL`
+      if (condition.operator === "notExists") return sql`${column} IS NULL`
 
       const value = new Date(condition.value ?? Number.NaN)
       if (condition.operator === "eq" && condition.until !== undefined) {
-        return Prisma.sql`(${column} >= ${value} AND ${column} < ${new Date(condition.until)})`
+        return sql`(${column} >= ${value} AND ${column} < ${new Date(condition.until)})`
       }
-      return Prisma.sql`${column} ${COMPARISON_SQL[condition.operator]} ${value}`
+      return sql`${column} ${COMPARISON_SQL[condition.operator]} ${value}`
     }
   }
 }
@@ -272,17 +255,17 @@ function isResolvedGroup(
  * A group as one SQL condition. An empty group that matches all holds for every contact, and an
  * empty group that matches any holds for none, as in logic.
  */
-function getGroupSql({ match, conditions }: ResolvedSegmentGroup): Prisma.Sql {
-  if (conditions.length === 0) return match === "all" ? Prisma.sql`TRUE` : Prisma.sql`FALSE`
+function getGroupSql({ match, conditions }: ResolvedSegmentGroup): SQL {
+  if (conditions.length === 0) return match === "all" ? sql`TRUE` : sql`FALSE`
 
   const parts = conditions.map(item =>
     isResolvedGroup(item) ? getGroupSql(item) : getSegmentConditionSql(item),
   )
-  return Prisma.sql`(${Prisma.join(parts, match === "all" ? " AND " : " OR ")})`
+  return sql`(${sql.join(parts, match === "all" ? sql` AND ` : sql` OR `)})`
 }
 
-function getSegmentWhereSql({ workspaceId, filter }: SegmentQuery) {
-  return Prisma.sql`"Contact"."workspaceId" = ${workspaceId} AND ${getGroupSql(filter)}`
+function buildSegmentWhereSql({ workspaceId, filter }: SegmentQuery) {
+  return and(eq(contacts.workspaceId, workspaceId), getGroupSql(filter))
 }
 
 /** The order a segment without a sort keeps: newest signups first, as a warm-up wants. */
@@ -295,7 +278,7 @@ const DEFAULT_SORT: SegmentSort = { field: "signedUpAt", direction: "desc" }
 export function getSegmentOrderSql(sort: SegmentSort | null | undefined) {
   const { field, direction: order } = sort ?? DEFAULT_SORT
   const direction = DIRECTION_SQL[order]
-  return Prisma.sql`${DATE_FIELD_SQL[field]} ${direction} NULLS LAST, "Contact"."id" ${direction}`
+  return sql`${DATE_FIELD_SQL[field]} ${direction} NULLS LAST, ${contacts.id} ${direction}`
 }
 
 /**
@@ -303,25 +286,23 @@ export function getSegmentOrderSql(sort: SegmentSort | null | undefined) {
  * limit keeps the first contacts in the segment's order, so the kept count is the smaller one.
  */
 export async function countSegmentContacts(query: SegmentQuery) {
-  const [row] = await db.$queryRaw<{ count: bigint }[]>`
-    SELECT count(*) AS count FROM "Contact" WHERE ${getSegmentWhereSql(query)}`
-  const matched = Number(row?.count ?? 0)
+  const matched = await db.$count(contacts, buildSegmentWhereSql(query))
 
-  const limit = query.limit ?? undefined
-
-  return { matched, count: limit === undefined ? matched : Math.min(matched, limit) }
+  return { matched, count: Math.min(matched, query.limit ?? matched) }
 }
 
 /**
  * The ids of a segment's contacts, in its order and up to its limit. A broadcast freezes its
- * recipients from this list. The segment decides who matches, not who may be mailed: the sender
- * still checks suppressions and the topic for each contact.
+ * recipients from this list. The segment decides who matches, never who may be mailed. The
+ * sender still checks suppressions and the topic for each contact.
  */
 export async function listSegmentContactIds(query: SegmentQuery) {
-  const limit = query.limit ? Prisma.sql`LIMIT ${query.limit}` : Prisma.empty
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT "Contact"."id" FROM "Contact" WHERE ${getSegmentWhereSql(query)}
-    ORDER BY ${getSegmentOrderSql(query.sort)} ${limit}`
+  const selection = db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(buildSegmentWhereSql(query))
+    .orderBy(getSegmentOrderSql(query.sort))
+  const rows = await (query.limit ? selection.limit(query.limit) : selection)
 
   return rows.map(row => row.id)
 }

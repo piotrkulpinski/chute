@@ -16,9 +16,6 @@ coverage
 dist
 build
 
-# Prisma's generated client (`bun run db:generate`, run on install)
-packages/database/src/generated/
-
 # AI (shared .claude config is tracked; personal settings and Claude worktrees are not)
 .claude/settings.local.json
 .claude/worktrees/

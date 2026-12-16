@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
 import { createContactProperty } from "@chute/database/contact-properties"
+import {
+  consents,
+  contacts,
+  subscriptions,
+  suppressions as suppressionTable,
+  topics,
+} from "@chute/database/schema"
 import { createTestDisposableDomain, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { and, eq, inArray } from "drizzle-orm"
 import { createTestKey, requestJson } from "../test-api"
 
 interface CopyBody {
@@ -22,9 +31,9 @@ interface CopyBody {
 async function createCopyClient() {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
-    await db.topic.create({
-      data: { workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" },
-    })
+    await db
+      .insert(topics)
+      .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
     await createContactProperty({
       workspaceId,
       name: "signup_source",
@@ -56,25 +65,58 @@ async function createCopyClient() {
 /** Everything a copy may write in the workspace, to compare before and after a run. */
 async function readWorkspaceState(workspaceId: string, emails: string[]) {
   return {
-    contacts: await db.contact.findMany({ where: { workspaceId }, orderBy: { email: "asc" } }),
-    consents: await db.consent.findMany({ where: { workspaceId }, orderBy: { email: "asc" } }),
-    subscriptions: await db.subscription.findMany({
-      where: { workspaceId },
-      orderBy: [{ contactId: "asc" }, { topicId: "asc" }],
-    }),
-    suppressions: await db.suppression.findMany({
-      where: { email: { in: emails } },
-      orderBy: { email: "asc" },
-    }),
+    contacts: await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.workspaceId, workspaceId))
+      .orderBy(contacts.email),
+    consents: await db
+      .select()
+      .from(consents)
+      .where(eq(consents.workspaceId, workspaceId))
+      .orderBy(consents.email),
+    subscriptions: await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.workspaceId, workspaceId))
+      .orderBy(subscriptions.contactId, subscriptions.topicId),
+    suppressions: await db
+      .select()
+      .from(suppressionTable)
+      .where(inArray(suppressionTable.email, emails))
+      .orderBy(suppressionTable.email),
   }
 }
 
 async function getNewsletterStatus(workspaceId: string, email: string) {
-  const row = await db.subscription.findFirst({
-    where: { workspaceId, contact: { email }, topic: { key: "newsletter" } },
-    select: { status: true },
-  })
+  const [row] = await db
+    .select({ status: subscriptions.status })
+    .from(subscriptions)
+    .innerJoin(contacts, eq(subscriptions.contactId, contacts.id))
+    .innerJoin(topics, eq(subscriptions.topicId, topics.id))
+    .where(
+      and(
+        eq(subscriptions.workspaceId, workspaceId),
+        eq(contacts.email, email),
+        eq(topics.key, "newsletter"),
+      ),
+    )
+    .limit(1)
   return row?.status
+}
+
+async function getContactHistory(contactId: string) {
+  const consentRows = await db.select().from(consents).where(eq(consents.contactId, contactId))
+  const subscriptionRows = await db
+    .select({
+      status: subscriptions.status,
+      source: subscriptions.source,
+      topic: { key: topics.key },
+    })
+    .from(subscriptions)
+    .innerJoin(topics, eq(topics.id, subscriptions.topicId))
+    .where(eq(subscriptions.contactId, contactId))
+  return { consents: consentRows, subscriptions: subscriptionRows }
 }
 
 describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
@@ -85,11 +127,14 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     function address(name: string) {
       return `${name}@${domain}`
     }
-    const stored = await db.contact.create({
-      data: { workspaceId: client.workspaceId, email: address("stored"), firstName: "Old" },
+    const stored = await insertTestRow(contacts, {
+      workspaceId: client.workspaceId,
+      email: address("stored"),
+      firstName: "Old",
     })
-    const storedBounced = await db.contact.create({
-      data: { workspaceId: client.workspaceId, email: address("stored-bounced") },
+    const storedBounced = await insertTestRow(contacts, {
+      workspaceId: client.workspaceId,
+      email: address("stored-bounced"),
     })
     const csv = [
       "email,first_name,signup_source,verification,subscribed_at,status",
@@ -127,17 +172,18 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     const run = await client.copy({ csv })
 
     expect(run.body).toEqual({ ...dryRun.body, dryRun: false })
-    const ada = await db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId: client.workspaceId, email: address("ada") } },
-      include: { consents: true, subscriptions: { include: { topic: true } } },
-    })
+    const ada = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("ada"))),
+    )
     expect(ada).toMatchObject({
       status: "active",
       firstName: "Ada",
       source: "import",
       properties: { signup_source: "web", verification: "valid" },
     })
-    expect(ada.consents).toMatchObject([
+    const history = await getContactHistory(ada.id)
+    expect(history.consents).toMatchObject([
       {
         method: "import",
         topicKeys: ["newsletter"],
@@ -146,38 +192,51 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
         emailedAt: null,
       },
     ])
-    expect(ada.subscriptions).toMatchObject([
+    expect(history.subscriptions).toMatchObject([
       { status: "subscribed", source: "api", topic: { key: "newsletter" } },
     ])
 
-    const gone = await db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId: client.workspaceId, email: address("gone") } },
-      include: { consents: true, subscriptions: true },
-    })
+    const gone = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("gone"))),
+    )
     // Leaving a list blocks its topics only, so a notification topic still reaches the contact.
-    expect(gone).toMatchObject({ status: "active", consents: [] })
-    expect(gone.subscriptions).toMatchObject([{ status: "unsubscribed", source: "api" }])
+    expect(gone.status).toBe("active")
+    const goneHistory = await getContactHistory(gone.id)
+    expect(goneHistory.consents).toEqual([])
+    expect(goneHistory.subscriptions).toMatchObject([{ status: "unsubscribed", source: "api" }])
     expect(await getNewsletterStatus(client.workspaceId, address("twice"))).toBe("unsubscribed")
 
     // A stored contact keeps every field: an unsubscribe opts it out, and a bounce suppresses it.
-    expect(await db.contact.findUniqueOrThrow({ where: { id: stored.id } })).toEqual(stored)
+    expect(await getTestRow(contacts, eq(contacts.id, stored.id))).toEqual(stored)
     expect(await getNewsletterStatus(client.workspaceId, address("stored"))).toBe("unsubscribed")
-    expect(await db.contact.findUniqueOrThrow({ where: { id: storedBounced.id } })).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, storedBounced.id))).toMatchObject({
       status: "bounced",
     })
-    const suppressions = await db.suppression.findMany({
-      where: { email: { in: [address("bounced"), address("spam"), address("stored-bounced")] } },
-      orderBy: { email: "asc" },
-    })
+    const suppressions = await db
+      .select()
+      .from(suppressionTable)
+      .where(
+        inArray(suppressionTable.email, [
+          address("bounced"),
+          address("spam"),
+          address("stored-bounced"),
+        ]),
+      )
+      .orderBy(suppressionTable.email)
     expect(suppressions).toMatchObject([
       { email: address("bounced"), reason: "bounce", workspaceId: null },
       { email: address("spam"), reason: "complaint", workspaceId: client.workspaceId },
       { email: address("stored-bounced"), reason: "bounce", workspaceId: null },
     ])
     expect(
-      await db.contact.count({
-        where: { workspaceId: client.workspaceId, email: { in: [address("bounced")] } },
-      }),
+      await db.$count(
+        contacts,
+        and(
+          eq(contacts.workspaceId, client.workspaceId),
+          inArray(contacts.email, [address("bounced")]),
+        ),
+      ),
     ).toBe(0)
 
     const afterFirst = await readWorkspaceState(client.workspaceId, emails)
@@ -190,14 +249,14 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
   test("stores nothing for a new address a suppression already covers", async () => {
     await using client = await createCopyClient()
     const email = `reader@${createTestDomain()}`
-    await db.suppression.create({
-      data: { workspaceId: client.workspaceId, email, reason: "complaint" },
-    })
+    await db
+      .insert(suppressionTable)
+      .values({ workspaceId: client.workspaceId, email, reason: "complaint" })
 
     const response = await client.copy({ csv: `email\n${email}\n` })
 
     expect(response.body).toMatchObject({ created: 0, suppressed: 1 })
-    expect(await db.contact.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspaceId))).toBe(0)
   })
 
   test("refuses a key without the admin scope, no topic, an unknown topic or column", async () => {
@@ -216,7 +275,7 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     expect(noTopic.status).toBe(400)
     expect(unknownTopic.status).toBe(400)
     expect(unknownColumn.status).toBe(400)
-    expect(await db.contact.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspaceId))).toBe(0)
   })
 
   test("lets a later call unsubscribe a contact an earlier call subscribed, never the reverse", async () => {
@@ -231,9 +290,10 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     expect(unsubscribed.body).toMatchObject({ unsubscribed: 1, kept: 0 })
     expect(again.body).toMatchObject({ kept: 1, created: 0 })
     expect(await getNewsletterStatus(client.workspaceId, email)).toBe("unsubscribed")
-    const contact = await db.contact.findFirstOrThrow({
-      where: { workspaceId: client.workspaceId, email },
-    })
+    const contact = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, email)),
+    )
     expect(contact.status).toBe("active")
   })
 
@@ -242,17 +302,23 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     const email = `reader@${createTestDomain()}`
     const csv = `email,status\n${email},subscribed\n`
     await client.copy({ csv })
-    await db.subscription.updateMany({
-      where: { workspaceId: client.workspaceId, contact: { email } },
-      data: { status: "unsubscribed", source: "one_click" },
-    })
+    const contact = requireRow(
+      await db
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, email))),
+    )
+    await db
+      .update(subscriptions)
+      .set({ status: "unsubscribed", source: "one_click" })
+      .where(eq(subscriptions.contactId, contact.id))
 
     const again = await client.copy({ csv })
 
     expect(again.body).toMatchObject({ kept: 1, created: 0 })
-    const row = await db.subscription.findFirstOrThrow({
-      where: { workspaceId: client.workspaceId, contact: { email } },
-    })
+    const row = requireRow(
+      await db.select().from(subscriptions).where(eq(subscriptions.contactId, contact.id)),
+    )
     expect(row).toMatchObject({ status: "unsubscribed", source: "one_click" })
   })
 
@@ -275,13 +341,13 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     await using client = await createCopyClient()
     await using other = await createTestWorkspace()
     const email = `reader@${createTestDomain()}`
-    await db.suppression.create({
-      data: { workspaceId: null, sourceWorkspaceId: other.workspace.id, email, reason: "bounce" },
-    })
+    await db
+      .insert(suppressionTable)
+      .values({ workspaceId: null, sourceWorkspaceId: other.workspace.id, email, reason: "bounce" })
 
     const response = await client.copy({ csv: `email,status\n${email},subscribed\n` })
 
     expect(response.body).toMatchObject({ created: 0, suppressed: 1 })
-    expect(await db.contact.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspaceId))).toBe(0)
   })
 })

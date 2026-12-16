@@ -1,9 +1,10 @@
 import { findMailboxDomain, normalizeEmail, parseMailbox } from "@chute/core/email"
 import { getStatusesBefore } from "@chute/core/message-status"
-import { isUniqueViolation } from "./errors"
-import type { Prisma } from "./generated/client/client"
-import type { BounceType, EventType, Stream } from "./generated/client/enums"
+import { uniq } from "@underpin/utils"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import type { BounceType, EventType, Stream } from "./enums"
 import { db } from "./index"
+import { contacts, domains, events, messages, suppressions } from "./schema"
 import { findSuppressionWorkspaceId } from "./suppression-checks"
 import { applySuppressionEffects, raiseSuppressions } from "./suppressions"
 
@@ -45,7 +46,7 @@ export interface SesEventInput {
   /** Why the message ended up bounced or complained, for a person to read. */
   statusReason?: string
   occurredAt: Date
-  payload: Prisma.InputJsonValue
+  payload: Record<string, unknown>
   /** The stream whose SES account reported the event, named by the queue it arrived on. */
   stream: Stream
 }
@@ -66,7 +67,12 @@ interface EventEffect {
   suppression?: "bounce" | "complaint"
 }
 
-const MESSAGE_SELECT = { id: true, workspaceId: true, to: true, contactId: true } as const
+const MESSAGE_SELECT = {
+  id: messages.id,
+  workspaceId: messages.workspaceId,
+  to: messages.to,
+  contactId: messages.contactId,
+} as const
 
 /**
  * A delivery moves the message only. A permanent bounce or a complaint also suppresses the
@@ -91,16 +97,18 @@ function getEventEffect({ type, bounceType }: SesEventInput): EventEffect {
  * different send, so it does not match.
  */
 async function findEventMessage({ sesMessageId, messageId }: SesMailInput) {
-  const message = await db.message.findUnique({ where: { sesMessageId }, select: MESSAGE_SELECT })
+  const [message] = await db
+    .select(MESSAGE_SELECT)
+    .from(messages)
+    .where(eq(messages.sesMessageId, sesMessageId))
   if (message) return message
   if (messageId === undefined) return
 
-  const tagged = await db.message.findFirst({
-    where: { id: messageId, sesMessageId: null },
-    select: MESSAGE_SELECT,
-  })
-
-  return tagged ?? undefined
+  const [tagged] = await db
+    .select(MESSAGE_SELECT)
+    .from(messages)
+    .where(and(eq(messages.id, messageId), isNull(messages.sesMessageId)))
+  return tagged
 }
 
 /**
@@ -111,14 +119,12 @@ async function findSenderWorkspaceId(from: string) {
   const name = findMailboxDomain(from)
   if (name === undefined) return
 
-  const domains = await db.domain.findMany({
-    where: { name: { equals: name, mode: "insensitive" } },
-    select: { workspaceId: true },
-    // No `take`: Prisma may apply `distinct` after it, which could hide a second workspace.
-    distinct: ["workspaceId"],
-  })
-
-  return domains.length === 1 ? domains[0]?.workspaceId : undefined
+  const matches = await db
+    .selectDistinct({ workspaceId: domains.workspaceId })
+    .from(domains)
+    .where(sql`lower(${domains.name}) = lower(${name})`)
+    .limit(2)
+  if (matches.length === 1) return matches[0]?.workspaceId
 }
 
 /**
@@ -133,9 +139,9 @@ async function storeExternalMessage(mail: SesMailInput, stream: Stream) {
 
   const recipient = parseMailbox(mail.to)
 
-  return await db.message.upsert({
-    where: { sesMessageId: mail.sesMessageId },
-    create: {
+  const [inserted] = await db
+    .insert(messages)
+    .values({
       workspaceId,
       stream,
       to: normalizeEmail(recipient?.address ?? mail.to),
@@ -148,10 +154,11 @@ async function storeExternalMessage(mail: SesMailInput, stream: Stream) {
       attempts: 1,
       sentAt: mail.sentAt,
       createdAt: mail.sentAt,
-    },
-    update: {},
-    select: MESSAGE_SELECT,
-  })
+    })
+    .onConflictDoNothing({ target: messages.sesMessageId })
+    .returning(MESSAGE_SELECT)
+  // Two events may arrive together. Use the other event's message if it inserted first.
+  return inserted ?? (await findEventMessage(mail))
 }
 
 /**
@@ -182,70 +189,74 @@ export async function recordSesEvent(input: SesEventInput): Promise<SesEventOutc
   const { workspaceId } = message
   const { messageStatus, suppression } = getEventEffect(input)
   const listed = input.recipients.map(normalizeEmail)
-  const recipients = [...new Set(listed.length > 0 ? listed : [message.to])]
+  const recipients = uniq(listed.length > 0 ? listed : [message.to])
 
-  try {
-    return await db.$transaction(async transaction => {
-      const contactId =
-        message.contactId ??
-        (
-          await transaction.contact.findUnique({
-            where: { workspaceId_email: { workspaceId, email: message.to } },
-            select: { id: true },
-          })
-        )?.id
+  return await db.transaction(async transaction => {
+    let contactId = message.contactId
+    if (contactId === null) {
+      const [contact] = await transaction
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, message.to)))
+      contactId = contact?.id ?? null
+    }
 
-      // First, so a duplicate fails here before anything else changes.
-      const event = await transaction.event.create({
-        data: {
-          workspaceId,
-          messageId: message.id,
-          contactId,
-          externalId: input.externalId,
-          type: input.type,
-          stream: input.stream,
-          bounceType: input.bounceType,
-          subType: input.subType,
-          payload: input.payload,
-          occurredAt: input.occurredAt,
-        },
-        select: { id: true },
+    // Claim the event before changing the message or the recipient's preferences.
+    const [event] = await transaction
+      .insert(events)
+      .values({
+        workspaceId,
+        messageId: message.id,
+        contactId,
+        externalId: input.externalId,
+        type: input.type,
+        stream: input.stream,
+        bounceType: input.bounceType,
+        subType: input.subType,
+        payload: input.payload,
+        occurredAt: input.occurredAt,
       })
+      .onConflictDoNothing({ target: [events.workspaceId, events.externalId] })
+      .returning({ id: events.id })
+    if (!event) return { status: "duplicate" as const }
 
-      if (messageStatus) {
-        await transaction.message.updateMany({
-          where: { id: message.id, status: { in: [...getStatusesBefore(messageStatus)] } },
-          data: { status: messageStatus, statusReason: input.statusReason ?? null },
-        })
-      }
+    if (messageStatus) {
+      await transaction
+        .update(messages)
+        .set({ status: messageStatus, statusReason: input.statusReason ?? null })
+        .where(
+          and(
+            eq(messages.id, message.id),
+            inArray(messages.status, getStatusesBefore(messageStatus)),
+          ),
+        )
+    }
 
-      if (suppression) {
-        // A bounce holds in every workspace, a complaint in this one. An address already
-        // suppressed keeps its row, raised to this reason when it is stronger.
-        const suppressionWorkspaceId = findSuppressionWorkspaceId(suppression, workspaceId)
-        await transaction.suppression.createMany({
-          data: recipients.map(email => ({
+    if (suppression) {
+      // A bounce holds in every workspace, a complaint in this one. An address already
+      // suppressed keeps its row, raised to this reason when it is stronger.
+      const suppressionWorkspaceId = findSuppressionWorkspaceId(suppression, workspaceId)
+      await transaction
+        .insert(suppressions)
+        .values(
+          recipients.map(email => ({
             workspaceId: suppressionWorkspaceId,
             sourceWorkspaceId: workspaceId,
             email,
             reason: suppression,
             eventId: event.id,
           })),
-          skipDuplicates: true,
-        })
-        await raiseSuppressions(transaction, {
-          workspaceId: suppressionWorkspaceId,
-          emails: recipients,
-          reason: suppression,
-          eventId: event.id,
-        })
-        await applySuppressionEffects(transaction, workspaceId, recipients, suppression)
-      }
+        )
+        .onConflictDoNothing()
+      await raiseSuppressions(transaction, {
+        workspaceId: suppressionWorkspaceId,
+        emails: recipients,
+        reason: suppression,
+        eventId: event.id,
+      })
+      await applySuppressionEffects(transaction, workspaceId, recipients, suppression)
+    }
 
-      return { status: "recorded" as const, eventId: event.id, messageId: message.id }
-    })
-  } catch (error) {
-    if (isUniqueViolation(error)) return { status: "duplicate" }
-    throw error
-  }
+    return { status: "recorded" as const, eventId: event.id, messageId: message.id }
+  })
 }

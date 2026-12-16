@@ -1,11 +1,17 @@
+import { and, eq } from "drizzle-orm"
 import { db } from "./index"
+import { domains } from "./schema"
 
-/** The names of the workspace's transactional domains SES has verified, lowercased. */
 export async function listVerifiedTransactionalDomains(workspaceId: string) {
-  const domains = await db.domain.findMany({
-    where: { workspaceId, stream: "transactional", identityStatus: "success" },
-    select: { name: true },
-  })
-
-  return domains.map(domain => domain.name.toLowerCase())
+  const rows = await db
+    .select({ name: domains.name })
+    .from(domains)
+    .where(
+      and(
+        eq(domains.workspaceId, workspaceId),
+        eq(domains.stream, "transactional"),
+        eq(domains.identityStatus, "success"),
+      ),
+    )
+  return rows.map(domain => domain.name.toLowerCase())
 }

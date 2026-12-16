@@ -2,6 +2,7 @@ import { hasScope, isAgentGrantable } from "@chute/core/api-keys"
 import { MAX_IMPORT_BODY_BYTES } from "@chute/core/contacts"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { findApiKeyByToken } from "@chute/database/api-keys"
+import { redactQueryError } from "@chute/database/errors"
 import {
   type AuthInfo,
   type CallToolResult,
@@ -139,7 +140,7 @@ async function callTool(
     const result = tool.detailed ? (output as { body: unknown }).body : output
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
   } catch (error) {
-    if (!(error instanceof ORPCError)) throw error
+    if (!(error instanceof ORPCError)) throw redactQueryError(error)
     return getToolError(String(error.code), error.message)
   }
 }
@@ -185,7 +186,7 @@ const handler = createMcpHandler(
   {
     legacy: "stateless",
     maxRequestBodySize: MAX_BODY_BYTES,
-    onerror: error => console.error("MCP request failed", error),
+    onerror: error => console.error("MCP request failed", redactQueryError(error)),
   },
 )
 

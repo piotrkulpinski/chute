@@ -1,4 +1,4 @@
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
@@ -227,7 +227,7 @@ export const env = createEnv({
     // that is no workspace's public or marketing domain answers 404, except `/healthz`.
     // `/metrics` answers only on loopback and these hosts, never on the host of `BETTER_AUTH_URL`.
     PRIVATE_HOSTS: LOWERCASE_LIST.optional(),
-    // pg-boss opens its own pool on the database Prisma uses.
+    // pg-boss opens its own pool on the application database.
     DATABASE_URL: z.string(),
     // The transactional stream's SES account. Required outside development and the tests.
     // Without a region, sends go to the fake transport, which records them and reaches no AWS

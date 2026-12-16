@@ -1,10 +1,12 @@
+import type { Transaction } from "@chute/database"
 import { findBroadcast } from "@chute/database/broadcasts"
 import { findWorkspace } from "@chute/database/workspaces"
-import { fromPrisma } from "pg-boss"
+import { sql } from "drizzle-orm"
+import { fromDrizzle } from "pg-boss"
 import { z } from "zod"
 import { env } from "../env"
 import { ALERT_SENDERS, type AlertSender, sendAlert } from "../lib/alerts"
-import { defineJob, enqueue, type QueueTransaction } from "../lib/jobs"
+import { defineJob, enqueue } from "../lib/jobs"
 
 /**
  * Tells the alert channels that a broadcast waits for approval, with a link to its approval
@@ -50,8 +52,8 @@ const notifyApprovalJob = defineJob({
 })
 
 export async function enqueueBroadcastApprovalNotice(
-  transaction: QueueTransaction,
+  transaction: Transaction,
   input: NotifyApprovalInput,
 ) {
-  return await enqueue(notifyApprovalJob, input, { db: fromPrisma(transaction) })
+  return await enqueue(notifyApprovalJob, input, { db: fromDrizzle(transaction, sql) })
 }

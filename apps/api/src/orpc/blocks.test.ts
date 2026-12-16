@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import { blocks, workspaces } from "@chute/database/schema"
 import { createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { and, eq, inArray } from "drizzle-orm"
 import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface BlockBody {
@@ -32,7 +34,7 @@ async function createAdmin() {
       token,
       postBlock,
       [Symbol.asyncDispose]: async () => {
-        await db.block.deleteMany({ where: { id: { in: created } } })
+        await db.delete(blocks).where(inArray(blocks.id, created))
         await fixture[Symbol.asyncDispose]()
       },
     }
@@ -103,17 +105,17 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
         data: [{ action: "allow", kind: "domain", value: domain }],
       })
     } finally {
-      await db.block.deleteMany({ where: { value: domain, action: "allow" } })
+      await db.delete(blocks).where(and(eq(blocks.value, domain), eq(blocks.action, "allow")))
     }
   })
 
   test("blocks a send from every workspace", async () => {
     await using admin = await createAdmin()
     await using other = await createTestWorkspace()
-    await db.workspace.update({
-      where: { id: other.workspace.id },
-      data: { transactionalFrom: "Other <team@example.com>" },
-    })
+    await db
+      .update(workspaces)
+      .set({ transactionalFrom: "Other <team@example.com>" })
+      .where(eq(workspaces.id, other.workspace.id))
     const { token } = await createTestKey(other.workspace.id, ["send"])
     const domain = createTestDomain()
     await admin.postBlock({ kind: "domain", value: domain })
@@ -144,7 +146,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
 
     expect(refused.status).toBe(403)
     expect(removed.status).toBe(200)
-    expect(await db.block.count({ where: { id: block.id } })).toBe(0)
+    expect(await db.$count(blocks, eq(blocks.id, block.id))).toBe(0)
   })
 
   test("records the person who added a block", async () => {
@@ -155,11 +157,13 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
 
     try {
       expect(response.status).toBe(200)
-      expect(await db.block.findFirst({ where: { value } })).toMatchObject({
+      expect(
+        (await db.select().from(blocks).where(eq(blocks.value, value)).limit(1))[0],
+      ).toMatchObject({
         createdById: person.user.id,
       })
     } finally {
-      await db.block.deleteMany({ where: { value } })
+      await db.delete(blocks).where(eq(blocks.value, value))
     }
   })
 })

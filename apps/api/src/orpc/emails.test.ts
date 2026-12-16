@@ -1,13 +1,25 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
 import {
+  contacts,
+  domains,
+  messages,
+  subscriptions,
+  suppressions,
+  topics,
+  workspaces,
+} from "@chute/database/schema"
+import {
   createTestBlock,
   createTestDisposableDomain,
   createTestDomain,
 } from "@chute/database/test-address-checks"
 import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
+import { createWeeklyReportTopic } from "@chute/database/test-topics"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
 import { createTestKey, requestApp, requestJson } from "../test-api"
 
@@ -43,10 +55,10 @@ const WORKSPACE_SENDER = "Workspace <team@example.com>"
  */
 async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER) {
   return await createTestWorkspace(async fixture => {
-    await db.workspace.update({
-      where: { id: fixture.workspace.id },
-      data: { transactionalFrom, publicDomain: `${fixture.workspace.slug}.news.example.com` },
-    })
+    await db
+      .update(workspaces)
+      .set({ transactionalFrom, publicDomain: `${fixture.workspace.slug}.news.example.com` })
+      .where(eq(workspaces.id, fixture.workspace.id))
     const { token } = await createTestKey(fixture.workspace.id, ["send"])
 
     return {
@@ -55,18 +67,6 @@ async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER)
       path: `/v1/workspaces/${fixture.workspace.slug}/emails`,
       [Symbol.asyncDispose]: fixture[Symbol.asyncDispose],
     }
-  })
-}
-
-async function createWeeklyReportTopic(workspaceId: string) {
-  return await db.topic.create({
-    data: {
-      workspaceId,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed: true,
-    },
   })
 }
 
@@ -127,7 +127,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
 
     expect(second.status).toBe(202)
     expect(second.body.id).toBe(first.body.id)
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(1)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(1)
   })
 
   test("returns the stored message for a repeated dedupe key after its topic was deleted", async () => {
@@ -136,7 +136,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     const body = { ...EMAIL, topic: "weekly-report", dedupeKey: "report-7" }
 
     const first = await postEmail(sender.path, sender.token, body)
-    await db.topic.update({ where: { id: topic.id }, data: { deletedAt: new Date() } })
+    await db.update(topics).set({ deletedAt: new Date() }).where(eq(topics.id, topic.id))
     const retry = await postEmail(sender.path, sender.token, body)
     const fresh = await postEmail(sender.path, sender.token, { ...body, dedupeKey: "report-8" })
 
@@ -147,8 +147,10 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
 
   test("stores a suppressed address as skipped and never sends it", async () => {
     await using sender = await createSender()
-    await db.suppression.create({
-      data: { workspaceId: sender.workspace.id, email: "reader@example.com", reason: "complaint" },
+    await db.insert(suppressions).values({
+      workspaceId: sender.workspace.id,
+      email: "reader@example.com",
+      reason: "complaint",
     })
 
     const created = await postEmail(sender.path, sender.token, EMAIL)
@@ -162,15 +164,13 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
     const workspaceId = sender.workspace.id
     const topic = await createWeeklyReportTopic(workspaceId)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "api",
     })
 
     const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "weekly-report" })
@@ -195,15 +195,18 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
 
   test("answers 400 for a topic send while the workspace has no public domain", async () => {
     await using sender = await createSender()
-    await db.workspace.update({ where: { id: sender.workspace.id }, data: { publicDomain: null } })
-    await db.topic.create({
-      data: { workspaceId: sender.workspace.id, key: "news", name: "News", kind: "notification" },
-    })
+    await db
+      .update(workspaces)
+      .set({ publicDomain: null })
+      .where(eq(workspaces.id, sender.workspace.id))
+    await db
+      .insert(topics)
+      .values({ workspaceId: sender.workspace.id, key: "news", name: "News", kind: "notification" })
 
     const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "news" })
 
     expect(created.status).toBe(400)
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 
   test("answers 400 for an unsubscribe placeholder in a send without a topic", async () => {
@@ -215,20 +218,20 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     ]) {
       expect((await postEmail(sender.path, sender.token, body)).status).toBe(400)
     }
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 
   test("answers 400 for a topic of another workspace", async () => {
     await using sender = await createSender()
     await using other = await createTestWorkspace()
-    await db.topic.create({
-      data: { workspaceId: other.workspace.id, key: "news", name: "News", kind: "marketing" },
-    })
+    await db
+      .insert(topics)
+      .values({ workspaceId: other.workspace.id, key: "news", name: "News", kind: "marketing" })
 
     const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "news" })
 
     expect(created.status).toBe(400)
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 
   test("sends from the workspace's sender when the request names none", async () => {
@@ -252,18 +255,16 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       })
       expect(response.status).toBe(403)
     }
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 
   test("accepts a sender on a verified transactional domain of the workspace", async () => {
     await using sender = await createSender(null)
-    await db.domain.create({
-      data: {
-        workspaceId: sender.workspace.id,
-        name: "Mail.Example.org",
-        stream: "transactional",
-        identityStatus: "success",
-      },
+    await db.insert(domains).values({
+      workspaceId: sender.workspace.id,
+      name: "Mail.Example.org",
+      stream: "transactional",
+      identityStatus: "success",
     })
 
     const verified = await postEmail(sender.path, sender.token, {
@@ -304,7 +305,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       const response = await requestApp(sender.path, { method: "POST", token: sender.token, body })
       expect(response.status).toBe(400)
     }
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 
   test("accepts a large HTML body and answers 413 past the send limit", async () => {
@@ -362,7 +363,11 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
       token: sender.token,
       body: { ...EMAIL, to, ...extra },
     })
-    const message = await db.message.findFirst({ where: { workspaceId: sender.workspace.id } })
+    const [message] = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.workspaceId, sender.workspace.id))
+      .limit(1)
 
     return { ...response, message }
   }
@@ -448,7 +453,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     expect(first.status).toBe(422)
     expect(second.status).toBe(422)
     expect(await second.json()).toEqual(await first.json())
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(1)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(1)
   })
 
   test("answers 400, and stores nothing, for a bad request to a refused address", async () => {
@@ -461,7 +466,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     })
 
     expect(created.status).toBe(400)
-    expect(await db.message.count({ where: { workspaceId: sender.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
 })
 
@@ -469,8 +474,10 @@ describe.skipIf(skipWithoutPostgres)("GET /emails/:id", () => {
   test("answers 404 for a message of another workspace, as for a missing one", async () => {
     await using own = await createSender()
     await using other = await createSender()
-    const message = await db.message.create({
-      data: { ...EMAIL, workspaceId: other.workspace.id, stream: "transactional" },
+    const message = await insertTestRow(messages, {
+      ...EMAIL,
+      workspaceId: other.workspace.id,
+      stream: "transactional",
     })
 
     expect((await requestApp(`${own.path}/${message.id}`, { token: own.token })).status).toBe(404)

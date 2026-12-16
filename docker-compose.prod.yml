@@ -86,16 +86,17 @@ services:
       - dokploy-network # reached by Traefik
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18.7-alpine
     restart: unless-stopped
     logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-chute}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-chute}
-      PGDATA: /var/lib/postgresql/data/pgdata
+      # Keep the relative path so Postgres rejects a volume from an older major version.
+      PGDATA: /var/lib/postgresql/pgdata
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chute}"]
       interval: 10s
@@ -106,6 +107,7 @@ services:
 
 volumes:
   postgres_data:
+    name: ${POSTGRES_VOLUME:-${COMPOSE_PROJECT_NAME}_postgres_data}
 
 networks:
   chute-internal:

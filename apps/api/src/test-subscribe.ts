@@ -1,5 +1,9 @@
 import { db } from "@chute/database"
+import { messages, workspaces } from "@chute/database/schema"
+import { getTestRow } from "@chute/database/test-rows"
+import { createTestTopics } from "@chute/database/test-topics"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { createTestKey, requestJson } from "./test-api"
 
 interface SubscribeBody {
@@ -18,26 +22,15 @@ export async function createSubscribeClient() {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
     const publicDomain = `${fixture.workspace.slug}.${PUBLIC_DOMAIN_SUFFIX}`
-    await db.workspace.update({
-      where: { id: workspaceId },
-      data: {
+    await db
+      .update(workspaces)
+      .set({
         transactionalFrom: "Example News <news@example.com>",
         publicDomain,
         branding: { name: "Example News", accentColor: "#0f766e" },
-      },
-    })
-    await db.topic.createMany({
-      data: [
-        { workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" },
-        {
-          workspaceId,
-          key: "weekly-report",
-          name: "Weekly report",
-          kind: "notification",
-          defaultSubscribed: true,
-        },
-      ],
-    })
+      })
+      .where(eq(workspaces.id, workspaceId))
+    const { newsletter, weeklyReport: report } = await createTestTopics(workspaceId)
     const { token } = await createTestKey(workspaceId, ["contacts"])
 
     async function subscribe(body: object) {
@@ -48,13 +41,22 @@ export async function createSubscribeClient() {
     }
 
     async function getConfirmToken(messageId: string) {
-      const message = await db.message.findUniqueOrThrow({ where: { id: messageId } })
+      const message = await getTestRow(messages, eq(messages.id, messageId))
       const match = message.text?.match(/\/confirm\/([\w.-]+)/)
       if (!match?.[1]) throw new Error(`The message ${messageId} carries no confirmation link`)
 
       return match[1]
     }
 
-    return { ...fixture, workspaceId, publicDomain, token, subscribe, getConfirmToken }
+    return {
+      ...fixture,
+      workspaceId,
+      publicDomain,
+      newsletter,
+      report,
+      token,
+      subscribe,
+      getConfirmToken,
+    }
   })
 }

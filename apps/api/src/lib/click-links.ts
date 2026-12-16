@@ -1,4 +1,5 @@
 import { findBroadcastClick, recordBroadcastClick } from "@chute/database/broadcast-results"
+import { redactQueryError } from "@chute/database/errors"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { createClickToken, verifyClickToken } from "./link-tokens"
 
@@ -10,7 +11,7 @@ import { createClickToken, verifyClickToken } from "./link-tokens"
  * listed URL.
  */
 
-export interface LinkTracker {
+interface LinkTracker {
   /** The URLs in the order the placeholders number them. */
   links: string[]
   /** The placeholder of a URL, numbering a URL the first time it is seen. */
@@ -81,7 +82,7 @@ export async function followClickLink(workspaceId: string, token: string, isReco
     try {
       await recordBroadcastClick(click)
     } catch (error) {
-      console.error(`The click on ${target.messageId} was not recorded`, error)
+      console.error(`The click on ${target.messageId} was not recorded`, redactQueryError(error))
     }
   }
 

@@ -1,21 +1,30 @@
 import { describe, expect, test } from "bun:test"
 import { MINUTE_MS } from "@underpin/utils"
+import { eq } from "drizzle-orm"
 import {
   failStaleBroadcastAttempts,
   findNextBroadcastRetryAt,
   finishBroadcast,
   freezeBroadcast,
-  getBroadcastDedupeKey,
   listDueBroadcastMessageIds,
   listDueBroadcasts,
   planBroadcastRecipients,
   releaseBroadcastMessage,
   UNCONFIRMED_SEND_REASON,
 } from "./broadcast-sends"
-import type { ContactStatus } from "./generated/client/enums"
+import type { ContactStatus } from "./enums"
 import { db } from "./index"
+import {
+  broadcasts,
+  contacts,
+  messages as messageTable,
+  subscriptions,
+  suppressions,
+  topics,
+} from "./schema"
 import { createTestBlock, createTestDomain } from "./test-address-checks"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 interface RecipientSeed {
@@ -40,33 +49,32 @@ async function createAudience(seeds: RecipientSeed[]) {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
     const domain = createTestDomain()
-    const topic = await db.topic.create({
-      data: { workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" },
+    const topic = await insertTestRow(topics, {
+      workspaceId,
+      key: "newsletter",
+      name: "Newsletter",
+      kind: "marketing",
     })
 
     const ids = new Map<string, string>()
     const names = new Map<string, string>()
     for (const [index, seed] of seeds.entries()) {
-      const contact = await db.contact.create({
-        data: {
-          workspaceId,
-          email: `${seed.name}@${domain}`,
-          status: seed.status ?? "active",
-          createdAt: new Date(START.getTime() + (seed.minute ?? index) * MINUTE_MS),
-        },
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${seed.name}@${domain}`,
+        status: seed.status ?? "active",
+        createdAt: new Date(START.getTime() + (seed.minute ?? index) * MINUTE_MS),
       })
       ids.set(seed.name, contact.id)
       names.set(contact.id, seed.name)
 
       if (seed.newsletter !== undefined || seed.status !== "pending") {
-        await db.subscription.create({
-          data: {
-            workspaceId,
-            contactId: contact.id,
-            topicId: topic.id,
-            status: seed.newsletter ?? "subscribed",
-            source: "api",
-          },
+        await db.insert(subscriptions).values({
+          workspaceId,
+          contactId: contact.id,
+          topicId: topic.id,
+          status: seed.newsletter ?? "subscribed",
+          source: "api",
         })
       }
     }
@@ -81,15 +89,13 @@ async function createAudience(seeds: RecipientSeed[]) {
       status: "approved" | "scheduled" = "approved",
       scheduledAt?: Date,
     ) {
-      return await db.broadcast.create({
-        data: {
-          workspaceId,
-          subject: "Issue 1",
-          body: "Hello",
-          topicId: topic.id,
-          status,
-          scheduledAt,
-        },
+      return await insertTestRow(broadcasts, {
+        workspaceId,
+        subject: "Issue 1",
+        body: "Hello",
+        topicId: topic.id,
+        status,
+        scheduledAt,
       })
     }
 
@@ -133,12 +139,10 @@ describe.skipIf(skipWithoutPostgres)("planBroadcastRecipients", () => {
       { name: "left", newsletter: "unsubscribed" },
       { name: "newest" },
     ])
-    await db.suppression.create({
-      data: {
-        workspaceId: audience.workspaceId,
-        email: `suppressed@${audience.domain}`,
-        reason: "manual",
-      },
+    await db.insert(suppressions).values({
+      workspaceId: audience.workspaceId,
+      email: `suppressed@${audience.domain}`,
+      reason: "manual",
     })
     await using _block = await createTestBlock("address", `blocked@${audience.domain}`)
 
@@ -226,16 +230,19 @@ describe.skipIf(skipWithoutPostgres)("freezeBroadcast", () => {
     expect(await freezeBroadcast(options)).toBe(false)
 
     // Even a broadcast moved back to `approved` by hand freezes no second copy for anyone.
-    await db.broadcast.update({ where: { id: broadcast.id }, data: { status: "approved" } })
+    await db.update(broadcasts).set({ status: "approved" }).where(eq(broadcasts.id, broadcast.id))
     expect(await freezeBroadcast(options)).toBe(true)
 
-    const stored = await db.broadcast.findUniqueOrThrow({ where: { id: broadcast.id } })
-    const messages = await db.message.findMany({ where: { broadcastId: broadcast.id } })
+    const stored = await getTestRow(broadcasts, eq(broadcasts.id, broadcast.id))
+    const messages = await db
+      .select()
+      .from(messageTable)
+      .where(eq(messageTable.broadcastId, broadcast.id))
     expect(stored).toMatchObject({ status: "sending", recipientCount: 2, html: "<p>Hello</p>" })
     expect(messages).toHaveLength(2)
     expect(messages.map(message => message.dedupeKey).toSorted(compareKeys)).toEqual(
       ["a", "b"]
-        .map(name => getBroadcastDedupeKey(broadcast.id, audience.getId(name)))
+        .map(name => `broadcast:${broadcast.id}:${audience.getId(name)}`)
         .toSorted(compareKeys),
     )
     expect(messages.every(message => message.status === "queued" && message.html === null)).toBe(
@@ -286,7 +293,10 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
       links: [],
       recipients: (await audience.plan()).recipients,
     })
-    const messages = await db.message.findMany({ where: { broadcastId: broadcast.id } })
+    const messages = await db
+      .select()
+      .from(messageTable)
+      .where(eq(messageTable.broadcastId, broadcast.id))
     const byName = new Map(messages.map(message => [message.to.split("@")[0] ?? "", message.id]))
 
     return { audience, broadcast, messageOf: (name: string) => byName.get(name) ?? "" }
@@ -302,15 +312,18 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
     await using _audience = audience
     const now = new Date()
     const lastError = new Date(now.getTime() - 1.5 * MINUTE_MS)
-    await db.message.update({
-      where: { id: messageOf("retrying") },
-      data: { attempts: 1, statusReason: "throttled", updatedAt: lastError },
-    })
-    await db.message.update({
-      where: { id: messageOf("waiting") },
-      data: { attempts: 2, statusReason: "throttled", updatedAt: lastError },
-    })
-    await db.message.update({ where: { id: messageOf("inflight") }, data: { attempts: 1 } })
+    await db
+      .update(messageTable)
+      .set({ attempts: 1, statusReason: "throttled", updatedAt: lastError })
+      .where(eq(messageTable.id, messageOf("retrying")))
+    await db
+      .update(messageTable)
+      .set({ attempts: 2, statusReason: "throttled", updatedAt: lastError })
+      .where(eq(messageTable.id, messageOf("waiting")))
+    await db
+      .update(messageTable)
+      .set({ attempts: 1 })
+      .where(eq(messageTable.id, messageOf("inflight")))
 
     const due = await listDueBroadcastMessageIds(broadcast.id, 10, now)
     const retryAt = await findNextBroadcastRetryAt(broadcast.id)
@@ -323,16 +336,19 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
   test("fails a copy a crashed run left claimed, as unconfirmed, and only once it is stale", async () => {
     const { audience, broadcast, messageOf } = await createSendingQueue(["stale", "recent"])
     await using _audience = audience
-    await db.message.update({
-      where: { id: messageOf("stale") },
-      data: { attempts: 1, updatedAt: new Date(Date.now() - 10 * MINUTE_MS) },
-    })
-    await db.message.update({ where: { id: messageOf("recent") }, data: { attempts: 1 } })
+    await db
+      .update(messageTable)
+      .set({ attempts: 1, updatedAt: new Date(Date.now() - 10 * MINUTE_MS) })
+      .where(eq(messageTable.id, messageOf("stale")))
+    await db
+      .update(messageTable)
+      .set({ attempts: 1 })
+      .where(eq(messageTable.id, messageOf("recent")))
 
     expect(await failStaleBroadcastAttempts(broadcast.id)).toBe(1)
 
-    const stale = await db.message.findUniqueOrThrow({ where: { id: messageOf("stale") } })
-    const recent = await db.message.findUniqueOrThrow({ where: { id: messageOf("recent") } })
+    const stale = await getTestRow(messageTable, eq(messageTable.id, messageOf("stale")))
+    const recent = await getTestRow(messageTable, eq(messageTable.id, messageOf("recent")))
     expect(stale).toMatchObject({ status: "failed", statusReason: UNCONFIRMED_SEND_REASON })
     expect(recent.status).toBe("queued")
   })
@@ -340,7 +356,10 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
   test("hands a released copy back without spending its attempt", async () => {
     const { audience, broadcast, messageOf } = await createSendingQueue(["a"])
     await using _audience = audience
-    await db.message.update({ where: { id: messageOf("a") }, data: { attempts: 1 } })
+    await db
+      .update(messageTable)
+      .set({ attempts: 1 })
+      .where(eq(messageTable.id, messageOf("a")))
 
     await releaseBroadcastMessage(messageOf("a"), "SES paused sending")
 
@@ -350,15 +369,21 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
   test("marks the broadcast sent only once no copy is queued", async () => {
     const { audience, broadcast, messageOf } = await createSendingQueue(["a", "b"])
     await using _audience = audience
-    await db.message.update({ where: { id: messageOf("a") }, data: { status: "sent" } })
+    await db
+      .update(messageTable)
+      .set({ status: "sent" })
+      .where(eq(messageTable.id, messageOf("a")))
 
     expect(await finishBroadcast(broadcast.id)).toBe(false)
 
-    await db.message.update({ where: { id: messageOf("b") }, data: { status: "failed" } })
+    await db
+      .update(messageTable)
+      .set({ status: "failed" })
+      .where(eq(messageTable.id, messageOf("b")))
     expect(await finishBroadcast(broadcast.id)).toBe(true)
     expect(await finishBroadcast(broadcast.id)).toBe(false)
 
-    const stored = await db.broadcast.findUniqueOrThrow({ where: { id: broadcast.id } })
+    const stored = await getTestRow(broadcasts, eq(broadcasts.id, broadcast.id))
     expect(stored.status).toBe("sent")
     expect(stored.sentAt).not.toBeNull()
   })

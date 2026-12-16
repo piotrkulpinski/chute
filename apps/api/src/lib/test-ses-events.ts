@@ -1,5 +1,5 @@
 import { parseMailbox } from "@chute/core/email"
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import type { EventQueue, QueueMessage } from "./event-queue"
 
 // These fixtures follow the event formats Amazon SES publishes to SNS.

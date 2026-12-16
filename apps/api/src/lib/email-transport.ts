@@ -1,4 +1,4 @@
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import { createSesTransport, type EmailTransport } from "@underpin/email"
 import { env, findSenderKeyPair, isLocalStage } from "../env"
 import { createFakeSesTransport } from "./fake-ses"

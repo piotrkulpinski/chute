@@ -3,6 +3,7 @@ import {
   type ContactPropertyOperator,
   resolveContactPropertyConditions,
 } from "@chute/core/contact-properties"
+import { and, eq } from "drizzle-orm"
 import {
   createContactProperty,
   deleteContactProperty,
@@ -20,7 +21,9 @@ import {
   upsertContacts,
 } from "./contacts"
 import { db } from "./index"
+import { contactProperties, contacts as contactTable, messages, suppressions } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 /** A test workspace with a plan, a seat count, a renewal date and a company. */
@@ -119,7 +122,7 @@ describe.skipIf(skipWithoutPostgres)("createContact", () => {
         { property: "country", message: expect.any(String) },
       ],
     })
-    expect(await db.contact.count({ where: { workspaceId: fixture.workspaceId } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, fixture.workspaceId))).toBe(0)
   })
 })
 
@@ -134,7 +137,7 @@ describe.skipIf(skipWithoutPostgres)("upsertContact", () => {
     expect(first.isNew).toBe(true)
     expect(second.isNew).toBe(false)
     expect(second.contact).toEqual(first.contact)
-    expect(await db.contact.count({ where: { workspaceId: fixture.workspaceId } })).toBe(1)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, fixture.workspaceId))).toBe(1)
   })
 
   test("merges properties, keeps fields left out and clears fields set to null", async () => {
@@ -165,7 +168,10 @@ describe.skipIf(skipWithoutPostgres)("upsertContact", () => {
   test("never changes the status", async () => {
     await using fixture = await createSchemaWorkspace()
     const { contact } = await upsertOrThrow(fixture.workspaceId, { email: "jane@example.com" })
-    await db.contact.update({ where: { id: contact.id }, data: { status: "unsubscribed" } })
+    await db
+      .update(contactTable)
+      .set({ status: "unsubscribed" })
+      .where(eq(contactTable.id, contact.id))
 
     const result = await upsertOrThrow(fixture.workspaceId, {
       email: "jane@example.com",
@@ -236,15 +242,13 @@ describe.skipIf(skipWithoutPostgres)("a new contact at a suppressed address", ()
   test("starts complained after a complaint and bounced after a hard bounce, through every write", async () => {
     await using fixture = await createSchemaWorkspace()
     const workspaceId = fixture.workspaceId
-    await db.suppression.createMany({
-      data: [
-        { workspaceId, email: "created@example.com", reason: "complaint" },
-        { workspaceId, email: "upserted@example.com", reason: "bounce" },
-        { workspaceId, email: "bulk-complaint@example.com", reason: "complaint" },
-        { workspaceId, email: "bulk-bounce@example.com", reason: "bounce" },
-        { workspaceId, email: "manual@example.com", reason: "manual" },
-      ],
-    })
+    await db.insert(suppressions).values([
+      { workspaceId, email: "created@example.com", reason: "complaint" },
+      { workspaceId, email: "upserted@example.com", reason: "bounce" },
+      { workspaceId, email: "bulk-complaint@example.com", reason: "complaint" },
+      { workspaceId, email: "bulk-bounce@example.com", reason: "bounce" },
+      { workspaceId, email: "manual@example.com", reason: "manual" },
+    ])
 
     const created = await createContact(workspaceId, { email: "Created@Example.com" })
     const upserted = await upsertOrThrow(workspaceId, { email: "upserted@example.com" })
@@ -268,9 +272,9 @@ describe.skipIf(skipWithoutPostgres)("a new contact at a suppressed address", ()
   test("reads the suppressions of its own workspace only", async () => {
     await using fixture = await createSchemaWorkspace()
     await using other = await createTestWorkspace()
-    await db.suppression.create({
-      data: { workspaceId: other.workspace.id, email: "jane@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: other.workspace.id, email: "jane@example.com", reason: "complaint" })
 
     const { contact } = await upsertOrThrow(fixture.workspaceId, { email: "jane@example.com" })
 
@@ -315,17 +319,28 @@ describe.skipIf(skipWithoutPostgres)("listContacts", () => {
   async function createListWorkspace() {
     const fixture = await createSchemaWorkspace()
     const { workspaceId } = fixture
-    await upsertOrThrow(workspaceId, {
-      email: "ann@example.com",
-      firstName: "Ann",
-      properties: { plan: "pro", seats: 10, renews_on: "2027-01-01", company: "Acme Corp" },
-    })
-    await upsertOrThrow(workspaceId, {
-      email: "bob@example.com",
-      properties: { plan: "free", seats: 2, renews_on: "2026-06-01" },
-    })
-    const { contact: carl } = await upsertOrThrow(workspaceId, { email: "carl@example.com" })
-    await db.contact.update({ where: { id: carl.id }, data: { status: "bounced" } })
+    // Separate the timestamps so the order never depends on randomly generated ids.
+    await db.insert(contactTable).values([
+      {
+        workspaceId,
+        email: "ann@example.com",
+        firstName: "Ann",
+        properties: {
+          plan: "pro",
+          seats: 10,
+          renews_on: "2027-01-01T00:00:00.000Z",
+          company: "Acme Corp",
+        },
+        createdAt: new Date(1000),
+      },
+      {
+        workspaceId,
+        email: "bob@example.com",
+        properties: { plan: "free", seats: 2, renews_on: "2026-06-01T00:00:00.000Z" },
+        createdAt: new Date(2000),
+      },
+      { workspaceId, email: "carl@example.com", status: "bounced", createdAt: new Date(3000) },
+    ])
 
     return fixture
   }
@@ -450,20 +465,22 @@ describe.skipIf(skipWithoutPostgres)("deleteContact", () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const { contact } = await upsertOrThrow(workspaceId, { email: "jane@example.com" })
-    const message = await db.message.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        stream: "transactional",
-        to: contact.email,
-        from: "hello@example.com",
-        subject: "Hi",
-      },
+    const message = await insertTestRow(messages, {
+      workspaceId,
+      contactId: contact.id,
+      stream: "transactional",
+      to: contact.email,
+      from: "hello@example.com",
+      subject: "Hi",
     })
 
     expect(await deleteContact({ workspaceId, contact: "jane@example.com" })).toEqual(contact)
     expect(await findContact({ workspaceId, contact: contact.id })).toBeUndefined()
-    expect((await db.message.findUnique({ where: { id: message.id } }))?.contactId).toBeNull()
+    const [stored] = await db
+      .select({ contactId: messages.contactId })
+      .from(messages)
+      .where(eq(messages.id, message.id))
+    expect(stored?.contactId).toBeNull()
     expect(await deleteContact({ workspaceId, contact: contact.id })).toBeUndefined()
   })
 })
@@ -475,9 +492,13 @@ describe.skipIf(skipWithoutPostgres)("the property schema", () => {
       email: "jane@example.com",
       properties: { plan: "pro", seats: 3 },
     })
-    const plan = await db.contactProperty.findFirstOrThrow({
-      where: { workspaceId: fixture.workspaceId, name: "plan" },
-    })
+    const plan = await getTestRow(
+      contactProperties,
+      and(
+        eq(contactProperties.workspaceId, fixture.workspaceId),
+        eq(contactProperties.name, "plan"),
+      ),
+    )
 
     await deleteContactProperty({ workspaceId: fixture.workspaceId, id: plan.id })
 
@@ -491,9 +512,13 @@ describe.skipIf(skipWithoutPostgres)("the property schema", () => {
       email: "jane@example.com",
       properties: { plan: "pro" },
     })
-    const plan = await db.contactProperty.findFirstOrThrow({
-      where: { workspaceId: fixture.workspaceId, name: "plan" },
-    })
+    const plan = await getTestRow(
+      contactProperties,
+      and(
+        eq(contactProperties.workspaceId, fixture.workspaceId),
+        eq(contactProperties.name, "plan"),
+      ),
+    )
     const key = { workspaceId: fixture.workspaceId, id: plan.id }
 
     expect(await updateContactProperty({ ...key, options: ["free"] })).toEqual({

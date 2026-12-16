@@ -1,7 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import {
+  broadcasts,
+  contacts,
+  messages,
+  segments,
+  subscriptions,
+  suppressions,
+  topics,
+  workspaces,
+} from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { and, eq } from "drizzle-orm"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
 import { createTestKey, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
@@ -43,19 +55,17 @@ const DRAFT = {
 async function createClient() {
   return await createTestWorkspace(async fixture => {
     const { id, slug } = fixture.workspace
-    await db.workspace.update({
-      where: { id },
-      data: {
+    await db
+      .update(workspaces)
+      .set({
         marketingFrom: "News <news@news.example.com>",
         marketingDomain: `${slug}.news.example.com`,
-      },
-    })
-    await db.topic.createMany({
-      data: [
-        { workspaceId: id, key: "newsletter", name: "Newsletter", kind: "marketing" },
-        { workspaceId: id, key: "comment-replies", name: "Replies", kind: "notification" },
-      ],
-    })
+      })
+      .where(eq(workspaces.id, id))
+    await db.insert(topics).values([
+      { workspaceId: id, key: "newsletter", name: "Newsletter", kind: "marketing" },
+      { workspaceId: id, key: "comment-replies", name: "Replies", kind: "notification" },
+    ])
     const { token } = await createTestKey(id, ["broadcasts:draft"])
     const person = await signUpTestPerson()
     const path = `/v1/workspaces/${slug}/broadcasts`
@@ -137,14 +147,14 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
     const draft = { workspaceId: client.workspace.id, subject: DRAFT.subject, body: DRAFT.body }
-    await db.broadcast.createMany({
-      data: [
+    await db
+      .insert(broadcasts)
+      .values([
         draft,
         { ...draft, status: "sent" },
         { ...draft, status: "cancelled" },
         { ...draft, workspaceId: other.workspace.id },
-      ],
-    })
+      ])
 
     const query = "?status[]=draft&status[]=sent&perPage=1"
     const first = await client.send<{ data: BroadcastBody[]; total: number }>("GET", query)
@@ -162,18 +172,21 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
     const workspaceId = client.workspace.id
-    const topic = await db.topic.create({
-      data: { workspaceId, key: "offers", name: "Seasonal offers", kind: "marketing" },
+    const topic = await insertTestRow(topics, {
+      workspaceId,
+      key: "offers",
+      name: "Seasonal offers",
+      kind: "marketing",
     })
     const draft = { workspaceId, subject: "Summer offer_10%", body: DRAFT.body }
-    await db.broadcast.createMany({
-      data: [
+    await db
+      .insert(broadcasts)
+      .values([
         draft,
         { ...draft, subject: "July sale", topicId: topic.id },
         { ...draft, subject: "OfferX100", status: "sent" },
         { ...draft, workspaceId: other.workspace.id },
-      ],
-    })
+      ])
 
     const matches = await client.send<{ data: BroadcastBody[]; total: number }>(
       "GET",
@@ -208,21 +221,22 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("counts the active contacts subscribed to the topic", async () => {
     await using client = await createClient()
     const { id: workspaceId } = client.workspace
-    const topic = await db.topic.findFirstOrThrow({ where: { workspaceId, key: "newsletter" } })
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
+    )
     for (const [email, status] of [
       ["a@example.com", "active"],
       ["b@example.com", "active"],
       ["c@example.com", "unsubscribed"],
     ] as const) {
-      const contact = await db.contact.create({ data: { workspaceId, email, status } })
-      await db.subscription.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          topicId: topic.id,
-          status: "subscribed",
-          source: "api",
-        },
+      const contact = await insertTestRow(contacts, { workspaceId, email, status })
+      await db.insert(subscriptions).values({
+        workspaceId,
+        contactId: contact.id,
+        topicId: topic.id,
+        status: "subscribed",
+        source: "api",
       })
     }
 
@@ -264,10 +278,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
 
   test("refuses to schedule without the workspace's marketing sender and domain", async () => {
     await using client = await createClient()
-    await db.workspace.update({
-      where: { id: client.workspace.id },
-      data: { marketingFrom: null, marketingDomain: null },
-    })
+    await db
+      .update(workspaces)
+      .set({ marketingFrom: null, marketingDomain: null })
+      .where(eq(workspaces.id, client.workspace.id))
     const created = await client.send("POST", "", DRAFT)
 
     const refused = await client.send("POST", `/${created.body.id}/schedule`, {})
@@ -332,10 +346,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     await client.send("POST", `/${created.body.id}/schedule`, {
       scheduledAt: "2099-01-01T09:00:00Z",
     })
-    await db.broadcast.update({
-      where: { id: created.body.id },
-      data: { scheduledAt: new Date("2020-01-01T09:00:00Z") },
-    })
+    await db
+      .update(broadcasts)
+      .set({ scheduledAt: new Date("2020-01-01T09:00:00Z") })
+      .where(eq(broadcasts.id, created.body.id))
     const read = await client.send("GET", `/${created.body.id}`)
 
     const late = await client.sendAsPerson("approve", {
@@ -351,7 +365,7 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     await using client = await createClient()
     const created = await client.send("POST", "", DRAFT)
     const sending = await client.send("POST", "", DRAFT)
-    await db.broadcast.update({ where: { id: sending.body.id }, data: { status: "sending" } })
+    await db.update(broadcasts).set({ status: "sending" }).where(eq(broadcasts.id, sending.body.id))
 
     const byKey = await client.send("POST", `/${created.body.id}/cancel`, {})
     const cancelled = await client.sendAsPerson("cancel", { id: created.body.id })
@@ -364,10 +378,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
 
   test("previews a stored broadcast and unsaved content in the workspace's layout", async () => {
     await using client = await createClient()
-    await db.workspace.update({
-      where: { id: client.workspace.id },
-      data: { layoutKey: "openalternative" },
-    })
+    await db
+      .update(workspaces)
+      .set({ layoutKey: "openalternative" })
+      .where(eq(workspaces.id, client.workspace.id))
     const created = await client.send("POST", "", DRAFT)
 
     const stored = await client.send<{ html: string; text: string }>(
@@ -388,9 +402,9 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("sends test copies on the marketing stream, past the suppression list and the checks", async () => {
     await using client = await createClient()
     const created = await client.send("POST", "", DRAFT)
-    await db.suppression.create({
-      data: { workspaceId: client.workspace.id, email: "gone@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: client.workspace.id, email: "gone@example.com", reason: "complaint" })
 
     const sent = await client.send<{ data: MessageBody[] }>("POST", `/${created.body.id}/test`, {
       to: [
@@ -417,12 +431,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("skips a test copy to a contact who unsubscribed, bounced or complained", async () => {
     await using client = await createClient()
     const created = await client.send("POST", "", DRAFT)
-    await db.contact.createMany({
-      data: [
-        { workspaceId: client.workspace.id, email: "left@example.com", status: "unsubscribed" },
-        { workspaceId: client.workspace.id, email: "fresh@example.com", status: "pending" },
-      ],
-    })
+    await db.insert(contacts).values([
+      { workspaceId: client.workspace.id, email: "left@example.com", status: "unsubscribed" },
+      { workspaceId: client.workspace.id, email: "fresh@example.com", status: "pending" },
+    ])
 
     const sent = await client.send<{ data: MessageBody[] }>("POST", `/${created.body.id}/test`, {
       to: ["left@example.com", "fresh@example.com"],
@@ -465,12 +477,15 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     )
 
     expect(statuses.filter(status => status === 200)).toHaveLength(4)
-    expect(await db.message.count({ where: { workspaceId: client.workspace.id } })).toBe(20)
+    expect(await db.$count(messages, eq(messages.workspaceId, client.workspace.id))).toBe(20)
   })
 
   test("refuses a test send without a marketing sender", async () => {
     await using client = await createClient()
-    await db.workspace.update({ where: { id: client.workspace.id }, data: { marketingFrom: null } })
+    await db
+      .update(workspaces)
+      .set({ marketingFrom: null })
+      .where(eq(workspaces.id, client.workspace.id))
     const created = await client.send("POST", "", DRAFT)
 
     const refused = await client.send("POST", `/${created.body.id}/test`, { to: ["a@example.com"] })
@@ -481,7 +496,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("dry-runs the whole send without writing anything or calling SES", async () => {
     await using client = await createClient()
     const workspaceId = client.workspace.id
-    const topic = await db.topic.findFirstOrThrow({ where: { workspaceId, key: "newsletter" } })
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
+    )
     const seeds = [
       { name: "a", status: "active" },
       { name: "b", status: "active" },
@@ -489,29 +507,23 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       { name: "left", status: "unsubscribed" },
     ] as const
     for (const seed of seeds) {
-      const contact = await db.contact.create({
-        data: {
-          workspaceId,
-          email: `${seed.name}@${client.workspace.slug}.example.com`,
-          status: seed.status,
-        },
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${seed.name}@${client.workspace.slug}.example.com`,
+        status: seed.status,
       })
-      await db.subscription.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          topicId: topic.id,
-          status: "subscribed",
-          source: "api",
-        },
+      await db.insert(subscriptions).values({
+        workspaceId,
+        contactId: contact.id,
+        topicId: topic.id,
+        status: "subscribed",
+        source: "api",
       })
     }
-    await db.suppression.create({
-      data: {
-        workspaceId,
-        email: `suppressed@${client.workspace.slug}.example.com`,
-        reason: "manual",
-      },
+    await db.insert(suppressions).values({
+      workspaceId,
+      email: `suppressed@${client.workspace.slug}.example.com`,
+      reason: "manual",
     })
     const created = await client.send("POST", "", { ...DRAFT, warmupCap: 1 })
 
@@ -536,7 +548,7 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       copies: 1,
     })
     expect(dryRun.body.estimatedSeconds).toBe(Math.ceil(1 / dryRun.body.sendRate))
-    expect(await db.message.count({ where: { workspaceId } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, workspaceId))).toBe(0)
     expect((await client.send("GET", `/${created.body.id}`)).body.status).toBe("draft")
   })
 
@@ -562,10 +574,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("lets only a person pause and resume a sending broadcast", async () => {
     await using client = await createClient()
     const created = await client.send("POST", "", DRAFT)
-    await db.broadcast.update({
-      where: { id: created.body.id },
-      data: { status: "sending", startedAt: new Date(), recipientCount: 0 },
-    })
+    await db
+      .update(broadcasts)
+      .set({ status: "sending", startedAt: new Date(), recipientCount: 0 })
+      .where(eq(broadcasts.id, created.body.id))
 
     const byKey = await client.send("POST", `/${created.body.id}/pause`, {})
     const paused = await client.sendAsPerson("pause", { id: created.body.id })
@@ -583,10 +595,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("resumes a broadcast that paused before it started as approved, to start it again", async () => {
     await using client = await createClient()
     const created = await client.send("POST", "", DRAFT)
-    await db.broadcast.update({
-      where: { id: created.body.id },
-      data: { status: "paused", statusReason: "It could not start." },
-    })
+    await db
+      .update(broadcasts)
+      .set({ status: "paused", statusReason: "It could not start." })
+      .where(eq(broadcasts.id, created.body.id))
 
     const resumed = await client.sendAsPerson("resume", { id: created.body.id })
 
@@ -596,10 +608,10 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("lets only a person extend a sent broadcast, to a cap above what it reached", async () => {
     await using client = await createClient()
     const created = await client.send("POST", "", { ...DRAFT, warmupCap: 1000 })
-    await db.broadcast.update({
-      where: { id: created.body.id },
-      data: { status: "sent", startedAt: new Date(), sentAt: new Date(), recipientCount: 1000 },
-    })
+    await db
+      .update(broadcasts)
+      .set({ status: "sent", startedAt: new Date(), sentAt: new Date(), recipientCount: 1000 })
+      .where(eq(broadcasts.id, created.body.id))
 
     const byKey = await client.send("POST", `/${created.body.id}/extend`, { warmupCap: 3000 })
     const tooSmall = await client.sendAsPerson("extend", { id: created.body.id, warmupCap: 1000 })
@@ -618,13 +630,11 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
 
   test("refuses to extend a broadcast whose segment changed after its approval", async () => {
     await using client = await createClient()
-    const segment = await db.segment.create({
-      data: {
-        workspaceId: client.workspace.id,
-        name: "Readers",
-        filter: { match: "all", conditions: [] },
-        limit: 1000,
-      },
+    const segment = await insertTestRow(segments, {
+      workspaceId: client.workspace.id,
+      name: "Readers",
+      filter: { match: "all", conditions: [] },
+      limit: 1000,
     })
     const created = await client.send("POST", "", {
       ...DRAFT,
@@ -632,22 +642,22 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       segmentId: segment.id,
     })
     const approvedAt = new Date(Date.now() - 60_000)
-    await db.broadcast.update({
-      where: { id: created.body.id },
-      data: {
+    await db
+      .update(broadcasts)
+      .set({
         status: "sent",
         approvedAt,
         startedAt: approvedAt,
         sentAt: approvedAt,
         recipientCount: 1000,
-      },
-    })
+      })
+      .where(eq(broadcasts.id, created.body.id))
 
     const changed = await client.sendAsPerson("extend", { id: created.body.id, warmupCap: 3000 })
-    await db.segment.update({
-      where: { id: segment.id },
-      data: { updatedAt: new Date(approvedAt.getTime() - 1000) },
-    })
+    await db
+      .update(segments)
+      .set({ updatedAt: new Date(approvedAt.getTime() - 1000) })
+      .where(eq(segments.id, segment.id))
     const unchanged = await client.sendAsPerson("extend", { id: created.body.id, warmupCap: 3000 })
 
     expect(changed.status).toBe(409)

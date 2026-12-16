@@ -26,6 +26,7 @@
     "@underpin/favicon": "^0.1.1",
     "@underpin/utils": "^3.8.3",
     "better-auth": "^1.7.29",
+    "drizzle-orm": "1.0.0-rc.6",
     "hono": "^4.13.23",
     "pg-boss": "^12.40.1",
     "tldts": "^7.6.6",

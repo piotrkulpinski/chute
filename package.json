@@ -15,7 +15,6 @@
     "format": "oxfmt --write .",
     "check-types": "turbo run check-types",
     "test": "bun test",
-    "postinstall": "bun run db:generate",
     "db:generate": "bun run --filter @chute/database db:generate",
     "db:migrate": "bun run --filter @chute/database db:migrate",
     "db:deploy": "bun run --filter @chute/database db:deploy",
