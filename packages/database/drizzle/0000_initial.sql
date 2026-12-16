@@ -1,3 +1,11 @@
+-- The old and new names can coexist. An empty second schema would hide existing data.
+DO $guard$
+BEGIN
+  IF to_regclass('public."Workspace"') IS NOT NULL THEN
+    RAISE EXCEPTION 'Convert the existing Chute database before applying Drizzle migrations';
+  END IF;
+END $guard$;
+--> statement-breakpoint
 CREATE TYPE "public"."block_action" AS ENUM('block', 'allow');
 --> statement-breakpoint
 CREATE TYPE "public"."block_kind" AS ENUM('address', 'domain');

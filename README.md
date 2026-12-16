@@ -51,7 +51,7 @@ The tests need the local Postgres. CI runs the same set against a Postgres servi
 
 ## Database migrations
 
-Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup. The initial migration expects an empty application schema. Convert any existing database before starting the new image.
+Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup. The initial migration expects an empty application schema. For a database created before Drizzle, run the separate conversion script before starting the new image. The script lives outside this repository.
 
 For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its metadata together.
 
