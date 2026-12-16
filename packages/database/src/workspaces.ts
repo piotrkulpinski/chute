@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   formatWorkspaceSlug,
   isHttpsUrl,
@@ -34,6 +35,7 @@ interface UpdateWorkspaceOptions {
   slug?: string
   /** Replaces the whole branding. Null clears it. */
   branding?: WorkspaceBranding | null
+  icon?: Uint8Array<ArrayBuffer> | null
   /** The host of the recipients' pages, lowercase. Null clears it. */
   publicDomain?: string | null
   /** The host of the marketing stream's pages and links, lowercase. Null clears it. */
@@ -69,6 +71,7 @@ export async function updateWorkspace({
   name,
   slug,
   branding,
+  icon,
   publicDomain,
   marketingDomain,
   confirmRedirectUrl,
@@ -101,6 +104,8 @@ export async function updateWorkspace({
       name: trimmedName,
       slug,
       branding: toBrandingColumn(branding),
+      icon,
+      iconHash: icon ? createHash("sha256").update(icon).digest("hex") : icon,
       publicDomain,
       marketingDomain,
       confirmRedirectUrl,
@@ -153,4 +158,12 @@ export async function findWorkspaceTokenSecret(id: string) {
     select: { tokenSecret: true },
   })
   return workspace?.tokenSecret
+}
+
+/** Only the image route reads the bytes, so listing workspaces stays small. */
+export async function findWorkspaceIcon(id: string) {
+  return await db.workspace.findUnique({
+    where: { id },
+    select: { icon: true, iconHash: true, transactionalFrom: true, marketingFrom: true },
+  })
 }

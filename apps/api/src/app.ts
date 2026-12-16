@@ -16,6 +16,7 @@ import {
   isUngatedPath,
 } from "./lib/public-host"
 import { serveWebApp } from "./lib/web-app"
+import { serveWorkspaceIcon } from "./lib/workspace-icon"
 import { serveMcp } from "./mcp"
 import { OPENAPI_PREFIX } from "./orpc/openapi"
 import { findBearerToken, type ProcedureContext } from "./orpc/procedures"
@@ -165,6 +166,16 @@ app.get("/metrics", context => {
 // The limit runs as a handler of the route itself: an `app.use` on a path under `/api/auth`
 // changes how Hono matches the route, and Better Auth then answers 404.
 app.on(["GET", "POST"], "/api/auth/*", limitBody, context => auth.handler(context.req.raw))
+
+app.get("/api/workspaces/:id/icon", async context => {
+  const headers = context.req.raw.headers
+  const session = headers.has("authorization") ? null : await auth.api.getSession({ headers })
+  if (!session?.user.twoFactorEnabled) {
+    return context.body(null, 404, { "Cache-Control": "no-store" })
+  }
+
+  return await serveWorkspaceIcon(context.req.param("id"), context.req.query("v"))
+})
 
 app.use(`${RPC_PREFIX}/*`, limitApiBody)
 

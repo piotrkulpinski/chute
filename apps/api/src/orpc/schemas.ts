@@ -138,6 +138,10 @@ export const workspaceOutput = z.object({
   id: z.string(),
   name: z.string(),
   slug: z.string(),
+  iconHash: z
+    .string()
+    .nullable()
+    .describe("The uploaded icon’s hash. Null uses the sender’s favicon."),
   publicDomain: z.string().nullable(),
   marketingDomain: z.string().nullable(),
   confirmRedirectUrl: z.string().nullable(),

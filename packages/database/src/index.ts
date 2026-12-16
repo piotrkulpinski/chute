@@ -8,10 +8,11 @@ function createClient() {
   // 15 to 30 ms, which the first request after a short pause would pay.
   const adapter = new PrismaPg({ connectionString: env.DATABASE_URL, idleTimeoutMillis: 60_000 })
   // A workspace's token secret signs its links, so a query that answers a workspace never
-  // carries it by accident: only `findWorkspaceTokenSecret` reads it.
-  return new PrismaClient({ adapter, omit: { workspace: { tokenSecret: true } } }).$extends(
-    customIdExtension,
-  )
+  // carries it by accident. Only the image route needs the icon bytes.
+  return new PrismaClient({
+    adapter,
+    omit: { workspace: { tokenSecret: true, icon: true } },
+  }).$extends(customIdExtension)
 }
 
 // Bun's watch mode reloads modules in the same process, so the client is kept on `globalThis`

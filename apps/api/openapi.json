@@ -52,6 +52,17 @@
                           "slug": {
                             "type": "string"
                           },
+                          "iconHash": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
+                          },
                           "publicDomain": {
                             "anyOf": [
                               {
@@ -176,6 +187,7 @@
                           "id",
                           "name",
                           "slug",
+                          "iconHash",
                           "publicDomain",
                           "marketingDomain",
                           "confirmRedirectUrl",
@@ -245,6 +257,17 @@
                     "slug": {
                       "type": "string"
                     },
+                    "iconHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -369,6 +392,7 @@
                     "id",
                     "name",
                     "slug",
+                    "iconHash",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -421,6 +445,17 @@
                     "slug": {
                       "type": "string"
                     },
+                    "iconHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -545,6 +580,7 @@
                     "id",
                     "name",
                     "slug",
+                    "iconHash",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -565,7 +601,7 @@
       },
       "patch": {
         "operationId": "updateWorkspace",
-        "summary": "Change a workspace's name, slug, domains, redirect, branding or layout",
+        "summary": "Change a workspace's name, slug, icon, domains, redirect, branding or layout",
         "description": "A field left out keeps its value. `branding` replaces the whole branding, and null clears it, as it does every domain and `confirmRedirectUrl`. A new public or marketing domain breaks the links in every email sent before from it. A domain may belong to one workspace only. Needs the `admin` scope.",
         "parameters": [
           {
@@ -662,6 +698,19 @@
                       }
                     ]
                   },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 57344,
+                        "contentEncoding": "base64"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A base64-encoded PNG, JPEG or WebP up to 42 KiB. Null restores the sender’s favicon."
+                  },
                   "layoutKey": {
                     "anyOf": [
                       {
@@ -698,6 +747,17 @@
                     },
                     "slug": {
                       "type": "string"
+                    },
+                    "iconHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                     },
                     "publicDomain": {
                       "anyOf": [
@@ -823,6 +883,7 @@
                     "id",
                     "name",
                     "slug",
+                    "iconHash",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -932,6 +993,17 @@
                     "slug": {
                       "type": "string"
                     },
+                    "iconHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -1056,6 +1128,7 @@
                     "id",
                     "name",
                     "slug",
+                    "iconHash",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",

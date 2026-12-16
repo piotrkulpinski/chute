@@ -25,6 +25,9 @@ model Workspace {
   transactionalReplyTo String?
   marketingFrom        String?
   marketingReplyTo     String?
+  /// The switcher loads the uploaded image separately and uses its hash to refresh the URL.
+  icon                 Bytes?
+  iconHash             String?
   /// The name, logo, accent color and footer address the workspace's email layout shows, read
   /// with `readWorkspaceBranding` from `@chute/core/workspaces`.
   branding             Json?

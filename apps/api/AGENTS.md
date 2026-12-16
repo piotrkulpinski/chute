@@ -20,6 +20,7 @@ The API, the MCP server, the public routes on workspace domains, the SES event c
 | `/v1/*` | Agents and apps, through the OpenAPI document | An API key as `Authorization: Bearer <key>` |
 | `/rpc/*` | The web app's oRPC client | The session cookie, or an API key. Every call sends `x-csrf-token` |
 | `/mcp` | MCP clients | An API key |
+| `GET /api/workspaces/:id/icon` | The workspace switcher and settings | The session cookie after two-factor sign-in |
 | `/api/auth/*` | The web app's Better Auth client | None, or the session cookie |
 | `/healthz`, `/metrics` | Uptime checks and Prometheus. `/metrics` answers only on loopback and on `PRIVATE_HOSTS`, never on the web app's host (`isMetricsHost`) | None |
 | `/confirm/*`, `/unsubscribe/*`, `/preferences/*`, `/view/*`, `/click/*` on a workspace's public or marketing domain | Recipients, from links in their email, and mail clients' one-click unsubscribe | The signed token in the path |
@@ -27,7 +28,7 @@ The API, the MCP server, the public routes on workspace domains, the SES event c
 
 The request's host decides what answers (`src/lib/public-host.ts`). A private host serves everything but the public paths, which answer 404 there, and skips the workspace lookup, so it needs no database. The private hosts are the host of `BETTER_AUTH_URL`, loopback (`localhost`, `127.0.0.1`, `[::1]`) and the comma-separated `PRIVATE_HOSTS`. A request whose host is a workspace's `publicDomain` or `marketingDomain` (`findWorkspaceByHost`) reaches only the public routes (`src/public/routes.ts`), and every other path there answers a 404 page. Any other host gets 404 for everything but `/healthz`. `updateWorkspace` refuses a private host as either domain, and a host another workspace holds in either column: a host reaches one workspace's pages.
 
-`/v1` and `/rpc` serve the same router. An unknown path under an API prefix answers 404, never the web app's page (`isApiPath`). A session counts only on `/rpc`, behind oRPC's CSRF plugin, so a cookie never authenticates a call from another site. A request that sends `Authorization` is judged by its key alone, even when a cookie rides along.
+`/v1` and `/rpc` serve the same router. An unknown path under an API prefix answers 404, never the web app's page (`isApiPath`). Of the two, only `/rpc` accepts a session cookie, behind oRPC's CSRF plugin. A request that sends `Authorization` is judged by its key alone, even when a cookie rides along.
 
 `/rpc`, `/v1` and `/api/auth` refuse a body over `MAX_BODY_BYTES` (64 KB) with 413. A route that needs more gets a limit of its own in `app.ts`. On `/api/auth` the limit is a handler of the route, never an `app.use`: a middleware on a path under it changes how Hono matches the route, and Better Auth answers 404.
 
