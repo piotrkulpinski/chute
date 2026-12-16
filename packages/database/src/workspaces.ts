@@ -5,7 +5,7 @@ import {
   isWorkspaceSlug,
   type WorkspaceBranding,
 } from "@chute/core/workspaces"
-import { and, eq, isNull, isNotNull, or, sql } from "drizzle-orm"
+import { and, eq, isNull, isNotNull, or, sql, type SQL } from "drizzle-orm"
 import { db, requireRow } from "./index"
 import { workspaces } from "./schema"
 
@@ -77,6 +77,18 @@ interface UpdateWorkspaceOptions extends SenderChanges {
   layoutKey?: string | null
 }
 
+/** An empty patch must leave updatedAt alone and still check the sender has not changed. */
+async function saveWorkspace(
+  where: SQL | undefined,
+  changes: Partial<typeof workspaces.$inferInsert>,
+) {
+  if (!where) throw new Error("Missing workspace condition")
+  if (Object.values(changes).every(value => value === undefined)) {
+    return await db.select(WORKSPACE_SELECT).from(workspaces).where(where)
+  }
+  return await db.update(workspaces).set(changes).where(where).returning(WORKSPACE_SELECT)
+}
+
 /**
  * Renames a workspace, changes its slug, its domains, its senders or its confirmation redirect,
  * or replaces its branding. Throws when the name is empty, the slug, a domain or the URL is
@@ -116,26 +128,21 @@ export async function updateWorkspace({
     throw new Error(`"${confirmRedirectUrl}" is not an HTTPS URL`)
   }
 
-  return requireRow(
-    await db
-      .update(workspaces)
-      .set({
-        name: trimmedName,
-        slug,
-        branding,
-        icon,
-        publicDomain,
-        marketingDomain,
-        confirmRedirectUrl,
-        transactionalFrom,
-        transactionalReplyTo,
-        marketingFrom,
-        marketingReplyTo,
-        layoutKey,
-      })
-      .where(eq(workspaces.id, id))
-      .returning(WORKSPACE_SELECT),
-  )
+  const changes = {
+    name: trimmedName,
+    slug,
+    branding,
+    icon,
+    publicDomain,
+    marketingDomain,
+    confirmRedirectUrl,
+    transactionalFrom,
+    transactionalReplyTo,
+    marketingFrom,
+    marketingReplyTo,
+    layoutKey,
+  }
+  return requireRow(await saveWorkspace(eq(workspaces.id, id), changes))
 }
 
 interface ListWorkspacesOptions {
@@ -216,16 +223,11 @@ export async function updateWorkspaceSenders(
   data: SenderChanges & { favicon?: Uint8Array<ArrayBuffer> | null },
 ) {
   const { id, transactionalFrom, marketingFrom } = workspace
-  const [saved] = await db
-    .update(workspaces)
-    .set(data)
-    .where(
-      and(
-        eq(workspaces.id, id),
-        sql`${workspaces.transactionalFrom} is not distinct from ${transactionalFrom}`,
-        sql`${workspaces.marketingFrom} is not distinct from ${marketingFrom}`,
-      ),
-    )
-    .returning(WORKSPACE_SELECT)
+  const where = and(
+    eq(workspaces.id, id),
+    sql`${workspaces.transactionalFrom} is not distinct from ${transactionalFrom}`,
+    sql`${workspaces.marketingFrom} is not distinct from ${marketingFrom}`,
+  )
+  const [saved] = await saveWorkspace(where, data)
   return saved
 }

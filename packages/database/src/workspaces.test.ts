@@ -11,6 +11,7 @@ import {
   findWorkspaceBySlug,
   listWorkspaces,
   updateWorkspace,
+  updateWorkspaceSenders,
 } from "./workspaces"
 
 describe.skipIf(skipWithoutPostgres)("workspaces", () => {
@@ -22,6 +23,15 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     expect(fixture.workspace).not.toHaveProperty("icon")
     expect(fixture.workspace).not.toHaveProperty("favicon")
     expect(await findWorkspaceBySlug(fixture.workspace.slug)).toEqual(fixture.workspace)
+  })
+
+  test("an empty patch leaves the workspace and its timestamp unchanged", async () => {
+    await using fixture = await createTestWorkspace()
+    const { workspace } = fixture
+    expect(await updateWorkspace({ id: workspace.id })).toEqual(workspace)
+    expect(await updateWorkspaceSenders(workspace, { marketingFrom: undefined })).toEqual(workspace)
+    const stale = { ...workspace, marketingFrom: "old@example.com" }
+    expect(await updateWorkspaceSenders(stale, {})).toBeUndefined()
   })
 
   test("finds a workspace by its id or its slug", async () => {
