@@ -16,13 +16,21 @@ interface WorkspacePageProps {
   back?: ReactNode
   /** Right of the title: the page's controls, such as the period it covers. */
   actions?: ReactNode
+  tabs?: ReactNode
   children: ReactNode
 }
 
-export function WorkspacePage({ title, description, back, actions, children }: WorkspacePageProps) {
+export function WorkspacePage({
+  title,
+  description,
+  back,
+  actions,
+  tabs,
+  children,
+}: WorkspacePageProps) {
   return (
     <Page>
-      <SectionHeader>
+      <SectionHeader tabs={tabs}>
         <SectionHeaderBody>
           {back && <SectionHeaderBack>{back}</SectionHeaderBack>}
           <SectionHeaderTitle className="truncate">{title}</SectionHeaderTitle>

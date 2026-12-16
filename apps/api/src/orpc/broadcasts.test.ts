@@ -134,6 +134,28 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     expect(read.body).toMatchObject({ topicSubscribers: 0, sendIssues: [] })
   })
 
+  test("counts every status in the workspace while paging a filtered list", async () => {
+    await using client = await createClient()
+    await using other = await createTestWorkspace()
+    const workspaceId = client.workspace.id
+    const draft = { workspaceId, subject: DRAFT.subject, body: DRAFT.body }
+    await db.broadcast.createMany({
+      data: [
+        draft,
+        draft,
+        { ...draft, status: "sent" },
+        { ...draft, workspaceId: other.workspace.id },
+      ],
+    })
+
+    const listed = await client.send("GET", "?status=draft&perPage=1")
+    expect(listed.body).toMatchObject({
+      data: [{ status: "draft" }],
+      total: 2,
+      statusCounts: { draft: 2, sent: 1 },
+    })
+  })
+
   test("refuses a notification topic, an unknown topic and a broken block", async () => {
     await using client = await createClient()
 

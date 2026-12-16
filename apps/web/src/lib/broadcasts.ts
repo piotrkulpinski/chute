@@ -1,6 +1,7 @@
 import {
   BROADCAST_BODY_MAX_LENGTH,
   BROADCAST_PREHEADER_MAX_LENGTH,
+  BROADCAST_STATUSES,
   BROADCAST_SUBJECT_MAX_LENGTH,
   type BroadcastStatus,
   getBroadcastBodyIssues,
@@ -54,14 +55,26 @@ const BROADCAST_VIEWS = {
   cancelled: { label: "Cancelled", statuses: ["cancelled"] },
 } as const satisfies Record<string, { label: string; statuses: BroadcastStatus[] }>
 
-export type BroadcastView = keyof typeof BROADCAST_VIEWS
-
 const VIEW_VALUES = getEnumValues(BROADCAST_VIEWS)
 
-export const VIEW_OPTIONS = VIEW_VALUES.map(value => ({
-  value,
-  label: BROADCAST_VIEWS[value].label,
-}))
+export const BROADCAST_TABLE_VIEWS = {
+  param: "view",
+  label: "Broadcast views",
+  options: VIEW_VALUES.map(value => ({
+    value,
+    label: BROADCAST_VIEWS[value].label,
+    tone: value === "approval" ? ("warning" as const) : undefined,
+  })),
+}
+
+function getViewCounts(counts: AppOutputs["broadcasts"]["list"]["statusCounts"]) {
+  return Object.fromEntries(
+    VIEW_VALUES.map(value => {
+      const statuses = value === "all" ? BROADCAST_STATUSES : BROADCAST_VIEWS[value].statuses
+      return [value, statuses.reduce((sum, status) => sum + (counts[status] ?? 0), 0)]
+    }),
+  )
+}
 
 /** The list's search params: the page and its size, and the view. */
 export const BROADCASTS_TABLE = createPagedTableSearch()
@@ -86,7 +99,11 @@ export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
   return orpc.broadcasts.list.queryOptions({
     input,
     placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
+    select: ({ data, total, statusCounts }) => ({
+      items: data,
+      total,
+      counts: getViewCounts(statusCounts),
+    }),
   })
 }
 
