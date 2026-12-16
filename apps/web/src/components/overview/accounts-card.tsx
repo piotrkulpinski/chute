@@ -103,9 +103,11 @@ function AccountRows({ account }: AccountRowsProps) {
               <InfoIcon className="size-4" />
             </PopoverTrigger>
             <PopoverContent aria-label={details} initialFocus={false} className="w-64 p-3 text-xs">
-              <div className="flex items-baseline justify-between gap-3">
+              <div className="flex items-center justify-between gap-3">
                 <span className="font-medium text-ink">{name}</span>
-                <span className="text-ink-muted">{account.region}</span>
+                <Badge tone="neutral" size="sm">
+                  {account.region}
+                </Badge>
               </div>
               <dl className="mt-2 grid gap-1.5 border-t pt-2">
                 <AccountStatus tone={account.sendingEnabled ? "success" : "danger"} label="Sending">
