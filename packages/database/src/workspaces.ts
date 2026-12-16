@@ -118,12 +118,16 @@ export async function updateWorkspace({
   })
 }
 
-/** Read icon availability in one batch without loading image bytes into the switcher. */
-export async function listWorkspaces(id?: string) {
+interface ListWorkspacesOptions {
+  onlyId?: string
+}
+
+/** Lists workspaces by name, optionally limited to one id, with icon availability but no image bytes. */
+export async function listWorkspaces({ onlyId }: ListWorkspacesOptions = {}) {
   const [workspaces, withIcons] = await Promise.all([
-    db.workspace.findMany({ where: { id }, orderBy: { name: "asc" } }),
+    db.workspace.findMany({ where: { id: onlyId }, orderBy: { name: "asc" } }),
     db.workspace.findMany({
-      where: { id, OR: [{ icon: { not: null } }, { favicon: { not: null } }] },
+      where: { id: onlyId, OR: [{ icon: { not: null } }, { favicon: { not: null } }] },
       select: { id: true },
     }),
   ])

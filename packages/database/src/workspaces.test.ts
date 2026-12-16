@@ -50,7 +50,7 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     expect(await findRejection(createWorkspace({ name: "  " }))).toContain("needs a name")
   })
 
-  test("lists every workspace", async () => {
+  test("lists every workspace or only the requested one", async () => {
     await using first = await createTestWorkspace()
     await using second = await createTestWorkspace()
 
@@ -58,6 +58,9 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
 
     expect(ids).toContain(first.workspace.id)
     expect(ids).toContain(second.workspace.id)
+
+    const limited = await listWorkspaces({ onlyId: first.workspace.id })
+    expect(limited.map(workspace => workspace.id)).toEqual([first.workspace.id])
   })
 
   test("renames a workspace and changes its slug", async () => {
