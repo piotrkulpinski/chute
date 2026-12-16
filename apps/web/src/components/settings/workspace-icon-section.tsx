@@ -4,7 +4,7 @@ import { FormCard } from "@underpin/ui/form-section"
 import { type ChangeEvent, useRef, useTransition } from "react"
 import { toast } from "sonner"
 import { toastError } from "~/lib/toast"
-import { findWorkspaceIconUrl, getScaledWorkspaceIcon } from "~/lib/workspace-icons"
+import { getWorkspaceIconUrl, getScaledWorkspaceIcon } from "~/lib/workspace-icons"
 import { type Workspace, useUpdateWorkspace } from "~/lib/workspaces"
 
 interface WorkspaceIconSectionProps {
@@ -46,7 +46,7 @@ export function WorkspaceIconSection({ workspace }: WorkspaceIconSectionProps) {
           shape="square"
           inset
           name={workspace.name}
-          src={findWorkspaceIconUrl(workspace)}
+          src={getWorkspaceIconUrl(workspace)}
         />
         <div className="flex flex-wrap gap-2">
           <input
@@ -61,9 +61,9 @@ export function WorkspaceIconSection({ workspace }: WorkspaceIconSectionProps) {
             disabled={isPending}
             onClick={() => inputRef.current?.click()}
           >
-            {workspace.iconHash ? "Replace icon…" : "Upload icon…"}
+            {workspace.hasCustomIcon ? "Replace icon…" : "Upload icon…"}
           </Button>
-          {workspace.iconHash && (
+          {workspace.hasCustomIcon && (
             <Button variant="ghost" disabled={isPending} onClick={() => saveIcon(null)}>
               Remove
             </Button>

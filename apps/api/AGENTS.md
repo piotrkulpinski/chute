@@ -32,6 +32,8 @@ The request's host decides what answers (`src/lib/public-host.ts`). A private ho
 
 `/rpc`, `/v1` and `/api/auth` refuse a body over `MAX_BODY_BYTES` (64 KB) with 413. A route that needs more gets a limit of its own in `app.ts`. On `/api/auth` the limit is a handler of the route, never an `app.use`: a middleware on a path under it changes how Hono matches the route, and Better Auth answers 404.
 
+The switcher loads the uploaded icon or the sender’s favicon from Postgres. The browser caches the image by the workspace’s `updatedAt`. The transactional sender takes precedence over the marketing sender. When the domain changes, the server sends only the public hostname to Google’s favicon service. For existing workspaces, run `bun run --filter api db:backfill:favicons` once after migration.
+
 ## oRPC 1.17
 
 - Routers are plain objects of procedures. Every procedure sets `.route()` with a method, a path, a camelCase `operationId` that starts with a verb (`list`, `get`, `create`, `revoke`) and a `summary`. The MCP tools take their names from the `operationId`.
@@ -50,7 +52,6 @@ The request's host decides what answers (`src/lib/public-host.ts`). A private ho
 ## Jobs and sending
 
 - pg-boss runs in the API process on the app's Postgres, in the `pgboss` schema, with its own pool. A job is declared at module load with `defineJob` (its name, Zod input and retry policy), and `startJobs` in `src/index.ts` creates the queues and one worker each.
-- Workspace icons come from Postgres. A sender change or upload removal fills the automatic icon from the transactional sender’s domain, or the marketing sender’s when the first is unset. An upload takes priority. The `workspaces.fill-favicons` job fills missing icons at startup and retries misses daily. Only the server contacts Google’s favicon service, with the public hostname alone.
 - Every address passes the address checks before Chute sends to it or stores a new contact (`checkAddresses` in `src/lib/address-checks.ts`), in this order: a format a mail server accepts, no account block on the address or its domain (`@chute/database/blocks`), a domain off the disposable list, and a domain with a mail host. A refused address answers 422 `ADDRESS_REJECTED` with `data.reason` (`invalid_format`, `blocked`, `disposable`, `no_mail_host`), which an app must not retry.
 - The disposable check guards where an address enters Chute: a new contact, a subscribe request, an import, and a transactional send to an address the workspace never delivered to (`hasDeliveredMessage` in `@chute/database/messages`), such as a signup email. Once a delivery reached the address, its sends skip that check. Every other check runs on every send. An allow (`Block` with the action `allow`) on the address or its domain passes the disposable check, and a block on it still wins.
 - The mail host lookup (`src/lib/mail-hosts.ts`) asks for MX records, then A and AAAA when there are none, and gives up after 2 seconds. The lookups of one check share 20 seconds, so a large import ends in time: a domain left when they run out passes. Only a definite answer refuses or is cached (`MailHostCheck`, 24 hours): a timeout or a server failure lets the send through. `MAIL_HOST_LOOKUP=fake` answers without DNS, and the test preload sets it: every domain has a mail host but those under `.invalid`.

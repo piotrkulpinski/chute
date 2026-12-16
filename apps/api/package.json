@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --watch --env-file=../../.env src/index.ts",
     "check-types": "tsc --noEmit",
+    "db:backfill:favicons": "bun --env-file=../../.env scripts/backfill-favicons.ts",
     "db:seed:demo": "bun --env-file=../../.env scripts/seed-demo.ts",
     "openapi:write": "bun --preload ../../packages/database/src/test-preload.ts --preload ./src/test-preload.ts scripts/write-openapi.ts"
   },

@@ -52,28 +52,6 @@
                           "slug": {
                             "type": "string"
                           },
-                          "iconHash": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
-                          },
-                          "faviconDomain": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "The sender domain of the stored favicon, if any."
-                          },
                           "publicDomain": {
                             "anyOf": [
                               {
@@ -198,8 +176,6 @@
                           "id",
                           "name",
                           "slug",
-                          "iconHash",
-                          "faviconDomain",
                           "publicDomain",
                           "marketingDomain",
                           "confirmRedirectUrl",
@@ -269,28 +245,6 @@
                     "slug": {
                       "type": "string"
                     },
-                    "iconHash": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
-                    },
-                    "faviconDomain": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The sender domain of the stored favicon, if any."
-                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -415,8 +369,6 @@
                     "id",
                     "name",
                     "slug",
-                    "iconHash",
-                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -469,28 +421,6 @@
                     "slug": {
                       "type": "string"
                     },
-                    "iconHash": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
-                    },
-                    "faviconDomain": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The sender domain of the stored favicon, if any."
-                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -609,14 +539,15 @@
                       "type": "string",
                       "format": "date-time",
                       "x-native-type": "date"
+                    },
+                    "hasCustomIcon": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "name",
                     "slug",
-                    "iconHash",
-                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -627,7 +558,8 @@
                     "layoutKey",
                     "branding",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "hasCustomIcon"
                   ]
                 }
               }
@@ -784,28 +716,6 @@
                     "slug": {
                       "type": "string"
                     },
-                    "iconHash": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
-                    },
-                    "faviconDomain": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The sender domain of the stored favicon, if any."
-                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -930,8 +840,6 @@
                     "id",
                     "name",
                     "slug",
-                    "iconHash",
-                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -1041,28 +949,6 @@
                     "slug": {
                       "type": "string"
                     },
-                    "iconHash": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
-                    },
-                    "faviconDomain": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The sender domain of the stored favicon, if any."
-                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -1187,8 +1073,6 @@
                     "id",
                     "name",
                     "slug",
-                    "iconHash",
-                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",

@@ -1,13 +1,11 @@
-import { createHash } from "node:crypto"
 import {
-  findWorkspaceSenderDomain,
   formatWorkspaceSlug,
   isHttpsUrl,
   isPublicDomain,
   isWorkspaceSlug,
   type WorkspaceBranding,
 } from "@chute/core/workspaces"
-import { Prisma } from "./generated/client/client"
+import { Prisma, type Workspace } from "./generated/client/client"
 import { db } from "./index"
 
 interface CreateWorkspaceOptions {
@@ -30,7 +28,14 @@ export async function createWorkspace({ name, slug }: CreateWorkspaceOptions) {
   return await db.workspace.create({ data: { name: trimmedName, slug: workspaceSlug } })
 }
 
-interface UpdateWorkspaceOptions {
+type SenderChanges = Partial<
+  Pick<
+    Workspace,
+    "transactionalFrom" | "transactionalReplyTo" | "marketingFrom" | "marketingReplyTo"
+  >
+>
+
+interface UpdateWorkspaceOptions extends SenderChanges {
   id: string
   name?: string
   slug?: string
@@ -41,11 +46,6 @@ interface UpdateWorkspaceOptions {
   publicDomain?: string | null
   /** The host of the marketing stream's pages and links, lowercase. Null clears it. */
   marketingDomain?: string | null
-  /** Each stream's sender as a full `From` value, and its reply-to. Null clears one. */
-  transactionalFrom?: string | null
-  transactionalReplyTo?: string | null
-  marketingFrom?: string | null
-  marketingReplyTo?: string | null
   /** An HTTPS URL a confirmed link redirects to. Null clears it. */
   confirmRedirectUrl?: string | null
   /** The layout in `@chute/layouts` that renders the workspace's broadcasts. Null clears it. */
@@ -106,7 +106,6 @@ export async function updateWorkspace({
       slug,
       branding: toBrandingColumn(branding),
       icon,
-      iconHash: icon ? createHash("sha256").update(icon).digest("hex") : icon,
       publicDomain,
       marketingDomain,
       confirmRedirectUrl,
@@ -161,55 +160,37 @@ export async function findWorkspaceTokenSecret(id: string) {
   return workspace?.tokenSecret
 }
 
+export async function listWorkspacesMissingFavicon() {
+  return await db.workspace.findMany({
+    where: {
+      favicon: null,
+      OR: [{ transactionalFrom: { not: null } }, { marketingFrom: { not: null } }],
+    },
+    select: { id: true, transactionalFrom: true, marketingFrom: true },
+  })
+}
+
 /** Only the image route reads the bytes, so listing workspaces stays small. */
 export async function findWorkspaceIcon(id: string) {
   return await db.workspace.findUnique({
     where: { id },
-    select: {
-      icon: true,
-      iconHash: true,
-      favicon: true,
-      faviconDomain: true,
-      transactionalFrom: true,
-      marketingFrom: true,
-    },
+    select: { icon: true, favicon: true, updatedAt: true },
   })
 }
 
-interface WorkspaceFavicon {
-  domain: string
-  body: Uint8Array
+export async function hasWorkspaceIcon(id: string) {
+  return (await db.workspace.count({ where: { id, icon: { not: null } } })) > 0
 }
 
-/** A slow download must never replace a favicon saved for a newer sender. */
-export async function saveWorkspaceFavicon(
-  workspace: Awaited<ReturnType<typeof updateWorkspace>>,
-  image: WorkspaceFavicon | null,
+/** Save the sender and its favicon together unless a sender changed during the download. */
+export async function updateWorkspaceSenders(
+  workspace: Pick<Workspace, "id" | "transactionalFrom" | "marketingFrom">,
+  data: SenderChanges & { favicon?: Uint8Array<ArrayBuffer> | null },
 ) {
-  async function write(source: typeof workspace) {
-    const { id, transactionalFrom, marketingFrom, faviconDomain } = source
-    const [saved] = await db.workspace.updateManyAndReturn({
-      where: { id, transactionalFrom, marketingFrom, faviconDomain },
-      data: {
-        favicon: image ? new Uint8Array(image.body) : null,
-        faviconDomain: image?.domain ?? null,
-      },
-    })
-    return saved
-  }
-
-  const saved = await write(workspace)
-  if (saved) return saved
-
-  // A display name or the other stream’s sender may have changed during the download.
-  const current = await findWorkspace(workspace.id)
-  if (!current) return workspace
-  if (
-    !image ||
-    current.faviconDomain === image.domain ||
-    findWorkspaceSenderDomain(current) !== image.domain
-  ) {
-    return current
-  }
-  return (await write(current)) ?? current
+  const { id, transactionalFrom, marketingFrom } = workspace
+  const [saved] = await db.workspace.updateManyAndReturn({
+    where: { id, transactionalFrom, marketingFrom },
+    data,
+  })
+  return saved
 }

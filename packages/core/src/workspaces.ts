@@ -35,11 +35,6 @@ interface WorkspaceSenders {
   marketingFrom: string | null
 }
 
-interface WorkspaceIconSource extends WorkspaceSenders {
-  iconHash: string | null
-  faviconDomain: string | null
-}
-
 // Leaves room for base64 and the rest of the settings in a 64 KiB request.
 export const WORKSPACE_ICON_MAX_BYTES = 42 * 1024
 
@@ -201,15 +196,6 @@ export function getWorkspaceBranding(workspace: BrandedWorkspace): NamedWorkspac
 export function findWorkspaceSenderDomain(workspace: WorkspaceSenders) {
   const sender = workspace.transactionalFrom ?? workspace.marketingFrom
   if (sender) return findMailboxDomain(sender)
-
-  return
-}
-
-/** A sender change invalidates the old favicon even while the next download is in flight. */
-export function findWorkspaceIconVersion(workspace: WorkspaceIconSource) {
-  if (workspace.iconHash) return workspace.iconHash
-  const domain = findWorkspaceSenderDomain(workspace)
-  if (domain === workspace.faviconDomain) return domain
 
   return
 }

@@ -1,14 +1,11 @@
-import { findWorkspaceIconVersion, WORKSPACE_ICON_MAX_BYTES } from "@chute/core/workspaces"
+import { WORKSPACE_ICON_MAX_BYTES } from "@chute/core/workspaces"
 import { toBase64 } from "@underpin/utils"
 import type { Workspace } from "~/lib/workspaces"
 
 const ICON_SIZE = 128
 
-export function findWorkspaceIconUrl(workspace: Workspace) {
-  const version = findWorkspaceIconVersion(workspace)
-  if (version) return `/api/workspaces/${workspace.id}/icon?v=${encodeURIComponent(version)}`
-
-  return
+export function getWorkspaceIconUrl({ id, updatedAt }: Pick<Workspace, "id" | "updatedAt">) {
+  return `/api/workspaces/${id}/icon?v=${updatedAt.getTime()}`
 }
 
 function loadImage(file: Blob) {
