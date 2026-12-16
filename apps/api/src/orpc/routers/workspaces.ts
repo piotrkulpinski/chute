@@ -8,9 +8,8 @@ import {
 import { isUniqueViolation } from "@chute/database/errors"
 import {
   createWorkspace,
-  findWorkspace,
   findWorkspaceByHost,
-  hasWorkspaceIcon,
+  getWorkspaceIconStatus,
   listWorkspaces,
   updateWorkspace,
   updateWorkspaceSenders,
@@ -39,6 +38,10 @@ import {
 } from "../schemas"
 
 const workspaceName = z.string().trim().min(1).max(100)
+
+const workspaceWithIcon = workspaceOutput.extend({
+  hasIcon: z.boolean().describe("The workspace has an uploaded icon or a saved sender favicon."),
+})
 
 const ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"])
 
@@ -104,12 +107,14 @@ export const workspacesRouter = {
       summary: "List the workspaces the caller reaches",
       description: "A person reaches every workspace. An API key reaches its own.",
     })
-    .output(z.object({ data: z.array(workspaceOutput) }))
+    .output(z.object({ data: z.array(workspaceWithIcon) }))
     .handler(async ({ context }) => {
-      if (context.caller.kind === "person") return { data: await listWorkspaces() }
-
-      const workspace = await findWorkspace(context.caller.apiKey.workspaceId)
-      return { data: workspace ? [workspace] : [] }
+      const { caller } = context
+      return {
+        data: await listWorkspaces(
+          caller.kind === "person" ? undefined : caller.apiKey.workspaceId,
+        ),
+      }
     }),
 
   get: authedProcedure
@@ -122,10 +127,10 @@ export const workspacesRouter = {
     })
     .input(workspaceInput)
     .use(workspaceMiddleware)
-    .output(workspaceOutput.extend({ hasCustomIcon: z.boolean() }))
+    .output(workspaceWithIcon.extend({ hasCustomIcon: z.boolean() }))
     .handler(async ({ context }) => ({
       ...context.workspace,
-      hasCustomIcon: await hasWorkspaceIcon(context.workspace.id),
+      ...(await getWorkspaceIconStatus(context.workspace.id)),
     })),
 
   create: personProcedure

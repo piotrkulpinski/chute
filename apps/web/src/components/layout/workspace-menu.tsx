@@ -18,7 +18,7 @@ import { Tooltip } from "@underpin/ui/tooltip"
 import { useState } from "react"
 import { WorkspaceDialog } from "~/components/layout/workspace-dialog"
 import { DEFAULT_WORKSPACE_SETTINGS_SECTION } from "~/lib/settings"
-import { getWorkspaceIconUrl } from "~/lib/workspace-icons"
+import { findWorkspaceIconUrl } from "~/lib/workspace-icons"
 import { useCurrentWorkspace, useWorkspaces } from "~/lib/workspaces"
 
 // A heading's action: a square of the heading's height, the icon alone.
@@ -58,7 +58,7 @@ export function WorkspaceMenu() {
                 variant="outline"
                 avatarShape="square"
                 label={current.name}
-                avatar={getWorkspaceIconUrl(current)}
+                avatar={findWorkspaceIconUrl(current)}
                 suffix={<ChevronsUpDownIcon className="text-ink-muted" />}
               />
             ) : (
@@ -107,7 +107,7 @@ export function WorkspaceMenu() {
                   }
                 >
                   <Avatar
-                    src={getWorkspaceIconUrl(workspace)}
+                    src={findWorkspaceIconUrl(workspace)}
                     name={workspace.name}
                     shape="square"
                     size="sm"

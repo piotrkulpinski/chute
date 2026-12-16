@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { WORKSPACE_ICON_MAX_BYTES } from "@chute/core/workspaces"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { findWorkspace, updateWorkspaceSenders } from "@chute/database/workspaces"
+import { findWorkspace, updateWorkspace, updateWorkspaceSenders } from "@chute/database/workspaces"
 import { requestApp, requestRpc, signUpTestPerson } from "../test-api"
 import { fetchWorkspaceFavicon } from "./workspace-icon"
 
@@ -30,6 +30,34 @@ test("a sender subdomain falls back to its own site and skips reserved names", a
 })
 
 describe.skipIf(skipWithoutPostgres)("workspace icons", () => {
+  test("the switcher knows which workspaces can show an image", async () => {
+    await using empty = await createTestWorkspace()
+    await using uploaded = await createTestWorkspace()
+    await using automatic = await createTestWorkspace()
+    await using person = await signUpTestPerson()
+
+    await updateWorkspace({ id: uploaded.workspace.id, icon: Uint8Array.fromBase64(WEBP) })
+    await updateWorkspaceSenders(automatic.workspace, {
+      marketingFrom: "hello@example.com",
+      favicon: Uint8Array.fromBase64(PNG),
+    })
+
+    const list = await requestRpc("workspaces/list", person.cookie, {})
+    expect(await list.json()).toMatchObject({
+      json: {
+        data: expect.arrayContaining([
+          expect.objectContaining({ id: empty.workspace.id, hasIcon: false }),
+          expect.objectContaining({ id: uploaded.workspace.id, hasIcon: true }),
+          expect.objectContaining({ id: automatic.workspace.id, hasIcon: true }),
+        ]),
+      },
+    })
+    const details = await requestRpc("workspaces/get", person.cookie, {
+      workspace: empty.workspace.id,
+    })
+    expect(await details.json()).toMatchObject({ json: { hasIcon: false, hasCustomIcon: false } })
+  })
+
   test("caches each version privately and restores the favicon after removal", async () => {
     await using fixture = await createTestWorkspace()
     await using person = await signUpTestPerson()
@@ -52,7 +80,7 @@ describe.skipIf(skipWithoutPostgres)("workspace icons", () => {
 
     const url = await save(PNG)
     const details = await requestRpc("workspaces/get", person.cookie, { workspace: id })
-    expect(await details.json()).toMatchObject({ json: { hasCustomIcon: true } })
+    expect(await details.json()).toMatchObject({ json: { hasIcon: true, hasCustomIcon: true } })
     const signedOut = await requestApp(url)
     expect(signedOut.status).toBe(404)
     expect(signedOut.headers.get("cache-control")).toBe("no-store")
@@ -76,7 +104,7 @@ describe.skipIf(skipWithoutPostgres)("workspace icons", () => {
       Uint8Array.fromBase64(PNG),
     )
     const after = await requestRpc("workspaces/get", person.cookie, { workspace: id })
-    expect(await after.json()).toMatchObject({ json: { hasCustomIcon: false } })
+    expect(await after.json()).toMatchObject({ json: { hasIcon: true, hasCustomIcon: false } })
   })
 
   test("keeps a favicon for the same domain and clears it when the new domain has none", async () => {

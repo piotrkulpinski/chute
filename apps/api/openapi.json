@@ -170,6 +170,10 @@
                             "type": "string",
                             "format": "date-time",
                             "x-native-type": "date"
+                          },
+                          "hasIcon": {
+                            "type": "boolean",
+                            "description": "The workspace has an uploaded icon or a saved sender favicon."
                           }
                         },
                         "required": [
@@ -186,7 +190,8 @@
                           "layoutKey",
                           "branding",
                           "createdAt",
-                          "updatedAt"
+                          "updatedAt",
+                          "hasIcon"
                         ]
                       }
                     }
@@ -540,6 +545,10 @@
                       "format": "date-time",
                       "x-native-type": "date"
                     },
+                    "hasIcon": {
+                      "type": "boolean",
+                      "description": "The workspace has an uploaded icon or a saved sender favicon."
+                    },
                     "hasCustomIcon": {
                       "type": "boolean"
                     }
@@ -559,6 +568,7 @@
                     "branding",
                     "createdAt",
                     "updatedAt",
+                    "hasIcon",
                     "hasCustomIcon"
                   ]
                 }

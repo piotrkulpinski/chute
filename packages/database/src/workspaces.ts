@@ -118,9 +118,17 @@ export async function updateWorkspace({
   })
 }
 
-/** Every workspace, by name. */
-export async function listWorkspaces() {
-  return await db.workspace.findMany({ orderBy: { name: "asc" } })
+/** Read icon availability in one batch without loading image bytes into the switcher. */
+export async function listWorkspaces(id?: string) {
+  const [workspaces, withIcons] = await Promise.all([
+    db.workspace.findMany({ where: { id }, orderBy: { name: "asc" } }),
+    db.workspace.findMany({
+      where: { id, OR: [{ icon: { not: null } }, { favicon: { not: null } }] },
+      select: { id: true },
+    }),
+  ])
+  const iconIds = new Set(withIcons.map(workspace => workspace.id))
+  return workspaces.map(workspace => ({ ...workspace, hasIcon: iconIds.has(workspace.id) }))
 }
 
 /** The workspace a reference names, by id or by slug, or undefined. */
@@ -178,8 +186,12 @@ export async function findWorkspaceIcon(id: string) {
   })
 }
 
-export async function hasWorkspaceIcon(id: string) {
-  return (await db.workspace.count({ where: { id, icon: { not: null } } })) > 0
+export async function getWorkspaceIconStatus(id: string) {
+  const { icon, favicon } = await db.workspace.count({
+    where: { id },
+    select: { icon: true, favicon: true },
+  })
+  return { hasIcon: icon > 0 || favicon > 0, hasCustomIcon: icon > 0 }
 }
 
 /** Save the sender and its favicon together unless a sender changed during the download. */
