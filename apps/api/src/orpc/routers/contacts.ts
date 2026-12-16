@@ -55,6 +55,7 @@ import {
   contactOutput,
   contactStatus,
   getEnumFilter,
+  getListFilter,
   pageInput,
   rejectReason,
   workspaceInput,
@@ -109,12 +110,9 @@ const filterInput = workspaceInput.extend({
     .optional()
     .describe("Part of the address or the name, or an id."),
   status: getEnumFilter(contactStatus).describe("Only contacts in one of these statuses."),
-  source: z
-    .union([z.array(CONTACT_SOURCE), CONTACT_SOURCE.transform(value => [value])])
-    .optional()
-    .describe(
-      "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`.",
-    ),
+  source: getListFilter(CONTACT_SOURCE).describe(
+    "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`.",
+  ),
   where: z
     .array(conditionInput)
     .max(20)

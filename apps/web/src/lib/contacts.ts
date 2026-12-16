@@ -9,7 +9,12 @@ import { formatDate } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
-import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
+import {
+  createPagedTableSearch,
+  getEnumListParam,
+  getListParam,
+  getPageInput,
+} from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
@@ -112,24 +117,20 @@ export const CONTACTS_TABLE = createPagedTableSearch({
   }),
   writeFilters: filters => {
     const statuses = filters.status?.filter(status => isOneOf(STATUS_VALUES, status)) ?? []
+    const sources = filters.source ?? []
     const conditions = parseConditions(filters.where)
     return {
       status: statuses.length > 0 ? statuses : undefined,
-      source: filters.source?.length ? filters.source : undefined,
+      source: sources.length > 0 ? sources : undefined,
       where: conditions.length > 0 ? conditions : undefined,
     }
   },
 })
 
-const CONTACT_SOURCE = z.string().trim().min(1).max(CONTACT_SOURCE_MAX_LENGTH)
-
 /** The route drops invalid parameters so an edited link still opens. */
 export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
   status: getEnumListParam(STATUS_VALUES),
-  source: z
-    .union([z.array(CONTACT_SOURCE), CONTACT_SOURCE.transform(value => [value])])
-    .optional()
-    .catch(undefined),
+  source: getListParam(z.string().trim().min(1).max(CONTACT_SOURCE_MAX_LENGTH)),
   where: z.array(conditionSchema).max(20).optional().catch(undefined),
 })
 

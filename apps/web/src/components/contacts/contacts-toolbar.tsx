@@ -41,7 +41,7 @@ export function ContactsToolbar({ state, setState, properties, sources }: Contac
   const facetCount = [statuses, selectedSources].filter(values => values.length > 0).length
   const conditions = parseConditions(filters.where)
 
-  function setFilter(field: string, value: string[]) {
+  function setFilter(field: "status" | "source" | "where", value: string[]) {
     setState({ filters: { ...filters, [field]: value } })
   }
 

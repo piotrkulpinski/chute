@@ -55,13 +55,17 @@ export const pageInput = z.object({
 })
 
 /**
- * A list filter on one or several values of an enum. One value arrives as a plain query value,
- * several as `name[]=a&name[]=b`, and either reads as a list.
+ * A single query value and `name[]=a&name[]=b` both read as a list.
  */
-export function getEnumFilter<T extends z.ZodEnum>(values: T) {
+export function getListFilter<T extends z.ZodType>(item: T, maximum?: number) {
+  const items = z.array(item)
   return z
-    .union([z.array(values).max(values.options.length), values.transform(value => [value])])
+    .union([maximum === undefined ? items : items.max(maximum), item.transform(value => [value])])
     .optional()
+}
+
+export function getEnumFilter<T extends z.ZodEnum>(values: T) {
+  return getListFilter(values, values.options.length)
 }
 
 /** The answer of an idempotent create: 201 with a new row, 200 with the one already stored. */
