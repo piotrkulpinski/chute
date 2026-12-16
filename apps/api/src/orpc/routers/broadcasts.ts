@@ -329,10 +329,11 @@ export const broadcastsRouter = {
       operationId: "listBroadcasts",
       summary: "List a workspace's broadcasts",
       description:
-        "Newest first, one page at a time, without their bodies. Filter by status. Needs the `broadcasts:draft` scope.",
+        "Newest first, one page at a time, without their bodies. Search by subject or topic name and filter by status. Needs the `broadcasts:draft` scope.",
     })
     .input(
       workspaceInput.extend({
+        query: z.string().trim().max(320).optional().describe("Part of the subject or topic name."),
         status: getEnumFilter(broadcastStatus).describe(
           "Only broadcasts in one of these statuses.",
         ),
@@ -344,6 +345,7 @@ export const broadcastsRouter = {
     .handler(async ({ input, context }) => {
       return await listBroadcasts({
         workspaceId: context.workspace.id,
+        query: input.query,
         statuses: input.status,
         page: input.page,
         perPage: input.perPage,

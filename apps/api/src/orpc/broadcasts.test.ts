@@ -159,6 +159,35 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     )
   })
 
+  test("searches subjects and topic names within the selected statuses and workspace", async () => {
+    await using client = await createClient()
+    await using other = await createTestWorkspace()
+    const workspaceId = client.workspace.id
+    const topic = await db.topic.create({
+      data: { workspaceId, key: "offers", name: "Seasonal offers", kind: "marketing" },
+    })
+    const draft = { workspaceId, subject: "Summer offer_10%", body: DRAFT.body }
+    await db.broadcast.createMany({
+      data: [
+        draft,
+        { ...draft, subject: "July sale", topicId: topic.id },
+        { ...draft, subject: "OfferX100", status: "sent" },
+        { ...draft, workspaceId: other.workspace.id },
+      ],
+    })
+
+    const matches = await client.send<{ data: BroadcastBody[]; total: number }>(
+      "GET",
+      "?query=%20OFFeR%20&status=draft",
+    )
+    expect(matches.body.total).toBe(2)
+    expect(matches.body.data.map(row => row.subject)).toEqual(
+      expect.arrayContaining([draft.subject, "July sale"]),
+    )
+    const literal = await client.send("GET", "?query=offer_10%25")
+    expect(literal.body).toMatchObject({ total: 1, data: [{ subject: draft.subject }] })
+  })
+
   test("refuses a notification topic, an unknown topic and a broken block", async () => {
     await using client = await createClient()
 

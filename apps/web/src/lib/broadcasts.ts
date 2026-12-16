@@ -76,9 +76,11 @@ export const broadcastsSearchSchema = BROADCASTS_TABLE.schema.extend({
 type BroadcastsSearch = z.infer<typeof broadcastsSearchSchema>
 
 export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
+  const state = BROADCASTS_TABLE.read(search)
   const input: AppInputs["broadcasts"]["list"] = {
     workspace,
-    ...getPageInput(BROADCASTS_TABLE.read(search)),
+    ...getPageInput(state),
+    query: state.search,
     status: search.status,
   }
 

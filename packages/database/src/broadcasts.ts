@@ -12,6 +12,7 @@ import type { BroadcastStatus } from "./generated/client/enums"
 import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 import { CANCELLED_COPY_REASON } from "./messages"
 import type { PageOptions } from "./pagination"
+import { escapeLikePattern } from "./search"
 
 /**
  * The queries for a workspace's broadcasts. Each move between statuses is one conditional
@@ -38,6 +39,7 @@ interface CreateBroadcastOptions extends BroadcastFields {
 
 interface ListBroadcastsOptions extends PageOptions {
   workspaceId: string
+  query?: string
   statuses?: BroadcastStatus[]
 }
 
@@ -108,13 +110,20 @@ export async function findBroadcast(
 /** The workspace's broadcasts, newest first, one page at a time, without their bodies. */
 export async function listBroadcasts({
   workspaceId,
+  query,
   statuses,
   page,
   perPage,
 }: ListBroadcastsOptions) {
+  const term = query?.trim()
   const where: Prisma.BroadcastWhereInput = {
     workspaceId,
     ...(statuses && statuses.length > 0 && { status: { in: statuses } }),
+  }
+
+  if (term) {
+    const match = { contains: escapeLikePattern(term), mode: "insensitive" } as const
+    where.OR = [{ subject: match }, { topic: { name: match } }]
   }
 
   const [data, total] = await Promise.all([
