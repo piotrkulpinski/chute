@@ -5,7 +5,6 @@ import { KIND_OPTIONS } from "~/lib/blocks"
 
 type BlocksToolbarProps = Pick<DataTableToolbarContext, "state" | "setState">
 
-/** The list's search and its kind filter. */
 export function BlocksToolbar({ state, setState }: BlocksToolbarProps) {
   const kinds = state.filters?.kind ?? []
 

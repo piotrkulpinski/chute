@@ -11,13 +11,10 @@ import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 import { getEnumValues } from "~/lib/enums"
 
-/** One topic of the workspace. */
 export type Topic = AppOutputs["topics"]["list"]["data"][number]
 
-/** One topic with a contact's choice for it. */
 export type Subscription = AppOutputs["subscriptions"]["list"]["data"][number]
 
-/** Each kind as the topic form and list name it. */
 export const TOPIC_KIND_LABELS = {
   marketing: "Marketing",
   notification: "Notification",
@@ -25,12 +22,10 @@ export const TOPIC_KIND_LABELS = {
 
 const TOPIC_KIND_VALUES = getEnumValues(TOPIC_KIND_LABELS)
 
-/** The workspace's topics. */
 export function topicsQuery(workspace: string) {
   return orpc.topics.list.queryOptions({ input: { workspace }, select: ({ data }) => data })
 }
 
-/** A contact's choice for every topic. */
 export function subscriptionsQuery(workspace: string, contact: string) {
   return orpc.subscriptions.list.queryOptions({
     input: { workspace, contact },
@@ -46,7 +41,6 @@ export async function invalidateTopics(queryClient: QueryClient) {
   ])
 }
 
-/** A topic key derived from its name: `Weekly report` becomes `weekly-report`. */
 export function formatTopicKey(text: string) {
   return slugify(text)
     .replace(/^[^a-z]+/, "")
@@ -61,7 +55,6 @@ const name = z
 
 const description = z.string().trim().max(500, "Use at most 500 characters.")
 
-/** The New topic form. The API checks the same rules. */
 export const newTopicSchema = z.object({
   name,
   key: z.string().refine(isTopicKey, TOPIC_KEY_RULE),
@@ -70,5 +63,4 @@ export const newTopicSchema = z.object({
   defaultSubscribed: z.boolean(),
 })
 
-/** The Edit topic form: the name and the description. */
 export const editTopicSchema = z.object({ name, description })

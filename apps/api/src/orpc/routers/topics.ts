@@ -12,8 +12,6 @@ import {
 import { getNotFoundError } from "../rejections"
 import { topicKind, topicOutput, workspaceInput } from "../schemas"
 
-/** A workspace's topics: the categories a contact subscribes to and a send names. */
-
 const name = z.string().trim().min(1).max(100)
 
 const description = z.string().trim().min(1).max(500)

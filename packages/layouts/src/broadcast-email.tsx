@@ -157,7 +157,6 @@ function Block({ segment, theme, trackLink }: BlockProps) {
   )
 }
 
-/** One segment as plain text: a block becomes its words and its URL on lines of their own. */
 function getSegmentText(segment: BroadcastSegment, trackLink: TrackLink | undefined) {
   if (segment.kind === "markdown") return renderMarkdownText(segment.text, trackLink)
   if (segment.kind === "button") return `${segment.label}: ${getLinkUrl(segment.url, trackLink)}`

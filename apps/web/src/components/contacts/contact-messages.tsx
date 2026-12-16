@@ -16,7 +16,6 @@ interface ContactMessagesProps {
   contact: Contact
 }
 
-/** The emails sent to the contact's address, newest first, each linking to its own page. */
 export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
   const messages = useQuery(contactMessagesQuery(workspace.id, contact.email))
   const total = messages.data?.total ?? 0
@@ -48,7 +47,6 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
           size="sm"
           icon={<MessagesIcon />}
           title="No messages yet"
-          description="Emails sent to this address show here."
         />
       )}
 

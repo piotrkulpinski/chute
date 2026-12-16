@@ -35,7 +35,6 @@ interface CreateSegmentOptions extends SegmentFields {
   filter: SegmentFilter
 }
 
-/** What a count or a resolve runs: a checked tree, with the order and the limit to apply. */
 export interface SegmentQuery {
   workspaceId: string
   filter: ResolvedSegmentGroup
@@ -83,7 +82,6 @@ function toSegment({ filter, sortField, sortDirection, ...segment }: StoredSegme
   return { ...segment, filter: readSegmentFilter(filter), sort }
 }
 
-/** The columns a write sets, from the fields it was given. */
 function getSegmentData({ name, description, filter, sort, limit }: SegmentFields) {
   return {
     name,
@@ -106,7 +104,6 @@ export async function listSegments(workspaceId: string) {
   return rows.map(toSegment)
 }
 
-/** A segment of the workspace, or undefined. */
 export async function findSegment({ workspaceId, id }: WorkspaceRecordKey) {
   const row = await db.segment.findFirst({ where: { id, workspaceId }, select: SEGMENT_SELECT })
   return row ? toSegment(row) : undefined
@@ -284,7 +281,6 @@ function getGroupSql({ match, conditions }: ResolvedSegmentGroup): Prisma.Sql {
   return Prisma.sql`(${Prisma.join(parts, match === "all" ? " AND " : " OR ")})`
 }
 
-/** The `WHERE` of a segment's query: its workspace and its tree. */
 function getSegmentWhereSql({ workspaceId, filter }: SegmentQuery) {
   return Prisma.sql`"Contact"."workspaceId" = ${workspaceId} AND ${getGroupSql(filter)}`
 }

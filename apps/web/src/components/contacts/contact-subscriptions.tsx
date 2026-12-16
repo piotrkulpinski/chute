@@ -25,7 +25,6 @@ const SOURCE_LABELS = {
   preferences: "on the preferences page",
 } as const satisfies Record<NonNullable<Subscription["source"]>, string>
 
-// Why the switch cannot turn a topic on, by the contact's status. Only the contact can lift it.
 const OPTED_OUT_REASONS: Partial<Record<Contact["status"], string>> = {
   complained: "This contact reported an email as spam. Only the contact can subscribe again.",
   unsubscribed: "This contact unsubscribed from everything. Only the contact can subscribe again.",
@@ -35,7 +34,6 @@ interface SubscriptionDetailProps {
   subscription: Subscription
 }
 
-/** The line under a topic: its default, or who changed the choice and when. */
 function SubscriptionDetail({ subscription }: SubscriptionDetailProps) {
   const { topic, source, changedAt } = subscription
   if (!source || !changedAt) {
@@ -54,7 +52,6 @@ interface ContactSubscriptionsProps {
   contact: Contact
 }
 
-/** The contact's choice for every topic, each with a switch that changes it. */
 export function ContactSubscriptions({ workspace, contact }: ContactSubscriptionsProps) {
   const queryClient = useQueryClient()
   const subscriptions = useQuery(subscriptionsQuery(workspace.id, contact.id))
@@ -82,7 +79,7 @@ export function ContactSubscriptions({ workspace, contact }: ContactSubscription
 
   return (
     <Card aria-busy={subscriptions.isLoading}>
-      <CardHeader size="panel" title="Subscriptions" description="Email preferences by topic." />
+      <CardHeader size="panel" title="Subscriptions" />
 
       {subscriptions.isLoading && (
         <CardPanel>

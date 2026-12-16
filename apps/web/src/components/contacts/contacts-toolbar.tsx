@@ -14,7 +14,6 @@ import {
   STATUS_OPTIONS,
 } from "~/lib/contacts"
 
-/** A condition's value as its chip shows it. */
 function formatConditionValue(condition: ContactCondition, property: ContactProperty | undefined) {
   const { value } = condition
   if (value === undefined) return ""

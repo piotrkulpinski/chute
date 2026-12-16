@@ -79,7 +79,6 @@ interface ScheduleButtonProps {
   disabledReason?: string
 }
 
-/** The Schedule button and the dialog it opens. */
 export function ScheduleButton({ workspace, broadcastId, disabledReason }: ScheduleButtonProps) {
   return (
     <FormDialogButton trigger={<Button>Schedule…</Button>} disabledReason={disabledReason}>

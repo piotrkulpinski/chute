@@ -9,7 +9,6 @@ import { env } from "../env"
  * send then goes ahead, since a slow DNS server must never stop real mail.
  */
 
-/** What a lookup found. */
 type MailHostLookup = "found" | "missing" | "unknown"
 
 /** The DNS queries a lookup makes. `node:dns` fits, and a test passes its own answers. */
@@ -73,7 +72,6 @@ function isNullMx(records: { exchange: string }[]) {
   return records.every(record => record.exchange === "" || record.exchange === ".")
 }
 
-/** What the A and AAAA records say once the domain turned out to have no MX record. */
 async function lookupAddressFallback(
   domain: string,
   resolver: MailHostResolver,
@@ -115,7 +113,6 @@ export async function lookupMailHost(
   return await lookupAddressFallback(domain, resolver, deadline)
 }
 
-/** The resolver `MAIL_HOST_LOOKUP` picks. */
 export function getMailHostResolver(): MailHostResolver {
   return env.MAIL_HOST_LOOKUP === "fake" ? FAKE_MAIL_HOST_RESOLVER : dns
 }

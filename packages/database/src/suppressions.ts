@@ -8,12 +8,8 @@ import { escapeLikePattern } from "./search"
 import { findSuppressionWorkspaceId, getVisibleWhere, REASON_ORDER } from "./suppression-checks"
 import { unsubscribeFromEveryTopic } from "./topics"
 
-/**
- * The queries for the suppression lists and the log of suppressions people removed. A permanent
- * bounce is account-wide, a row without a workspace, since every workspace sends through one SES
- * account. A complaint and a manual entry belong to the workspace whose email caused them: a
- * person who marked one app's email as spam may still want another's.
- */
+// A hard bounce rules out the address across both streams and all workspaces.
+// Complaints and manual suppressions apply only to the workspace that recorded them.
 
 interface ListSuppressionsOptions extends PageOptions {
   workspaceId: string
@@ -27,7 +23,6 @@ interface RemoveSuppressionOptions {
   id: string
   /** Why the person removes it. Stored in the log. */
   note: string
-  /** The person removing it. */
   userId: string
 }
 
@@ -121,10 +116,7 @@ export async function raiseSuppressions(
   return count
 }
 
-/**
- * The suppressions that hold in the workspace, its own and the account-wide ones, newest first,
- * one page at a time, with how many match across every page.
- */
+/** Lists workspace and account-wide suppressions newest first. The total spans all pages. */
 export async function listSuppressions({
   workspaceId,
   query,

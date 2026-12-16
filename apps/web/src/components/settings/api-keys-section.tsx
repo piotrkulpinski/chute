@@ -28,7 +28,6 @@ import { submit } from "~/lib/forms"
 import { toastError } from "~/lib/toast"
 import type { Workspace } from "~/lib/workspaces"
 
-// The scope picker's options. The scope only a person should hold says so on its own line.
 const SCOPE_OPTIONS = getScopeOptions().map(({ isHumanOnly, ...option }) => ({
   ...option,
   badge: isHumanOnly && (
@@ -42,10 +41,7 @@ interface ApiKeyFormProps {
   workspace: Workspace
 }
 
-/**
- * The New API key dialog's body: a name and the scopes, then the token, shown this once. The
- * dialog mounts it fresh on every opening, so a token never survives to a second one.
- */
+// Remount the form on each opening so a token cannot appear twice.
 function ApiKeyForm({ workspace }: ApiKeyFormProps) {
   const queryClient = useQueryClient()
   const [created, setCreated] = useState<CreatedApiKey | null>(null)
@@ -111,7 +107,6 @@ interface NewApiKeyButtonProps {
   workspace: Workspace
 }
 
-/** The page header's New API key button and the dialog it opens. */
 export function NewApiKeyButton({ workspace }: NewApiKeyButtonProps) {
   return (
     <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New API key…</Button>}>

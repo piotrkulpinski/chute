@@ -16,7 +16,6 @@ type NotifyApprovalInput = z.infer<typeof NOTIFY_APPROVAL_INPUT>
 
 const NOTIFY_APPROVAL_INPUT = z.object({ workspaceId: z.string(), broadcastId: z.string() })
 
-/** The web app's page of the broadcast, where a person approves it. */
 export function getBroadcastUrl(workspaceSlug: string, broadcastId: string) {
   return new URL(`/${workspaceSlug}/broadcasts/${broadcastId}`, env.BETTER_AUTH_URL).href
 }
@@ -50,7 +49,6 @@ const notifyApprovalJob = defineJob({
   handler: input => notifyBroadcastApproval(input),
 })
 
-/** Queues the notice for a broadcast that just moved to `awaiting_approval`. */
 export async function enqueueBroadcastApprovalNotice(
   transaction: QueueTransaction,
   input: NotifyApprovalInput,

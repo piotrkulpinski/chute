@@ -146,7 +146,6 @@ export async function findWorkspace(reference: string) {
   return workspace ?? undefined
 }
 
-/** The workspace with this slug, or undefined. */
 export async function findWorkspaceBySlug(slug: string) {
   const workspace = await db.workspace.findUnique({ where: { slug } })
   return workspace ?? undefined

@@ -18,18 +18,12 @@ import {
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
-/** One contact as the table lists it and its page shows it. */
 export type Contact = AppOutputs["contacts"]["get"]
 
 export type ContactStatus = Contact["status"]
 
-/** The answer of a CSV import: the counts and every refused row. */
 export type ContactImportResult = AppOutputs["contacts"]["import"]
 
-/**
- * Each status as a badge shows it: an active contact green, one waiting on confirmation neutral,
- * one who left amber, and one whose address failed or complained red.
- */
 export const CONTACT_STATUSES = {
   active: { label: "Active", tone: "success" },
   pending: { label: "Pending", tone: "neutral" },
@@ -45,7 +39,6 @@ export const STATUS_OPTIONS = STATUS_VALUES.map(value => ({
   label: CONTACT_STATUSES[value].label,
 }))
 
-/** How a filter reads each operator. */
 const OPERATOR_LABELS = {
   eq: "is",
   neq: "is not",
@@ -58,7 +51,6 @@ const OPERATOR_LABELS = {
   notExists: "is not set",
 } as const satisfies Record<ContactPropertyOperator, string>
 
-/** How a number reads the comparisons, where "after" would not fit. */
 const NUMBER_OPERATOR_LABELS: Partial<Record<ContactPropertyOperator, string>> = {
   gt: "is more than",
   gte: "is at least",
@@ -66,7 +58,6 @@ const NUMBER_OPERATOR_LABELS: Partial<Record<ContactPropertyOperator, string>> =
   lte: "is at most",
 }
 
-/** An operator as a filter reads it for a property of this type. */
 export function getOperatorLabel(operator: ContactPropertyOperator, type: string) {
   return (
     (type === "number" ? NUMBER_OPERATOR_LABELS[operator] : undefined) ?? OPERATOR_LABELS[operator]
@@ -79,7 +70,6 @@ const conditionSchema = z.object({
   value: z.union([z.string(), z.number(), z.boolean()]).optional(),
 })
 
-/** One property condition, as the URL holds it and the API takes it. */
 export type ContactCondition = z.infer<typeof conditionSchema>
 
 interface ContactFilterSearch {
@@ -127,7 +117,6 @@ export const CONTACTS_TABLE = createPagedTableSearch({
   },
 })
 
-/** The route drops invalid parameters so an edited link still opens. */
 export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
   status: getEnumListParam(STATUS_VALUES),
   source: getListParam(z.string().trim().min(1).max(CONTACT_SOURCE_MAX_LENGTH)),
@@ -136,7 +125,6 @@ export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
 
 export type ContactsSearch = z.infer<typeof contactsSearchSchema>
 
-/** The filters a list and an export share, read from the table's URL. */
 function getFilterInput(workspace: string, search: ContactsSearch) {
   return {
     workspace,
@@ -147,9 +135,6 @@ function getFilterInput(workspace: string, search: ContactsSearch) {
   }
 }
 
-/**
- * The page of contacts the table's URL names. The last page stays on screen while the next loads.
- */
 export function contactsQuery(workspace: string, search: ContactsSearch) {
   const input: AppInputs["contacts"]["list"] = {
     ...getFilterInput(workspace, search),
@@ -178,7 +163,6 @@ export function getExportInput(
   return getFilterInput(workspace, search)
 }
 
-/** One contact, by id. */
 export function contactQuery(workspace: string, contact: string) {
   return orpc.contacts.get.queryOptions({ input: { workspace, contact } })
 }
@@ -188,12 +172,10 @@ export function contactMessagesQuery(workspace: string, email: string) {
   return orpc.messages.list.queryOptions({ input: { workspace, to: email, perPage: 20 } })
 }
 
-/** A contact write stales every list and page of contacts. */
 export async function invalidateContacts(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.contacts.key() })
 }
 
-/** A contact's name, or undefined when it has neither part. */
 export function formatContactName({
   firstName,
   lastName,
@@ -210,7 +192,6 @@ export function formatDay(value: string) {
   return formatDate(date, { timeZone: "UTC" })
 }
 
-/** A stored property value as a person reads it: a date in their locale, a boolean as Yes or No. */
 export function formatPropertyValue(value: ContactPropertyValue | undefined, type: string) {
   if (value === undefined) return
   if (typeof value === "boolean") return value ? "Yes" : "No"

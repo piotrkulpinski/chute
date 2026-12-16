@@ -6,12 +6,10 @@ import { formatNumber } from "@underpin/utils"
 import { CardMetrics } from "~/components/card-metrics"
 import { broadcastResultsQuery } from "~/lib/broadcasts"
 
-/** How often the figures refresh while the broadcast sends. */
 const SENDING_REFRESH_MS = 15_000
 
 const SAFETY_STOP_HINT = `The send pauses past ${formatRate(BROADCAST_SAFETY_STOP.bounce)} hard bounces or ${formatRate(BROADCAST_SAFETY_STOP.complaint)} complaints, after ${formatNumber(BROADCAST_SAFETY_STOP.minDeliveries)} deliveries.`
 
-/** A count with its share of `total`, or a dash before anything went out. */
 function formatShare(count: number, total: number) {
   if (total === 0) return "–"
   return `${formatNumber(count)} (${formatRate(getRate(count, total))})`
@@ -20,14 +18,10 @@ function formatShare(count: number, total: number) {
 interface ResultsCardProps {
   workspace: string
   broadcastId: string
-  /** Whether copies still go out, so the figures refresh while the page is open. */
   isSending: boolean
 }
 
-/**
- * What a broadcast's copies came to: how many went out and arrived, the two rates the safety
- * stop judges it by, and what readers did. Each figure counts a recipient once.
- */
+/** Each figure counts a recipient at most once. */
 export function ResultsCard({ workspace, broadcastId, isSending }: ResultsCardProps) {
   const { data: results, isPending } = useQuery({
     ...broadcastResultsQuery(workspace, broadcastId),

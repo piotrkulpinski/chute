@@ -31,7 +31,6 @@ interface PropertyFilterFormProps {
   onAdd: (condition: ContactCondition) => void
 }
 
-/** The Filter by property dialog's body: a property, how to compare it, and the value. */
 function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
   const first = properties[0]
 
@@ -60,7 +59,6 @@ function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
     <Form form={form} className="contents">
       <FormDialogBody
         title="Filter by property"
-        description="Show only the contacts whose property matches."
         submit={<form.SubmitButton>Add filter</form.SubmitButton>}
       >
         <form.AppField
@@ -141,7 +139,6 @@ interface PropertyFilterButtonProps {
   onAdd: (condition: ContactCondition) => void
 }
 
-/** The toolbar's Property button, which adds one property condition to the table's filters. */
 export function PropertyFilterButton({ properties, onAdd }: PropertyFilterButtonProps) {
   return (
     <FormDialogButton

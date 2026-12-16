@@ -28,7 +28,6 @@ interface RateCalloutProps {
   overview: Overview
 }
 
-/** The rates at or past AWS's review line, the one thing on the page that asks for action. */
 function RateCallout({ overview }: RateCalloutProps) {
   const warnings = getRateWarnings(overview.streams)
   const [worst] = warnings

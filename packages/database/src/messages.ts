@@ -41,7 +41,6 @@ interface CreateTransactionalMessageOptions {
   enqueue: (transaction: QueueTransaction, messageId: string) => Promise<unknown>
 }
 
-/** What a send needs of the topic it names. */
 interface SendTopic {
   id: string
   key: string
@@ -51,7 +50,6 @@ interface SendTopic {
 /** The template key of a broadcast's test copy, which tells it apart from a copy sent to a list. */
 const BROADCAST_TEST_TEMPLATE_KEY = "broadcast-test"
 
-/** Why a broadcast's copy still queued when the broadcast was cancelled never went out. */
 export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
 
 /** The columns a message is answered with. The bodies stay in the database. */
@@ -102,14 +100,12 @@ export async function hasDeliveredMessage(workspaceId: string, email: string) {
   return delivered !== null
 }
 
-/** How many broadcast test copies the workspace stored since the given time. */
 export async function countBroadcastTestMessages(workspaceId: string, since: Date) {
   return await db.message.count({
     where: { workspaceId, templateKey: BROADCAST_TEST_TEMPLATE_KEY, createdAt: { gte: since } },
   })
 }
 
-/** What a message stores when the address checks refused its recipient. */
 function getRejection(reason: RejectReason) {
   return {
     status: "failed" as const,
@@ -286,7 +282,6 @@ export async function createBroadcastTestMessage(
   })
 }
 
-/** A message of the workspace, or undefined. */
 export async function findMessage({ workspaceId, id }: WorkspaceRecordKey) {
   const message = await db.message.findFirst({ where: { id, workspaceId }, select: MESSAGE_SELECT })
   return message ?? undefined
@@ -402,7 +397,7 @@ export async function recordMessageError(id: string, reason: string) {
 
 interface ListMessagesOptions extends PageOptions {
   workspaceId: string
-  /** A message id or an SES message id matches exactly. Anything else searches the recipient. */
+  /** Matches message and SES ids exactly and recipient addresses by substring. */
   query?: string
   stream?: Stream
   statuses?: MessageStatus[]
@@ -412,7 +407,6 @@ interface ListMessagesOptions extends PageOptions {
   since?: Date
 }
 
-/** The filters a search adds: an exact id, or part of the recipient's address. */
 function getSearchFilter(query: string | undefined): Prisma.MessageWhereInput {
   const term = query?.trim()
   if (!term) return {}
@@ -426,10 +420,7 @@ function getSearchFilter(query: string | undefined): Prisma.MessageWhereInput {
   }
 }
 
-/**
- * The workspace's messages, newest first, one page at a time, with how many match across every
- * page. The bodies stay out: the log never shows them.
- */
+/** Lists messages newest first without bodies. The total includes matches on every page. */
 export async function listMessages({
   workspaceId,
   query,

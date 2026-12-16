@@ -53,7 +53,6 @@ interface WorkspaceSettingsPageProps {
   section: WorkspaceSettingsSection
 }
 
-/** One page of a workspace's settings: its heading, its actions and its body. */
 export function WorkspaceSettingsPage({ section }: WorkspaceSettingsPageProps) {
   const workspace = useWorkspace()
   const page = PAGES[section.id]

@@ -16,16 +16,13 @@ interface BroadcastPreviewProps {
 
 type PreviewFormat = "html" | "text"
 
-// Long enough that typing renders once a pause, short enough to feel live.
 const RENDER_DELAY_MS = 400
 
-/** Why the preview did not render: the first input issue the server named, or its message. */
 function formatRenderError(error: unknown) {
   const { message, fields } = sortErrors(error, ["subject", "preheader", "body"])
   return Object.values(fields)[0] ?? message
 }
 
-/** The content as the workspace's layout renders it, refreshed a moment after typing stops. */
 export function BroadcastPreview({ workspace, content }: BroadcastPreviewProps) {
   const [format, setFormat] = useState<PreviewFormat>("html")
   const settled = useDebouncedValue(content, RENDER_DELAY_MS)

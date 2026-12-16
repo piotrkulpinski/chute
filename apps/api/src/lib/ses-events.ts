@@ -20,7 +20,6 @@ interface SnsNotice {
   subscribeUrl?: string
 }
 
-/** What a queue message holds: an event to record, an SNS notice, or a reason to drop it. */
 type SesNotification =
   | { kind: "event"; event: ParsedSesEvent }
   | { kind: "send"; mail: SesMailInput }
@@ -120,7 +119,6 @@ function getExternalId(sesMessageId: string, type: string, timestamp: string) {
   return `ses:${sesMessageId}:${type}:${timestamp}`
 }
 
-/** What the event says about the email itself, for any app's send. */
 function getMailInput(mail: z.infer<typeof MAIL>): SesMailInput {
   return {
     sesMessageId: mail.messageId,
@@ -133,7 +131,6 @@ function getMailInput(mail: z.infer<typeof MAIL>): SesMailInput {
   }
 }
 
-/** Turns a parsed SES delivery, bounce or complaint into the input `recordSesEvent` takes. */
 function getEventInput(
   event: Exclude<z.infer<typeof SES_EVENT>, { type: "Send" }>,
   payload: Record<string, unknown>,

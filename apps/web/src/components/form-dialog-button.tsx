@@ -3,7 +3,6 @@ import { DisabledReason } from "@underpin/ui/disabled-reason"
 import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react"
 
 interface FormDialogButtonProps {
-  /** The button that opens the dialog. */
   trigger: ReactElement
   /** Why the button cannot open the dialog yet, shown in a tooltip on the button. */
   disabledReason?: string

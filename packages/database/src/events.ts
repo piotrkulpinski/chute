@@ -9,7 +9,6 @@ import { applySuppressionEffects, raiseSuppressions } from "./suppressions"
 
 type SesEventType = Extract<EventType, "delivery" | "bounce" | "complaint">
 
-/** What SES says about the email an event is about, whichever app sent it. */
 export interface SesMailInput {
   /** The id SES gave the email when it accepted it. */
   sesMessageId: string
@@ -46,13 +45,11 @@ export interface SesEventInput {
   /** Why the message ended up bounced or complained, for a person to read. */
   statusReason?: string
   occurredAt: Date
-  /** The event as SES published it. */
   payload: Prisma.InputJsonValue
   /** The stream whose SES account reported the event, named by the queue it arrived on. */
   stream: Stream
 }
 
-/** What recording an event did: stored it, or skipped it and why. */
 type SesEventOutcome =
   | { status: "recorded"; eventId: string; messageId: string }
   | { status: "duplicate" }
@@ -64,7 +61,6 @@ type SesSendOutcome =
   | { status: "duplicate" }
   | { status: "unknown-message" }
 
-/** The message status and suppression one event leads to. */
 interface EventEffect {
   messageStatus?: "delivered" | "bounced" | "complained"
   suppression?: "bounce" | "complaint"

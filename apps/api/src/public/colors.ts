@@ -5,7 +5,6 @@
  * page's own text color takes its place.
  */
 
-/** The colors an accent is drawn on and falls back to, per color scheme. */
 export const PAGE_COLORS = {
   light: {
     text: "#1f2937",
@@ -39,9 +38,7 @@ interface SchemeAccent {
   ring: string
 }
 
-/** How the accent is used on the pages. */
 interface AccentColors {
-  /** The text on a button filled with the accent. */
   onAccent: string
   light: SchemeAccent
   dark: SchemeAccent

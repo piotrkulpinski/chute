@@ -30,7 +30,6 @@ import { useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Block>()
 
-/** The list's columns, the last one opening the removal of its row. */
 function getColumns(onRemove: (block: Block) => void) {
   return column.columns([
     column.accessor("value", {

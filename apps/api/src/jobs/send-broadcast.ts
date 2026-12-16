@@ -62,7 +62,6 @@ import {
 
 type SendBroadcastInput = z.infer<typeof SEND_BROADCAST_INPUT>
 
-/** What one copy's attempt came to. */
 type CopyOutcome =
   /** Sent, failed for good, skipped, or left for a retry: the run goes on. */
   | { kind: "next" }
@@ -77,7 +76,6 @@ export interface SendBroadcastOptions {
   transport?: EmailTransport | null
   limiter?: RateLimiter
   senders?: AlertSender[]
-  /** The marketing account's rate and status. A test answers its own. */
   getAccountState?: () => Promise<MarketingAccountState>
   /** How long one run sends before it hands over to its successor. */
   runMs?: number
@@ -85,7 +83,6 @@ export interface SendBroadcastOptions {
   enqueueNext?: (input: SendBroadcastInput, startAfter?: Date) => Promise<unknown>
 }
 
-/** How a send run ended. */
 export type SendRunResult = "idle" | "sent" | "paused" | "continued"
 
 const SEND_BROADCAST_INPUT = z.object({ workspaceId: z.string(), broadcastId: z.string() })
@@ -104,7 +101,6 @@ const CHUNK_SIZE = 100
 // A run that finds copies claimed by a run still waiting for SES looks again after this.
 const STALE_CHECK_DELAY_MS = MINUTE_MS
 
-/** Whether SES refused the copy because it paused the account. */
 function isPausedResult(result: EmailSendResult) {
   return result.status !== "accepted" && PAUSED_PROVIDER_CODES.has(result.error.providerCode ?? "")
 }

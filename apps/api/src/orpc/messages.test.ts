@@ -29,7 +29,6 @@ interface OverviewBody {
   accounts: unknown[]
 }
 
-/** A workspace with a `send` key, and the path its workspace routes live under. */
 async function createReader() {
   return await createTestWorkspace(async fixture => {
     const { token } = await createTestKey(fixture.workspace.id, ["send"])

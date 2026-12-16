@@ -6,7 +6,6 @@ import { useGuardedAction } from "@underpin/ui/unsaved-changes"
 import { useSession, useSignOut } from "~/lib/auth"
 import { toastError } from "~/lib/toast"
 
-/** The account menu behind the rail's user row: who is signed in, the theme and sign out. */
 export function UserMenu() {
   const { data: session } = useSession()
   const signOut = useSignOut()

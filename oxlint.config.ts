@@ -33,7 +33,6 @@ export default defineConfig({
     "react/button-has-type": "error",
     // A cycle makes import order decide which module sees the other half-initialised.
     "import/no-cycle": "error",
-    // Configuration is read and validated once, in a package's env.ts.
     "node/no-process-env": "error",
     // `||` only where an empty string or zero must fall back too, with a comment and a disable.
     "typescript/prefer-nullish-coalescing": "error",
@@ -44,7 +43,6 @@ export default defineConfig({
       "error",
       { checkArguments: false, checkArrowFunctionBody: false },
     ],
-    // Names are full words.
     "id-denylist": [
       "error",
       "err",
@@ -80,7 +78,6 @@ export default defineConfig({
       },
     },
     {
-      // A test runs under Bun: it imports `bun:test`.
       files: ["packages/core/**/*.test.ts"],
       rules: { "no-restricted-imports": ["error", { patterns: [CORE_INTERNAL] }] },
     },

@@ -20,7 +20,6 @@ console.info(`API listening on ${server.url}`)
 
 let isDraining = false
 
-/** Stops taking requests, then lets the jobs and event batches in flight finish before exiting. */
 async function drain(signal: string) {
   if (isDraining) return
   isDraining = true

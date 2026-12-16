@@ -17,7 +17,6 @@ import { etag } from "hono/etag"
  */
 const API_PATH = /^\/(?:api|rpc|v1)(?:\/|$)|^\/(?:mcp|healthz|metrics)$/
 
-/** Whether a path belongs to the API rather than to the web app's client-side routes. */
 export function isApiPath(path: string) {
   return API_PATH.test(path)
 }

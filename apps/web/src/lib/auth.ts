@@ -16,13 +16,11 @@ const authClient = createAuthClient({ plugins: [twoFactorClient()] })
 
 export const { useSession } = authClient
 
-/** The sign-in form's values. */
 export const signInSchema = z.object({
   email: z.email("Enter an email address."),
   password: z.string().min(1, "Enter your password."),
 })
 
-/** How many digits an authenticator app's code has. */
 const TOTP_CODE_LENGTH = 6
 
 /**
@@ -33,7 +31,6 @@ export const BACKUP_CODE_GROUPS = [5, 5]
 
 export const BACKUP_CODE_LENGTH = 10
 
-/** A code from the authenticator app. */
 export const codeSchema = z.object({
   code: z.string().length(TOTP_CODE_LENGTH, `Enter all ${TOTP_CODE_LENGTH} digits.`),
 })
@@ -43,10 +40,8 @@ export const backupCodeSchema = z.object({
   code: z.string().length(BACKUP_CODE_LENGTH, `Enter all ${BACKUP_CODE_LENGTH} characters.`),
 })
 
-/** The password that confirms setting up two-factor sign-in. */
 export const passwordSchema = signInSchema.pick({ password: true })
 
-/** The account form's values. */
 export const signUpSchema = z.object({
   name: z.string().trim().min(1, "Enter your name."),
   email: z.email("Enter an email address."),
@@ -109,7 +104,6 @@ async function refreshSession() {
   await sessionStore.get().refetch()
 }
 
-/** What the password step of a sign-in led to: a session, or the code step. */
 type PasswordSignIn = "signedIn" | "codeRequired"
 
 /**
@@ -140,7 +134,6 @@ export async function signUp(value: z.output<typeof signUpSchema>) {
   return true
 }
 
-/** The code step of a sign-in, with a code from the app or, when `backup` is set, a backup code. */
 export async function signInWithCode(code: string, { backup = false } = {}) {
   const { error } = backup
     ? await authClient.twoFactor.verifyBackupCode({ code: formatOtp(code, BACKUP_CODE_GROUPS) })
@@ -175,7 +168,6 @@ export async function finishTwoFactorSetup(code: string) {
   return true
 }
 
-/** Sends a signed-in reader from the sign-in or account page on to where they were headed. */
 export async function skipIfSignedIn(target: string | undefined) {
   const { data: session } = await readSession()
   if (session) throw redirect({ href: target ?? "/", replace: true })

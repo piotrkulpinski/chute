@@ -7,7 +7,6 @@ import {
   parseEnforcementStatus,
 } from "./ses-account"
 
-/** A stand-in for the SES v2 client that answers `GetAccount` and records each command. */
 function createFakeClient(response: GetAccountResponse) {
   const commands: GetAccountCommand[] = []
 

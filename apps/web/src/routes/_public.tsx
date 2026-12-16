@@ -7,7 +7,6 @@ export const Route = createFileRoute("/_public")({
   component: PublicLayout,
 })
 
-/** The signed-out page: the product's name over the sign-in card. */
 function PublicLayout() {
   return (
     <AuthPage

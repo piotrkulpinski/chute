@@ -15,7 +15,6 @@ import { getSegmentOrderSql } from "./segments"
 /** Why a contact the topic or the segment selects gets no copy. */
 export type RecipientExclusion = "notActive" | "notSubscribed" | "suppressed" | "blocked"
 
-/** One frozen recipient. */
 export interface BroadcastRecipient {
   contactId: string
   email: string
@@ -38,7 +37,6 @@ interface BroadcastAudienceOptions {
   warmupCap: number | null
 }
 
-/** Who a broadcast reaches, and how many of its audience it leaves out and why. */
 export interface BroadcastRecipientPlan {
   /** How many contacts the topic or the segment selected. */
   audience: number
@@ -103,7 +101,6 @@ const INSERT_CHUNK_SIZE = 1000
 // A freeze of a large list inserts tens of thousands of rows in one transaction.
 const FREEZE_TIMEOUT_MS = 5 * MINUTE_MS
 
-/** The dedupe key of a recipient's copy of a broadcast. */
 export function getBroadcastDedupeKey(broadcastId: string, contactId: string) {
   return `broadcast:${broadcastId}:${contactId}`
 }
@@ -145,7 +142,6 @@ async function listAudience({
   return rows.toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
 }
 
-/** The addresses among these that a block covers, read in chunks. */
 async function getBlockedEmails(emails: readonly string[]) {
   const blocked = new Set<string>()
 
@@ -230,7 +226,6 @@ export async function listDueBroadcasts(now = new Date()) {
   })
 }
 
-/** The broadcasts whose copies are going out. */
 export async function listSendingBroadcasts() {
   return await db.broadcast.findMany({
     where: { status: "sending" },
@@ -386,7 +381,6 @@ export async function finishBroadcast(broadcastId: string, now = new Date()) {
   return count > 0
 }
 
-/** How many of a broadcast's copies stand in each status. */
 export async function countBroadcastMessages(broadcastId: string) {
   const rows = await db.message.groupBy({
     by: ["status"],

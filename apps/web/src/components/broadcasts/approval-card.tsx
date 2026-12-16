@@ -34,7 +34,6 @@ function formatReach({ topicSubscribers, warmupCap }: Broadcast) {
   return `${formatNumber(warmupCap)} of ${formatNumber(topicSubscribers)}`
 }
 
-/** Who the approval dialog says the broadcast goes to. */
 function formatAudience(broadcast: Broadcast) {
   const reach = formatReach(broadcast)
   const audience = reach ? `at most ${reach} of the topic's subscribers` : "the topic's subscribers"
@@ -42,11 +41,7 @@ function formatAudience(broadcast: Broadcast) {
   return broadcast.segmentId ? `${audience}, narrowed by a segment` : audience
 }
 
-/**
- * What a person checks before a broadcast goes out (its topic, reach, warm-up cap, segment and
- * time), what still stops it, and the Approve button for one that waits for approval. Approving
- * names the version shown, so a change made since refuses it.
- */
+/** Approval applies only to the version the person reviewed. */
 export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)

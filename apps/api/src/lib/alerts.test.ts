@@ -14,7 +14,6 @@ interface FakeRequest {
   body: unknown
 }
 
-/** A `fetch` that records each request and answers with the given status. */
 function createFakeFetch(status = 200) {
   const requests: FakeRequest[] = []
 

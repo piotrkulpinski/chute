@@ -20,11 +20,6 @@ import {
   workspaceInput,
 } from "../schemas"
 
-/**
- * A workspace's suppression list: the addresses it never sends to. The list holds the
- * workspace's own rows and the account-wide ones, which hold in every workspace.
- */
-
 export const suppressionsRouter = {
   list: authedProcedure
     .meta({ scope: "contacts", readOnly: true })

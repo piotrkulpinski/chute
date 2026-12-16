@@ -41,7 +41,6 @@ interface BroadcastSeed {
   warmupCap?: number
 }
 
-/** SES's answer when it paused the account's sending. */
 const PAUSED_FAILURE: Failure = {
   status: "rejected",
   error: {
@@ -176,7 +175,6 @@ async function createSendFixture(seeds: ContactSeed[]) {
         .toSorted((a, b) => a.localeCompare(b))
     }
 
-    /** Answers the next copies to the named recipient with these refusals, one each. */
     function failFor(name: string, ...next: Failure[]) {
       failures.set(name, [...(failures.get(name) ?? []), ...next])
     }
@@ -217,7 +215,6 @@ async function createTestPerson() {
   }
 }
 
-/** A request to the app on a workspace's domain, as a mail client or a browser sends it. */
 async function requestDomain(url: string, init: RequestInit = {}) {
   return await app.request(url, init)
 }
@@ -436,7 +433,6 @@ describe.skipIf(skipWithoutPostgres)("runBroadcastSend", () => {
     ])
     expect(fixture.alerts).toHaveLength(1)
     expect(fixture.alerts[0]).toContain('the broadcast "Issue 1" paused')
-    // A run while it is paused sends nothing.
     expect(await fixture.run(broadcast.id)).toBe("idle")
 
     await resumeBroadcast({ workspaceId: fixture.workspaceId, id: broadcast.id })
@@ -625,7 +621,6 @@ describe.skipIf(skipWithoutPostgres)("a warm-up across cohorts", () => {
     const key = { workspaceId: fixture.workspaceId, id: broadcast.id }
     await startBroadcast(fixture.workspaceId, broadcast.id)
     expect(await fixture.run(broadcast.id)).toBe("sent")
-    // The newest signup goes first.
     expect(fixture.getSentNames()).toEqual(["c"])
 
     await extendBroadcast({ ...key, userId: person.id, warmupCap: 3 })
@@ -640,7 +635,6 @@ describe.skipIf(skipWithoutPostgres)("a warm-up across cohorts", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
-  /** A sent broadcast to one reader, with the URLs its copy carried. */
   async function sendOne() {
     const fixture = await createSendFixture([{ name: "reader" }])
     const broadcast = await fixture.createBroadcast()
@@ -706,7 +700,6 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
-  /** A sent broadcast to one reader, with the click redirect its copy carried. */
   async function sendTracked() {
     const fixture = await createSendFixture([{ name: "reader" }])
     const broadcast = await fixture.createBroadcast()
@@ -785,7 +778,6 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
   })
 })
 
-/** Stores an SES event for a broadcast's copy, as the event consumer does. */
 async function recordCopyEvent(
   message: { sesMessageId: string | null; to: string; from: string; subject: string },
   type: "delivery" | "bounce" | "complaint",

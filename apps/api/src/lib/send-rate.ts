@@ -37,7 +37,6 @@ export function createRateLimiter(
 /** The limiter every broadcast sender in this process shares. */
 export const MARKETING_RATE_LIMITER = createRateLimiter()
 
-/** What the marketing account's latest snapshot says about its sending. */
 export interface MarketingAccountState {
   /** Sends a second the account allows, or `DEFAULT_SEND_RATE` when never read. */
   sendRate: number
@@ -45,7 +44,6 @@ export interface MarketingAccountState {
   isSendingEnabled: boolean
 }
 
-/** The marketing account's rate and sending status from its latest snapshot. */
 export async function getMarketingAccountState(): Promise<MarketingAccountState> {
   const snapshots = await listLatestSesAccountSnapshots()
   const marketing = snapshots.find(snapshot => snapshot.stream === "marketing")

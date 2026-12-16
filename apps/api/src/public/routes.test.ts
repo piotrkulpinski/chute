@@ -192,7 +192,6 @@ describe.skipIf(skipWithoutPostgres)("the host mapping", () => {
   })
 })
 
-/** Checks that a confirmation request is still waiting: no consent, no activation, no topics. */
 async function expectUnconfirmed(contactId: string) {
   expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
     status: "pending",
@@ -203,7 +202,6 @@ async function expectUnconfirmed(contactId: string) {
   expect(await db.subscription.count({ where: { contactId } })).toBe(0)
 }
 
-/** Checks that a confirmation request went through: consent recorded, contact active. */
 async function expectConfirmed(contactId: string) {
   expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
     status: "active",
@@ -213,7 +211,6 @@ async function expectConfirmed(contactId: string) {
   expect(await db.subscription.count({ where: { contactId, status: "subscribed" } })).toBe(1)
 }
 
-/** A token for the contact's request whose expiry has passed. */
 async function createExpiredToken(workspaceId: string, contactId: string) {
   const consent = await db.consent.findFirstOrThrow({ where: { contactId } })
   const secret = (await findWorkspaceTokenSecret(workspaceId)) ?? ""

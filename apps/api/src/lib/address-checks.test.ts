@@ -9,7 +9,6 @@ import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { checkAddresses, findRejectReason } from "./address-checks"
 import { FAKE_MAIL_HOST_RESOLVER, type MailHostResolver } from "./mail-hosts"
 
-/** A resolver whose every query fails with the code, and that lists the domains of its MX queries. */
 function createFailingResolver(code: string) {
   const calls: string[] = []
 

@@ -5,7 +5,7 @@ enum Stream {
   marketing
 }
 
-/// The tenant: one per sending app. Every table but the Better Auth ones belongs to one.
+/// Each sending app has its own workspace. Blocks and hard bounces apply across workspaces.
 model Workspace {
   id                   String   @id @default(cuid())
   name                 String

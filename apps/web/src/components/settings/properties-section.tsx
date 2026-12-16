@@ -132,7 +132,6 @@ interface NewPropertyButtonProps {
   workspace: Workspace
 }
 
-/** The page header's New property button and the dialog it opens. */
 export function NewPropertyButton({ workspace }: NewPropertyButtonProps) {
   return (
     <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New property…</Button>}>
@@ -147,7 +146,6 @@ interface EditPropertyFormProps {
   onDone: () => void
 }
 
-/** The Edit property dialog's body: the label, and an `enum` property's options. */
 function EditPropertyForm({ workspace, property, onDone }: EditPropertyFormProps) {
   const queryClient = useQueryClient()
   const update = useMutation(

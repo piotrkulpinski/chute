@@ -9,7 +9,6 @@ import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 
-/** One key as the list answers it, revoked keys included. */
 export type ApiKey = AppOutputs["apiKeys"]["list"]["data"][number]
 
 /** A new key and its token, which the API answers this once. */
@@ -20,7 +19,6 @@ interface ScopeCopy {
   description: string
 }
 
-/** What each scope lets a key do, as the scope picker and a key's badges say it. */
 const SCOPE_COPY = {
   send: {
     label: "Send",
@@ -62,13 +60,11 @@ export function getScopeOptions() {
   }))
 }
 
-/** The New API key form. The API checks the same limits. */
 export const apiKeySchema = z.object({
   name: z.string().trim().min(1, "Name the key.").max(100, "Use at most 100 characters."),
   scopes: z.array(z.enum(API_KEY_SCOPES)).min(1, "Pick at least one scope."),
 })
 
-/** The list of keys is the only read of a key, so a write stales it. */
 export async function invalidateApiKeys(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.apiKeys.key() })
 }

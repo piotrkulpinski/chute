@@ -1,6 +1,4 @@
-// Better Auth's core schema: users, their sessions, their sign-in methods and the tokens that
-// verify an address or reset a password. These are the only tables without a `workspaceId`: a
-// person signs in once and works in every workspace.
+// Better Auth records have no workspaceId because one sign-in covers every workspace.
 
 model User {
   id               String   @id @default(cuid())

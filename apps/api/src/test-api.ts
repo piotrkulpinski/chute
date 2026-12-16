@@ -6,7 +6,6 @@ import { env } from "./env"
 
 const PASSWORD = "correct horse battery staple"
 
-/** A key on a test workspace with the given scopes, and its token. */
 export async function createTestKey(workspaceId: string, scopes: ApiKeyScope[]) {
   return await createApiKey({ workspaceId, name: "Test key", scopes })
 }
@@ -40,7 +39,6 @@ export async function requestApp(
   )
 }
 
-/** One request to the app, with its status and its body read as JSON. */
 export async function requestJson<T>(path: string, options?: RequestOptions) {
   const response = await requestApp(path, options)
   return { status: response.status, body: (await response.json()) as T }

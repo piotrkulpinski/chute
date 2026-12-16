@@ -4,8 +4,6 @@ import type { Prisma } from "./generated/client/client"
 import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./generated/client/enums"
 import { db, type Transaction, type WorkspaceRecordKey } from "./index"
 
-/** The queries for a workspace's topics and its contacts' subscriptions to them. */
-
 interface CreateTopicOptions {
   workspaceId: string
   key: string
@@ -21,7 +19,6 @@ interface UpdateTopicOptions extends WorkspaceRecordKey {
   description?: string | null
 }
 
-/** One change to a contact's subscriptions. */
 interface SubscriptionChange {
   topicId: string
   status: SubscriptionStatus
@@ -52,13 +49,11 @@ const TOPIC_SELECT = {
   workspaceId: true,
 } as const
 
-/** Oldest first, so the order a person added the topics in holds. */
 const TOPIC_ORDER = [
   { createdAt: "asc" },
   { key: "asc" },
 ] satisfies Prisma.TopicOrderByWithRelationInput[]
 
-/** The same change to each of these topics. */
 export function getSubscriptionChanges(
   topics: readonly { id: string }[],
   status: SubscriptionStatus,

@@ -6,7 +6,6 @@ import { formatNumber, MINUTE_MS } from "@underpin/utils"
  * complaints the lines are 0.1% and 0.5%. Chute alerts well before either review, at 2% and 0.05%.
  */
 
-/** A rate SES judges an account by. */
 export type DeliverabilityMetric = "bounce" | "complaint"
 
 /** Where a rate stands against AWS's lines: fine, under review, or at risk of a pause. */
@@ -92,7 +91,6 @@ export function formatRate(rate: number) {
   return formatNumber(rate, { style: "percent", maximumFractionDigits: 2 })
 }
 
-/** Where a rate stands against AWS's review and pause lines for its metric. */
 export function getRateLevel(metric: DeliverabilityMetric, rate: number): RateLevel {
   const { review, pause } = RATE_THRESHOLDS[metric]
   if (rate >= pause) return "pause"
@@ -117,7 +115,6 @@ export function isResolvedRate(metric: DeliverabilityMetric, rate: number, sends
   return sends >= ALERT_MIN_SENDS && rate <= RATE_THRESHOLDS[metric].alert * ALERT_RESOLVE_RATIO
 }
 
-/** Adds up the counts of several buckets, such as the days of a period. */
 export function sumCounts(buckets: DeliverabilityCounts[]): DeliverabilityCounts {
   return buckets.reduce(
     (total, bucket) => ({

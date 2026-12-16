@@ -83,7 +83,6 @@ async function queryCounts({ since, until }: CountsWindow, workspaceId?: string)
   `
 }
 
-/** Strips the row down to its counts. */
 function toCounts({ sends, deliveries, hardBounces, complaints }: CountsRow) {
   return { sends, deliveries, hardBounces, complaints }
 }
@@ -128,7 +127,6 @@ export async function listWorkspaceStreamCounts(window: CountsWindow) {
   return [...totals.values()]
 }
 
-/** Stores what SES answered about a stream's account. */
 export async function recordSesAccountSnapshot(input: SesAccountSnapshotInput) {
   return await db.sesAccountSnapshot.create({ data: input })
 }
@@ -141,7 +139,6 @@ export async function listLatestSesAccountSnapshots() {
   })
 }
 
-/** The open alert of a workspace, stream and metric, or undefined. */
 export async function findOpenRateAlert({ workspaceId, stream, metric }: RateAlertKey) {
   const alert = await db.rateAlert.findFirst({
     where: { workspaceId, stream, metric, resolvedAt: null },
