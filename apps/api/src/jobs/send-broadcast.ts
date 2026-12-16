@@ -12,6 +12,7 @@ import {
   UNCONFIRMED_SEND_REASON,
 } from "@chute/database/broadcast-sends"
 import { findBroadcast, pauseBroadcast } from "@chute/database/broadcasts"
+import { redactQueryError } from "@chute/database/errors"
 import {
   markMessageFailed,
   markMessageSent,
@@ -142,7 +143,7 @@ async function sendCopy(transport: EmailTransport, email: EmailMessage): Promise
   try {
     return await sendWithTimeout(transport, email)
   } catch (error) {
-    console.error(`The send of ${String(email.tags?.message_id)} threw`, error)
+    console.error(`The send of ${String(email.tags?.message_id)} threw`, redactQueryError(error))
     return {
       status: "ambiguous",
       error: { code: "send-unconfirmed", message: "The transport failed before SES answered." },
@@ -231,7 +232,7 @@ async function pauseSend(
   try {
     await sendAlert(senders, text)
   } catch (error) {
-    console.error(`The pause alert of ${broadcastId} failed`, error)
+    console.error(`The pause alert of ${broadcastId} failed`, redactQueryError(error))
   }
 }
 
@@ -356,7 +357,7 @@ async function tickBroadcasts() {
     try {
       await startBroadcast(due.workspaceId, due.id)
     } catch (error) {
-      console.error(`Broadcast ${due.id} could not start`, error)
+      console.error(`Broadcast ${due.id} could not start`, redactQueryError(error))
     }
   }
 

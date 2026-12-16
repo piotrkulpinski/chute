@@ -1,10 +1,12 @@
 import { describe, expect, spyOn, test } from "bun:test"
 import { ALERT_MIN_SENDS } from "@chute/core/deliverability"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
 import { findOpenRateAlert } from "@chute/database/deliverability"
+import { events, messages as messageTable, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
+import { and, eq, inArray } from "drizzle-orm"
 import type { AlertSender } from "../lib/alerts"
 import { checkRateAlerts, formatAlert } from "./check-rate-alerts"
 
@@ -25,7 +27,7 @@ function createRecordingSender() {
 async function createSendingWorkspace(sends: number, bounces: number) {
   return await createTestWorkspace(async fixture => {
     const name = `Alerts ${crypto.randomUUID()}`
-    await db.workspace.update({ where: { id: fixture.workspace.id }, data: { name } })
+    await db.update(workspaces).set({ name }).where(eq(workspaces.id, fixture.workspace.id))
 
     await addMessages(fixture.workspace.id, sends, bounces)
 
@@ -39,31 +41,32 @@ async function addMessages(workspaceId: string, sends: number, bounces: number) 
 
   for (let index = 0; index < sends; index++) {
     const isBounce = index < bounces
-    const message = await db.message.create({
-      data: {
-        workspaceId,
-        stream: "transactional",
-        status: isBounce ? "bounced" : "delivered",
-        to: `reader${index}@example.com`,
-        from: "Chute <hello@example.com>",
-        subject: "Hello",
-        createdAt,
-      },
-    })
+    const message = requireRow(
+      await db
+        .insert(messageTable)
+        .values({
+          workspaceId,
+          stream: "transactional",
+          status: isBounce ? "bounced" : "delivered",
+          to: `reader${index}@example.com`,
+          from: "Chute <hello@example.com>",
+          subject: "Hello",
+          createdAt,
+        })
+        .returning(),
+    )
 
     if (!isBounce) continue
 
-    await db.event.create({
-      data: {
-        workspaceId,
-        messageId: message.id,
-        type: "bounce",
-        stream: "transactional",
-        bounceType: "permanent",
-        externalId: message.id,
-        payload: {},
-        occurredAt: createdAt,
-      },
+    await db.insert(events).values({
+      workspaceId,
+      messageId: message.id,
+      type: "bounce",
+      stream: "transactional",
+      bounceType: "permanent",
+      externalId: message.id,
+      payload: {},
+      occurredAt: createdAt,
     })
   }
 }
@@ -97,12 +100,17 @@ async function checkQuietly(senders: AlertSender[], now = NOW) {
 
 /** Deletes `count` of the workspace's delivered messages, which lowers its volume. */
 async function deleteDelivered(workspaceId: string, count: number) {
-  const messages = await db.message.findMany({
-    where: { workspaceId, status: "delivered" },
-    select: { id: true },
-    take: count,
-  })
-  await db.message.deleteMany({ where: { id: { in: messages.map(message => message.id) } } })
+  const messages = await db
+    .select({ id: messageTable.id })
+    .from(messageTable)
+    .where(and(eq(messageTable.workspaceId, workspaceId), eq(messageTable.status, "delivered")))
+    .limit(count)
+  await db.delete(messageTable).where(
+    inArray(
+      messageTable.id,
+      messages.map(message => message.id),
+    ),
+  )
 }
 
 function getBounceKey(workspaceId: string) {

@@ -1,4 +1,5 @@
 import { HOUR_MS } from "@underpin/utils"
+import { sql } from "drizzle-orm"
 import { env } from "./env"
 import { db } from "./index"
 
@@ -18,7 +19,7 @@ const TEST_EMAIL_PATTERN =
  * In CI that silence would look like a pass with nothing asserted, so there an unreachable
  * Postgres is a failure.
  */
-const isPostgresAlive = await db.$queryRaw`SELECT 1`.then(
+const isPostgresAlive = await db.execute(sql`SELECT 1`).then(
   () => true,
   () => false,
 )
@@ -38,17 +39,17 @@ if (!isPostgresAlive && env.CI) {
 async function deleteStaleTestRows() {
   const cutoff = new Date(Date.now() - STALE_AFTER_MS)
 
-  await db.$executeRaw`
-    DELETE FROM "Suppression" AS suppression
-    USING "Workspace" AS workspace
-    WHERE suppression."workspaceId" IS NULL
-      AND suppression."sourceWorkspaceId" = workspace.id
+  await db.execute(sql`
+    DELETE FROM suppressions AS suppression
+    USING workspaces AS workspace
+    WHERE suppression.workspace_id IS NULL
+      AND suppression.source_workspace_id = workspace.id
       AND workspace.slug ~ ${TEST_SLUG_PATTERN}
-      AND workspace."createdAt" < ${cutoff}`
-  await db.$executeRaw`
-    DELETE FROM "Workspace" WHERE slug ~ ${TEST_SLUG_PATTERN} AND "createdAt" < ${cutoff}`
-  await db.$executeRaw`
-    DELETE FROM "User" WHERE email ~ ${TEST_EMAIL_PATTERN} AND "createdAt" < ${cutoff}`
+      AND workspace.created_at < ${cutoff}`)
+  await db.execute(sql`
+    DELETE FROM workspaces WHERE slug ~ ${TEST_SLUG_PATTERN} AND created_at < ${cutoff}`)
+  await db.execute(sql`
+    DELETE FROM users WHERE email ~ ${TEST_EMAIL_PATTERN} AND created_at < ${cutoff}`)
 }
 
 if (isPostgresAlive) await deleteStaleTestRows()

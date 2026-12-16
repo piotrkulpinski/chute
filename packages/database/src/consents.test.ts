@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { DAY_MS, HOUR_MS } from "@underpin/utils"
+import { and, eq, isNotNull } from "drizzle-orm"
 import { confirmConsent, deleteUnconfirmedContacts, requestSubscription } from "./consents"
 import { createContactProperty } from "./contact-properties"
-import { db } from "./index"
+import { db, requireRow } from "./index"
+import {
+  consents as consentTable,
+  contacts,
+  subscriptions as subscriptionTable,
+  suppressions,
+} from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
 import { createTestTopics } from "./test-topics"
 import { createTestWorkspace } from "./test-workspace"
@@ -46,23 +53,21 @@ async function getPendingRequest(promise: ReturnType<typeof requestSubscription>
 }
 
 async function countConsents(workspaceId: string) {
-  return await db.consent.count({ where: { workspaceId } })
+  return await db.$count(consentTable, eq(consentTable.workspaceId, workspaceId))
 }
 
 describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
   test("stores nothing for an address suppressed after a bounce or a complaint", async () => {
     const { fixture, workspaceId, request } = await createFixture()
     await using _ = fixture
-    await db.suppression.createMany({
-      data: [
-        { workspaceId, email: EMAIL, reason: "complaint" },
-        { workspaceId, email: "bounced@example.com", reason: "bounce" },
-      ],
-    })
+    await db.insert(suppressions).values([
+      { workspaceId, email: EMAIL, reason: "complaint" },
+      { workspaceId, email: "bounced@example.com", reason: "bounce" },
+    ])
 
     expect(await request()).toEqual({ result: "suppressed" })
     expect(await request("Bounced@Example.com")).toEqual({ result: "suppressed" })
-    expect(await db.contact.count({ where: { workspaceId } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, workspaceId))).toBe(0)
     expect(await countConsents(workspaceId)).toBe(0)
   })
 
@@ -91,15 +96,15 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
   test("answers already_subscribed for an active contact subscribed to every topic", async () => {
     const { fixture, workspaceId, newsletter, weeklyReport, request } = await createFixture()
     await using _ = fixture
-    const contact = await db.contact.create({ data: { workspaceId, email: EMAIL } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: newsletter.id,
-        status: "subscribed",
-        source: "api",
-      },
+    const contact = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: EMAIL }).returning(),
+    )
+    await db.insert(subscriptionTable).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: newsletter.id,
+      status: "subscribed",
+      source: "api",
     })
 
     // The default-on topic counts without a row.
@@ -121,7 +126,11 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
       firstName: "Ada",
       source: "newsletter-form",
     })
-    expect(await db.consent.findUniqueOrThrow({ where: { id: consent.id } })).toMatchObject({
+    expect(
+      requireRow(
+        await db.select().from(consentTable).where(eq(consentTable.id, consent.id)).limit(1),
+      ),
+    ).toMatchObject({
       contactId: contact.id,
       email: EMAIL,
       method: "double_opt_in",
@@ -129,7 +138,7 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
       ...EVIDENCE,
       confirmedAt: null,
     })
-    expect(await db.subscription.count({ where: { contactId: contact.id } })).toBe(0)
+    expect(await db.$count(subscriptionTable, eq(subscriptionTable.contactId, contact.id))).toBe(0)
   })
 
   test("stores a request within the hour, for any topics, without mailing it", async () => {
@@ -169,10 +178,10 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
     for (const topics of topicSets) {
       const { consent } = await getPendingRequest(request(EMAIL, topics))
       emailed.push(consent.emailedAt)
-      await db.consent.updateMany({
-        where: { workspaceId, emailedAt: { not: null } },
-        data: { emailedAt: { set: new Date(Date.now() - 2 * HOUR_MS * emailed.length) } },
-      })
+      await db
+        .update(consentTable)
+        .set({ emailedAt: new Date(Date.now() - 2 * HOUR_MS * emailed.length) })
+        .where(and(eq(consentTable.workspaceId, workspaceId), isNotNull(consentTable.emailedAt)))
     }
 
     expect(emailed.map(date => date !== null)).toEqual([true, true, true, false])
@@ -182,7 +191,7 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
     const { fixture, request } = await createFixture()
     await using _ = fixture
     const first = await getPendingRequest(request())
-    await db.contact.delete({ where: { id: first.contact.id } })
+    await db.delete(contacts).where(eq(contacts.id, first.contact.id))
 
     const second = await getPendingRequest(request())
 
@@ -194,15 +203,15 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
     const { fixture, request } = await createFixture()
     await using _ = fixture
     const first = await getPendingRequest(request())
-    await db.consent.update({
-      where: { id: first.consent.id },
-      data: { emailedAt: new Date(Date.now() - 2 * HOUR_MS) },
-    })
+    await db
+      .update(consentTable)
+      .set({ emailedAt: new Date(Date.now() - 2 * HOUR_MS) })
+      .where(eq(consentTable.id, first.consent.id))
     const afterHour = await getPendingRequest(request())
-    await db.consent.update({
-      where: { id: afterHour.consent.id },
-      data: { confirmedAt: new Date() },
-    })
+    await db
+      .update(consentTable)
+      .set({ confirmedAt: new Date() })
+      .where(eq(consentTable.id, afterHour.consent.id))
 
     const afterConfirmation = await getPendingRequest(request(EMAIL, []))
 
@@ -213,7 +222,7 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
   test("keeps an active contact active when it asks for a topic it lacks", async () => {
     const { fixture, workspaceId, request } = await createFixture()
     await using _ = fixture
-    await db.contact.create({ data: { workspaceId, email: EMAIL } })
+    await db.insert(contacts).values({ workspaceId, email: EMAIL })
 
     const { contact } = await getPendingRequest(request())
 
@@ -226,7 +235,7 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
 
     for (const status of ["unsubscribed", "complained", "bounced"] as const) {
       const email = `${status}@example.com`
-      await db.contact.create({ data: { workspaceId, email, status } })
+      await db.insert(contacts).values({ workspaceId, email, status })
 
       const { contact } = await getPendingRequest(request(email))
 
@@ -244,8 +253,11 @@ describe.skipIf(skipWithoutPostgres)("requestSubscription", () => {
       "pending_confirmation",
       "pending_confirmation",
     ])
-    expect(await db.contact.count({ where: { workspaceId } })).toBe(1)
-    const consents = await db.consent.findMany({ where: { workspaceId } })
+    expect(await db.$count(contacts, eq(contacts.workspaceId, workspaceId))).toBe(1)
+    const consents = await db
+      .select()
+      .from(consentTable)
+      .where(eq(consentTable.workspaceId, workspaceId))
     expect(consents.filter(consent => consent.emailedAt !== null)).toHaveLength(1)
   })
 })
@@ -275,18 +287,24 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
     const { fixture, workspaceId, request } = await createFixture()
     await using _ = fixture
     const { consent, contact } = await getPendingRequest(request())
-    await db.suppression.create({ data: { workspaceId, email: EMAIL, reason: "bounce" } })
+    await db.insert(suppressions).values({ workspaceId, email: EMAIL, reason: "bounce" })
 
     const result = await confirmConsent({ workspaceId, consentId: consent.id, isExpired: false })
 
     expect(result).toEqual({ result: "suppressed" })
-    expect(await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).toMatchObject({
+    expect(
+      requireRow(await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1)),
+    ).toMatchObject({
       status: "pending",
     })
-    expect(await db.consent.findUniqueOrThrow({ where: { id: consent.id } })).toMatchObject({
+    expect(
+      requireRow(
+        await db.select().from(consentTable).where(eq(consentTable.id, consent.id)).limit(1),
+      ),
+    ).toMatchObject({
       confirmedAt: null,
     })
-    expect(await db.subscription.count({ where: { contactId: contact.id } })).toBe(0)
+    expect(await db.$count(subscriptionTable, eq(subscriptionTable.contactId, contact.id))).toBe(0)
   })
 
   test("answers expired for an unused link past its expiry and changes nothing", async () => {
@@ -297,7 +315,9 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
     const result = await confirmConsent({ workspaceId, consentId: consent.id, isExpired: true })
 
     expect(result).toEqual({ result: "expired" })
-    expect(await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).toMatchObject({
+    expect(
+      requireRow(await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1)),
+    ).toMatchObject({
       status: "pending",
     })
   })
@@ -317,7 +337,7 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
     const { fixture, workspaceId, request } = await createFixture()
     await using _ = fixture
     const { consent, contact } = await getPendingRequest(request())
-    await db.contact.delete({ where: { id: contact.id } })
+    await db.delete(contacts).where(eq(contacts.id, contact.id))
 
     expect(await confirmConsent({ workspaceId, consentId: consent.id, isExpired: false })).toEqual({
       result: "not_found",
@@ -338,10 +358,14 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
       topicKeys: ["newsletter", "weekly-report"],
     })
     expect(second).toEqual({ result: "already_confirmed" })
-    const subscriptions = await db.subscription.findMany({
-      where: { contactId: contact.id },
-      select: { topicId: true, status: true, source: true },
-    })
+    const subscriptions = await db
+      .select({
+        topicId: subscriptionTable.topicId,
+        status: subscriptionTable.status,
+        source: subscriptionTable.source,
+      })
+      .from(subscriptionTable)
+      .where(eq(subscriptionTable.contactId, contact.id))
     expect(subscriptions).toHaveLength(2)
     expect(subscriptions).toEqual(
       expect.arrayContaining(
@@ -352,7 +376,9 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
         })),
       ),
     )
-    const stored = await db.consent.findUniqueOrThrow({ where: { id: consent.id } })
+    const stored = requireRow(
+      await db.select().from(consentTable).where(eq(consentTable.id, consent.id)).limit(1),
+    )
     expect(stored.confirmedAt).toBeInstanceOf(Date)
   })
 
@@ -375,17 +401,18 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
   test("lets a contact who unsubscribed opt in again by confirming", async () => {
     const { fixture, workspaceId, newsletter, request } = await createFixture()
     await using _ = fixture
-    const stored = await db.contact.create({
-      data: { workspaceId, email: EMAIL, status: "unsubscribed" },
-    })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: stored.id,
-        topicId: newsletter.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    const stored = requireRow(
+      await db
+        .insert(contacts)
+        .values({ workspaceId, email: EMAIL, status: "unsubscribed" })
+        .returning(),
+    )
+    await db.insert(subscriptionTable).values({
+      workspaceId,
+      contactId: stored.id,
+      topicId: newsletter.id,
+      status: "unsubscribed",
+      source: "api",
     })
     const { consent } = await getPendingRequest(request())
 
@@ -393,26 +420,38 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
 
     expect(result).toMatchObject({ result: "confirmed", contact: { status: "active" } })
     expect(
-      await db.subscription.findFirstOrThrow({
-        where: { contactId: stored.id, topicId: newsletter.id },
-      }),
+      requireRow(
+        await db
+          .select()
+          .from(subscriptionTable)
+          .where(
+            and(
+              eq(subscriptionTable.contactId, stored.id),
+              eq(subscriptionTable.topicId, newsletter.id),
+            ),
+          )
+          .limit(1),
+      ),
     ).toMatchObject({ status: "subscribed", source: "confirmation" })
   })
 
   test("keeps every other topic off for a contact that had opted out of everything", async () => {
     const { fixture, workspaceId, newsletter, weeklyReport, request } = await createFixture()
     await using _ = fixture
-    const stored = await db.contact.create({
-      data: { workspaceId, email: EMAIL, status: "complained" },
-    })
+    const stored = requireRow(
+      await db
+        .insert(contacts)
+        .values({ workspaceId, email: EMAIL, status: "complained" })
+        .returning(),
+    )
     const { consent } = await getPendingRequest(request())
 
     await confirmConsent({ workspaceId, consentId: consent.id, isExpired: false })
 
-    const rows = await db.subscription.findMany({
-      where: { contactId: stored.id },
-      select: { topicId: true, status: true },
-    })
+    const rows = await db
+      .select({ topicId: subscriptionTable.topicId, status: subscriptionTable.status })
+      .from(subscriptionTable)
+      .where(eq(subscriptionTable.contactId, stored.id))
     expect(rows).toHaveLength(2)
     expect(rows).toEqual(
       expect.arrayContaining([
@@ -429,14 +468,14 @@ describe.skipIf(skipWithoutPostgres)("confirmConsent", () => {
 
     await confirmConsent({ workspaceId, consentId: consent.id, isExpired: false })
 
-    expect(await db.subscription.count({ where: { contactId: contact.id } })).toBe(1)
+    expect(await db.$count(subscriptionTable, eq(subscriptionTable.contactId, contact.id))).toBe(1)
   })
 
   test("answers not_found when the contact's address changed after the request", async () => {
     const { fixture, workspaceId, request } = await createFixture()
     await using _ = fixture
     const { consent, contact } = await getPendingRequest(request())
-    await db.contact.update({ where: { id: contact.id }, data: { email: "other@example.com" } })
+    await db.update(contacts).set({ email: "other@example.com" }).where(eq(contacts.id, contact.id))
 
     expect(await confirmConsent({ workspaceId, consentId: consent.id, isExpired: false })).toEqual({
       result: "not_found",
@@ -463,42 +502,58 @@ describe.skipIf(skipWithoutPostgres)("deleteUnconfirmedContacts", () => {
     const before = new Date(cutoff.getTime() - DAY_MS)
 
     const stale = await getPendingRequest(request("stale@example.com"))
-    await db.contact.update({ where: { id: stale.contact.id }, data: { createdAt: before } })
-    await db.consent.update({
-      where: { id: stale.consent.id },
-      data: { requestedAt: before, emailedAt: before },
-    })
+    await db.update(contacts).set({ createdAt: before }).where(eq(contacts.id, stale.contact.id))
+    await db
+      .update(consentTable)
+      .set({ requestedAt: before, emailedAt: before })
+      .where(eq(consentTable.id, stale.consent.id))
     // Asked again within the window but over the limit: no new link, so nothing to keep alive for.
-    await db.consent.create({
-      data: {
-        workspaceId,
-        contactId: stale.contact.id,
-        email: stale.contact.email,
-        method: "double_opt_in",
-        topicKeys: ["newsletter"],
-      },
+    await db.insert(consentTable).values({
+      workspaceId,
+      contactId: stale.contact.id,
+      email: stale.contact.email,
+      method: "double_opt_in",
+      topicKeys: ["newsletter"],
     })
 
     // Created long ago, but mailed again within the window: its new link must keep working.
     const asked = await getPendingRequest(request("asked-again@example.com"))
-    await db.contact.update({ where: { id: asked.contact.id }, data: { createdAt: before } })
+    await db.update(contacts).set({ createdAt: before }).where(eq(contacts.id, asked.contact.id))
 
     const fresh = await getPendingRequest(request("fresh@example.com"))
-    const active = await db.contact.create({
-      data: { workspaceId, email: "active@example.com", createdAt: before },
-    })
+    const active = requireRow(
+      await db
+        .insert(contacts)
+        .values({ workspaceId, email: "active@example.com", createdAt: before })
+        .returning(),
+    )
     // Pending without any request, so not the cleanup's to delete.
-    const unrequested = await db.contact.create({
-      data: { workspaceId, email: "unrequested@example.com", status: "pending", createdAt: before },
-    })
+    const unrequested = requireRow(
+      await db
+        .insert(contacts)
+        .values({
+          workspaceId,
+          email: "unrequested@example.com",
+          status: "pending",
+          createdAt: before,
+        })
+        .returning(),
+    )
 
     await deleteUnconfirmedContacts(cutoff)
 
-    const remaining = await db.contact.findMany({ where: { workspaceId }, select: { id: true } })
+    const remaining = await db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(eq(contacts.workspaceId, workspaceId))
     expect(remaining.map(contact => contact.id).toSorted()).toEqual(
       [asked.contact.id, fresh.contact.id, active.id, unrequested.id].toSorted(),
     )
-    expect(await db.consent.findUniqueOrThrow({ where: { id: stale.consent.id } })).toMatchObject({
+    expect(
+      requireRow(
+        await db.select().from(consentTable).where(eq(consentTable.id, stale.consent.id)).limit(1),
+      ),
+    ).toMatchObject({
       contactId: null,
       email: "stale@example.com",
       topicKeys: ["newsletter"],
@@ -511,27 +566,29 @@ describe.skipIf(skipWithoutPostgres)("deleteUnconfirmedContacts", () => {
     const cutoff = new Date()
     const before = new Date(cutoff.getTime() - DAY_MS)
     const { contact, consent } = await getPendingRequest(request())
-    await db.contact.update({ where: { id: contact.id }, data: { createdAt: before } })
-    await db.consent.update({
-      where: { id: consent.id },
-      data: { requestedAt: before, emailedAt: before },
-    })
+    await db.update(contacts).set({ createdAt: before }).where(eq(contacts.id, contact.id))
+    await db
+      .update(consentTable)
+      .set({ requestedAt: before, emailedAt: before })
+      .where(eq(consentTable.id, consent.id))
 
     // A request holds the contact's row while it stores a new, mailed consent, as `writeRequest`
     // does, and commits only after the cleanup has started.
     const { promise: held, resolve: hold } = Promise.withResolvers<void>()
     const { promise: release, resolve: releaseRequest } = Promise.withResolvers<void>()
-    const writing = db.$transaction(async transaction => {
-      await transaction.$queryRaw`SELECT 1 FROM "Contact" WHERE "id" = ${contact.id} FOR UPDATE`
-      await transaction.consent.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          email: contact.email,
-          method: "double_opt_in",
-          topicKeys: ["newsletter"],
-          emailedAt: new Date(),
-        },
+    const writing = db.transaction(async transaction => {
+      await transaction
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(eq(contacts.id, contact.id))
+        .for("update")
+      await transaction.insert(consentTable).values({
+        workspaceId,
+        contactId: contact.id,
+        email: contact.email,
+        method: "double_opt_in",
+        topicKeys: ["newsletter"],
+        emailedAt: new Date(),
       })
       hold()
       await release
@@ -542,6 +599,6 @@ describe.skipIf(skipWithoutPostgres)("deleteUnconfirmedContacts", () => {
     releaseRequest()
     await Promise.all([writing, deleting])
 
-    expect(await db.contact.findUnique({ where: { id: contact.id } })).not.toBeNull()
+    expect(await db.$count(contacts, eq(contacts.id, contact.id))).toBe(1)
   })
 })

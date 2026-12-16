@@ -1,4 +1,5 @@
 import { db } from "@chute/database"
+import { sql } from "drizzle-orm"
 import { startJobs, stopJobs } from "./jobs"
 
 // A pg-boss schema of the run's own, so a suite never queues into a dev server's jobs, and the
@@ -13,5 +14,5 @@ export async function startTestJobs() {
 /** Stops the runner `startTestJobs` started and drops its schema. */
 export async function stopTestJobs() {
   await stopJobs()
-  await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`)
+  await db.execute(sql`DROP SCHEMA IF EXISTS ${sql.identifier(SCHEMA)} CASCADE`)
 }

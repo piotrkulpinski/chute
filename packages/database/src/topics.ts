@@ -1,8 +1,10 @@
 import { hasOptedOut, isSubscribed } from "@chute/core/topics"
+import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { getNewContactStatus } from "./contacts"
-import type { Prisma } from "./generated/client/client"
-import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./generated/client/enums"
-import { db, type Transaction, type WorkspaceRecordKey } from "./index"
+import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./enums"
+import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
+import { topics, subscriptions, contacts } from "./schema"
+import { matchesAnyText } from "./search"
 
 /** The queries for a workspace's topics and its contacts' subscriptions to them. */
 
@@ -41,22 +43,20 @@ interface SubscriptionContact {
 }
 
 const TOPIC_SELECT = {
-  id: true,
-  key: true,
-  name: true,
-  description: true,
-  kind: true,
-  defaultSubscribed: true,
-  createdAt: true,
-  updatedAt: true,
-  workspaceId: true,
-} as const
+  id: topics.id,
+  key: topics.key,
+  name: topics.name,
+  description: topics.description,
+  kind: topics.kind,
+  defaultSubscribed: topics.defaultSubscribed,
+  createdAt: topics.createdAt,
+  updatedAt: topics.updatedAt,
+  workspaceId: topics.workspaceId,
+}
 
-/** Oldest first, so the order a person added the topics in holds. */
-const TOPIC_ORDER = [
-  { createdAt: "asc" },
-  { key: "asc" },
-] satisfies Prisma.TopicOrderByWithRelationInput[]
+function buildVisibleTopics(workspaceId: string) {
+  return and(eq(topics.workspaceId, workspaceId), isNull(topics.deletedAt))
+}
 
 /** The same change to each of these topics. */
 export function getSubscriptionChanges(
@@ -68,20 +68,20 @@ export function getSubscriptionChanges(
 
 /** The workspace's topics, oldest first, so the order a person added them in holds. */
 export async function listTopics(workspaceId: string) {
-  return await db.topic.findMany({
-    where: { workspaceId, deletedAt: null },
-    select: TOPIC_SELECT,
-    orderBy: TOPIC_ORDER,
-  })
+  return await db
+    .select(TOPIC_SELECT)
+    .from(topics)
+    .where(buildVisibleTopics(workspaceId))
+    .orderBy(topics.createdAt, topics.key)
 }
 
 /** A topic of the workspace by its key. Undefined when there is none or it was deleted. */
 export async function findTopicByKey(workspaceId: string, key: string) {
-  const topic = await db.topic.findFirst({
-    where: { workspaceId, key, deletedAt: null },
-    select: TOPIC_SELECT,
-  })
-  return topic ?? undefined
+  const [topic] = await db
+    .select(TOPIC_SELECT)
+    .from(topics)
+    .where(and(buildVisibleTopics(workspaceId), eq(topics.key, key)))
+  return topic
 }
 
 /**
@@ -89,16 +89,19 @@ export async function findTopicByKey(workspaceId: string, key: string) {
  * an email sent before the deletion still records the opt-out.
  */
 export async function hasTopic(workspaceId: string, id: string) {
-  const topic = await db.topic.findFirst({ where: { id, workspaceId }, select: { id: true } })
-  return topic !== null
+  const [topic] = await db
+    .select({ id: topics.id })
+    .from(topics)
+    .where(and(eq(topics.workspaceId, workspaceId), eq(topics.id, id)))
+  return topic !== undefined
 }
 
 /** The workspace's topics with these keys. A key without a topic, or a deleted one, is left out. */
 export async function getTopicsByKeys(workspaceId: string, keys: readonly string[]) {
-  return await db.topic.findMany({
-    where: { workspaceId, key: { in: [...keys] }, deletedAt: null },
-    select: TOPIC_SELECT,
-  })
+  return await db
+    .select(TOPIC_SELECT)
+    .from(topics)
+    .where(and(buildVisibleTopics(workspaceId), inArray(topics.key, [...keys])))
 }
 
 /**
@@ -107,18 +110,17 @@ export async function getTopicsByKeys(workspaceId: string, keys: readonly string
  * violation when the workspace has or had a topic with the key: a deleted topic keeps it.
  */
 export async function createTopic(data: CreateTopicOptions) {
-  return await db.topic.create({ data, select: TOPIC_SELECT })
+  return requireRow(await db.insert(topics).values(data).returning(TOPIC_SELECT))
 }
 
 /** Renames a topic or changes its description. Undefined when the topic is gone. */
 export async function updateTopic({ workspaceId, id, name, description }: UpdateTopicOptions) {
-  const { count } = await db.topic.updateMany({
-    where: { id, workspaceId, deletedAt: null },
-    data: { name, description },
-  })
-  if (count === 0) return
-
-  return await db.topic.findUniqueOrThrow({ where: { id }, select: TOPIC_SELECT })
+  const where = and(buildVisibleTopics(workspaceId), eq(topics.id, id))
+  const [topic] =
+    name === undefined && description === undefined
+      ? await db.select(TOPIC_SELECT).from(topics).where(where)
+      : await db.update(topics).set({ name, description }).where(where).returning(TOPIC_SELECT)
+  return topic
 }
 
 /**
@@ -127,13 +129,12 @@ export async function updateTopic({ workspaceId, id, name, description }: Update
  * count the contacts who unsubscribed as subscribed again. Undefined when the topic is gone.
  */
 export async function deleteTopic({ workspaceId, id }: WorkspaceRecordKey) {
-  const { count } = await db.topic.updateMany({
-    where: { id, workspaceId, deletedAt: null },
-    data: { deletedAt: new Date() },
-  })
-  if (count === 0) return
-
-  return await db.topic.findUniqueOrThrow({ where: { id }, select: TOPIC_SELECT })
+  const [topic] = await db
+    .update(topics)
+    .set({ deletedAt: new Date() })
+    .where(and(buildVisibleTopics(workspaceId), eq(topics.id, id)))
+    .returning(TOPIC_SELECT)
+  return topic
 }
 
 /**
@@ -141,33 +142,34 @@ export async function deleteTopic({ workspaceId, id }: WorkspaceRecordKey) {
  * whether it counts as subscribed (`isSubscribed` in `@chute/core/topics`).
  */
 export async function listContactSubscriptions(workspaceId: string, contact: SubscriptionContact) {
-  const topics = await db.topic.findMany({
-    where: { workspaceId, deletedAt: null },
-    select: {
-      ...TOPIC_SELECT,
-      subscriptions: {
-        where: { contactId: contact.id },
-        select: { status: true, source: true, changedAt: true },
+  const rows = await db
+    .select({
+      topic: TOPIC_SELECT,
+      subscription: {
+        status: subscriptions.status,
+        source: subscriptions.source,
+        changedAt: subscriptions.changedAt,
       },
-    },
-    orderBy: TOPIC_ORDER,
-  })
+    })
+    .from(topics)
+    .leftJoin(
+      subscriptions,
+      and(eq(subscriptions.topicId, topics.id), eq(subscriptions.contactId, contact.id)),
+    )
+    .where(buildVisibleTopics(workspaceId))
+    .orderBy(topics.createdAt, topics.key)
 
-  return topics.map(({ subscriptions, ...topic }) => {
-    const row = subscriptions[0]
-
-    return {
-      topic,
-      status: row?.status ?? null,
-      source: row?.source ?? null,
-      changedAt: row?.changedAt ?? null,
-      isSubscribed: isSubscribed({
-        defaultSubscribed: topic.defaultSubscribed,
-        status: row?.status,
-        contactStatus: contact.status,
-      }),
-    }
-  })
+  return rows.map(({ subscription: row, topic }) => ({
+    topic,
+    status: row?.status ?? null,
+    source: row?.source ?? null,
+    changedAt: row?.changedAt ?? null,
+    isSubscribed: isSubscribed({
+      defaultSubscribed: topic.defaultSubscribed,
+      status: row?.status,
+      contactStatus: contact.status,
+    }),
+  }))
 }
 
 /**
@@ -176,12 +178,12 @@ export async function listContactSubscriptions(workspaceId: string, contact: Sub
  * a contact at the address `complained`: then no topic counts it, as after a write creates it.
  */
 export async function listDefaultSubscriptions(workspaceId: string, email: string) {
-  const [topics, contactStatus] = await Promise.all([
+  const [rows, contactStatus] = await Promise.all([
     listTopics(workspaceId),
     getNewContactStatus(workspaceId, email),
   ])
 
-  return topics.map(topic => ({
+  return rows.map(topic => ({
     topic,
     status: null,
     source: null,
@@ -206,21 +208,23 @@ export async function writeSubscriptions(
       .map(change => change.topicId)
     if (topicIds.length === 0) continue
 
-    await transaction.subscription.updateMany({
-      where: { contactId, topicId: { in: topicIds }, status: { not: status } },
-      data: { status, source, changedAt: now },
-    })
-    await transaction.subscription.createMany({
-      data: topicIds.map(topicId => ({
-        workspaceId,
-        contactId,
-        topicId,
-        status,
-        source,
-        changedAt: now,
-      })),
-      skipDuplicates: true,
-    })
+    await transaction
+      .insert(subscriptions)
+      .values(
+        [...new Set(topicIds)].map(topicId => ({
+          workspaceId,
+          contactId,
+          topicId,
+          status,
+          source,
+          changedAt: now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [subscriptions.contactId, subscriptions.topicId],
+        set: { status, source, changedAt: now },
+        setWhere: and(eq(subscriptions.workspaceId, workspaceId), ne(subscriptions.status, status)),
+      })
   }
 }
 
@@ -229,9 +233,11 @@ export async function writeSubscriptions(
  * or undefined when the contact is gone.
  */
 async function lockContactStatus(transaction: Transaction, workspaceId: string, contactId: string) {
-  const [contact] = await transaction.$queryRaw<{ status: string }[]>`
-    SELECT "status"::text AS status FROM "Contact"
-    WHERE "id" = ${contactId} AND "workspaceId" = ${workspaceId} FOR UPDATE`
+  const [contact] = await transaction
+    .select({ status: contacts.status })
+    .from(contacts)
+    .where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, workspaceId)))
+    .for("update")
   return contact?.status
 }
 
@@ -247,7 +253,7 @@ export async function setContactSubscriptions(
 ): Promise<{ status: "updated" } | { status: "blocked"; contactStatus: string } | undefined> {
   const { workspaceId, contactId, changes } = options
 
-  return await db.$transaction(async transaction => {
+  return await db.transaction(async transaction => {
     const contactStatus = await lockContactStatus(transaction, workspaceId, contactId)
     if (contactStatus === undefined) return
 
@@ -271,16 +277,19 @@ export async function unsubscribeFromEveryTopic(
   workspaceId: string,
   emails: string[],
 ) {
-  const topics = await transaction.topic.findMany({ where: { workspaceId }, select: { id: true } })
-  if (topics.length === 0) return
+  const topicRows = await transaction
+    .select({ id: topics.id })
+    .from(topics)
+    .where(eq(topics.workspaceId, workspaceId))
+  if (topicRows.length === 0) return
 
-  const contacts = await transaction.contact.findMany({
-    where: { workspaceId, email: { in: emails } },
-    select: { id: true },
-  })
+  const contactRows = await transaction
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.workspaceId, workspaceId), matchesAnyText(contacts.email, emails)))
 
-  const changes = getSubscriptionChanges(topics, "unsubscribed")
-  for (const contact of contacts) {
+  const changes = getSubscriptionChanges(topicRows, "unsubscribed")
+  for (const contact of contactRows) {
     await writeSubscriptions(transaction, {
       workspaceId,
       contactId: contact.id,
@@ -302,25 +311,25 @@ export async function unsubscribeFromEverything(
   contactId: string,
   source: SubscriptionSource,
 ) {
-  return await db.$transaction(async transaction => {
+  return await db.transaction(async transaction => {
     const contactStatus = await lockContactStatus(transaction, workspaceId, contactId)
     if (contactStatus === undefined) return false
 
     if (contactStatus === "active" || contactStatus === "pending") {
-      await transaction.contact.update({
-        where: { id: contactId },
-        data: { status: "unsubscribed" },
-      })
+      await transaction
+        .update(contacts)
+        .set({ status: "unsubscribed" })
+        .where(eq(contacts.id, contactId))
     }
 
-    const topics = await transaction.topic.findMany({
-      where: { workspaceId },
-      select: { id: true },
-    })
+    const topicRows = await transaction
+      .select({ id: topics.id })
+      .from(topics)
+      .where(eq(topics.workspaceId, workspaceId))
     await writeSubscriptions(transaction, {
       workspaceId,
       contactId,
-      changes: getSubscriptionChanges(topics, "unsubscribed"),
+      changes: getSubscriptionChanges(topicRows, "unsubscribed"),
       source,
     })
     return true

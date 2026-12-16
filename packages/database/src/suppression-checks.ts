@@ -1,6 +1,9 @@
 import { normalizeEmail } from "@chute/core/email"
-import type { SuppressionReason } from "./generated/client/enums"
+import { and, eq, isNull, or } from "drizzle-orm"
+import type { SuppressionReason } from "./enums"
 import { db, type Transaction } from "./index"
+import { suppressions } from "./schema"
+import { matchesAnyText } from "./search"
 
 /**
  * How a send, a contact write and a confirmation read the suppression lists: a workspace's own
@@ -13,8 +16,8 @@ import { db, type Transaction } from "./index"
 export const REASON_ORDER: SuppressionReason[] = ["manual", "bounce", "complaint"]
 
 /** The rows a workspace's checks and list read: its own and the account-wide ones. */
-export function getVisibleWhere(workspaceId: string) {
-  return { OR: [{ workspaceId }, { workspaceId: null }] }
+export function buildVisibleWhere(workspaceId: string) {
+  return or(eq(suppressions.workspaceId, workspaceId), isNull(suppressions.workspaceId))
 }
 
 /**
@@ -35,10 +38,14 @@ export async function findSuppression(
   email: string,
   client: Transaction = db,
 ) {
-  const rows = await client.suppression.findMany({
-    where: { email: normalizeEmail(email), ...getVisibleWhere(workspaceId) },
-    select: { id: true, reason: true, workspaceId: true },
-  })
+  const rows = await client
+    .select({
+      id: suppressions.id,
+      reason: suppressions.reason,
+      workspaceId: suppressions.workspaceId,
+    })
+    .from(suppressions)
+    .where(and(eq(suppressions.email, normalizeEmail(email)), buildVisibleWhere(workspaceId)))
 
   return rows.toSorted((a, b) => REASON_ORDER.indexOf(b.reason) - REASON_ORDER.indexOf(a.reason))[0]
 }
@@ -48,10 +55,15 @@ export async function findSuppression(
  * account-wide one, by their normalized form.
  */
 export async function getSuppressedEmails(workspaceId: string, emails: readonly string[]) {
-  const rows = await db.suppression.findMany({
-    where: { email: { in: emails.map(normalizeEmail) }, ...getVisibleWhere(workspaceId) },
-    select: { email: true },
-  })
+  const rows = await db
+    .select({ email: suppressions.email })
+    .from(suppressions)
+    .where(
+      and(
+        matchesAnyText(suppressions.email, emails.map(normalizeEmail)),
+        buildVisibleWhere(workspaceId),
+      ),
+    )
 
   return new Set(rows.map(row => row.email))
 }

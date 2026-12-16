@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
 import { getBroadcastResults } from "@chute/database/broadcast-results"
 import { UNCONFIRMED_SEND_REASON } from "@chute/database/broadcast-sends"
 import {
@@ -8,15 +8,28 @@ import {
   pauseBroadcast,
   resumeBroadcast,
 } from "@chute/database/broadcasts"
+import type { ContactStatus } from "@chute/database/enums"
 import { recordSesEvent } from "@chute/database/events"
-import type { ContactStatus } from "@chute/database/generated/client/enums"
 import { markMessageSent, startMessageAttempt } from "@chute/database/messages"
+import {
+  broadcasts,
+  contacts as contactTable,
+  events as eventTable,
+  messages as messageTable,
+  segments,
+  subscriptions,
+  suppressions,
+  topics,
+  users,
+  workspaces,
+} from "@chute/database/schema"
 import { createTestBlock, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import type { EmailSendResult, EmailTransport } from "@underpin/email"
 import { MINUTE_MS } from "@underpin/utils"
+import { and, eq } from "drizzle-orm"
 import { app } from "../app"
 import type { AlertSender } from "../lib/alerts"
 import { startBroadcast } from "../lib/broadcast-sending"
@@ -72,39 +85,43 @@ async function createSendFixture(seeds: ContactSeed[]) {
     const { id: workspaceId, slug } = fixture.workspace
     const marketingDomain = `${slug}.news.example.com`
     const domain = createTestDomain()
-    await db.workspace.update({
-      where: { id: workspaceId },
-      data: {
+    await db
+      .update(workspaces)
+      .set({
         marketingFrom: "Example News <news@news.example.com>",
         marketingReplyTo: "hello@example.com",
         marketingDomain,
         branding: { name: "Example News" },
-      },
-    })
-    const topic = await db.topic.create({
-      data: { workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" },
-    })
+      })
+      .where(eq(workspaces.id, workspaceId))
+    const topic = requireRow(
+      await db
+        .insert(topics)
+        .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
+        .returning(),
+    )
 
     const contacts = new Map<string, string>()
     for (const [index, seed] of seeds.entries()) {
-      const contact = await db.contact.create({
-        data: {
-          workspaceId,
-          email: `${seed.name}@${domain}`,
-          status: seed.status ?? "active",
-          // Later seeds signed up later, so the default order sends them first.
-          createdAt: new Date(Date.UTC(2026, 0, 1) + index * MINUTE_MS),
-        },
-      })
+      const contact = requireRow(
+        await db
+          .insert(contactTable)
+          .values({
+            workspaceId,
+            email: `${seed.name}@${domain}`,
+            status: seed.status ?? "active",
+            // Later seeds signed up later, so the default order sends them first.
+            createdAt: new Date(Date.UTC(2026, 0, 1) + index * MINUTE_MS),
+          })
+          .returning(),
+      )
       contacts.set(seed.name, contact.id)
-      await db.subscription.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          topicId: topic.id,
-          status: seed.newsletter ?? "subscribed",
-          source: "api",
-        },
+      await db.insert(subscriptions).values({
+        workspaceId,
+        contactId: contact.id,
+        topicId: topic.id,
+        status: seed.newsletter ?? "subscribed",
+        source: "api",
       })
     }
 
@@ -124,19 +141,22 @@ async function createSendFixture(seeds: ContactSeed[]) {
     const senders: AlertSender[] = [{ name: "Test", send: async text => void alerts.push(text) }]
 
     async function createBroadcast({ segmentId, warmupCap }: BroadcastSeed = {}) {
-      return await db.broadcast.create({
-        data: {
-          workspaceId,
-          subject: "Issue 1",
-          preheader: "Three new tools",
-          body: "# Hello\n\n::button[Browse](https://example.com/list)",
-          topicId: topic.id,
-          segmentId,
-          warmupCap,
-          status: "approved",
-          approvedAt: new Date(),
-        },
-      })
+      return requireRow(
+        await db
+          .insert(broadcasts)
+          .values({
+            workspaceId,
+            subject: "Issue 1",
+            preheader: "Three new tools",
+            body: "# Hello\n\n::button[Browse](https://example.com/list)",
+            topicId: topic.id,
+            segmentId,
+            warmupCap,
+            status: "approved",
+            approvedAt: new Date(),
+          })
+          .returning(),
+      )
     }
 
     async function run(
@@ -157,12 +177,17 @@ async function createSendFixture(seeds: ContactSeed[]) {
     }
 
     async function listMessages(broadcastId: string) {
-      const messages = await db.message.findMany({ where: { broadcastId } })
+      const messages = await db
+        .select()
+        .from(messageTable)
+        .where(eq(messageTable.broadcastId, broadcastId))
       return new Map(messages.map(message => [message.to.split("@")[0] ?? "", message]))
     }
 
     async function getBroadcast(broadcastId: string) {
-      return await db.broadcast.findUniqueOrThrow({ where: { id: broadcastId } })
+      return requireRow(
+        await db.select().from(broadcasts).where(eq(broadcasts.id, broadcastId)).limit(1),
+      )
     }
 
     function getContactId(name: string) {
@@ -183,6 +208,7 @@ async function createSendFixture(seeds: ContactSeed[]) {
 
     return {
       workspaceId,
+      slug,
       marketingDomain,
       domain,
       topic,
@@ -205,14 +231,17 @@ async function createSendFixture(seeds: ContactSeed[]) {
 
 /** A person who approves an extension, deleted at the end of the test. */
 async function createTestPerson() {
-  const user = await db.user.create({
-    data: { email: `person-${crypto.randomUUID()}@example.com`, name: "Test person" },
-  })
+  const user = requireRow(
+    await db
+      .insert(users)
+      .values({ email: `person-${crypto.randomUUID()}@example.com`, name: "Test person" })
+      .returning(),
+  )
 
   return {
     id: user.id,
     [Symbol.asyncDispose]: async () => {
-      await db.user.deleteMany({ where: { id: user.id } })
+      await db.delete(users).where(eq(users.id, user.id))
     },
   }
 }
@@ -232,12 +261,10 @@ describe.skipIf(skipWithoutPostgres)("startBroadcast", () => {
       { name: "pending", status: "pending" },
       { name: "bounced", status: "bounced" },
     ])
-    await db.suppression.create({
-      data: {
-        workspaceId: fixture.workspaceId,
-        email: `suppressed@${fixture.domain}`,
-        reason: "manual",
-      },
+    await db.insert(suppressions).values({
+      workspaceId: fixture.workspaceId,
+      email: `suppressed@${fixture.domain}`,
+      reason: "manual",
     })
     await using _block = await createTestBlock("domain", `blocked.${fixture.domain}`)
     await using _address = await createTestBlock("address", `blocked@${fixture.domain}`)
@@ -274,16 +301,19 @@ describe.skipIf(skipWithoutPostgres)("startBroadcast", () => {
       { name: "e" },
     ])
     // The oldest signups first, three of them, then two after the cap.
-    const segment = await db.segment.create({
-      data: {
-        workspaceId: fixture.workspaceId,
-        name: "Oldest three",
-        filter: { match: "all", conditions: [] },
-        sortField: "signedUpAt",
-        sortDirection: "asc",
-        limit: 3,
-      },
-    })
+    const segment = requireRow(
+      await db
+        .insert(segments)
+        .values({
+          workspaceId: fixture.workspaceId,
+          name: "Oldest three",
+          filter: { match: "all", conditions: [] },
+          sortField: "signedUpAt",
+          sortDirection: "asc",
+          limit: 3,
+        })
+        .returning(),
+    )
     const broadcast = await fixture.createBroadcast({ segmentId: segment.id, warmupCap: 2 })
 
     await startBroadcast(fixture.workspaceId, broadcast.id)
@@ -353,16 +383,20 @@ describe.skipIf(skipWithoutPostgres)("runBroadcastSend", () => {
     await startBroadcast(fixture.workspaceId, broadcast.id)
     const before = await fixture.listMessages(broadcast.id)
 
+    const claimed = before.get("b")
+    const sent = before.get("c")
+    if (!claimed || !sent) throw new Error("Missing broadcast copies")
+
     // A first run sent "c", then claimed "b" and stopped before SES answered.
-    await db.message.update({
-      where: { id: before.get("c")?.id },
-      data: { status: "sent", attempts: 1, sesMessageId: `ses-${crypto.randomUUID()}` },
-    })
-    await startMessageAttempt(before.get("b")?.id ?? "")
-    await db.message.update({
-      where: { id: before.get("b")?.id },
-      data: { updatedAt: new Date(Date.now() - 10 * MINUTE_MS) },
-    })
+    await db
+      .update(messageTable)
+      .set({ status: "sent", attempts: 1, sesMessageId: `ses-${crypto.randomUUID()}` })
+      .where(eq(messageTable.id, sent.id))
+    await startMessageAttempt(claimed.id)
+    await db
+      .update(messageTable)
+      .set({ updatedAt: new Date(Date.now() - 10 * MINUTE_MS) })
+      .where(eq(messageTable.id, claimed.id))
 
     expect(await fixture.run(broadcast.id)).toBe("sent")
 
@@ -391,13 +425,15 @@ describe.skipIf(skipWithoutPostgres)("runBroadcastSend", () => {
     expect(first.get("a")?.statusReason).toContain("MessageRejected")
     // The run hands over to one that starts when the retry is due, a minute after the error.
     const retryAt = fixture.handovers[0]?.getTime() ?? 0
-    const erroredAt = first.get("b")?.updatedAt.getTime() ?? 0
+    const retrying = first.get("b")
+    if (!retrying) throw new Error("Missing copy for retry")
+    const erroredAt = retrying.updatedAt.getTime()
     expect(retryAt - erroredAt).toBe(MINUTE_MS)
 
-    await db.message.update({
-      where: { id: first.get("b")?.id },
-      data: { updatedAt: new Date(Date.now() - 2 * MINUTE_MS) },
-    })
+    await db
+      .update(messageTable)
+      .set({ updatedAt: new Date(Date.now() - 2 * MINUTE_MS) })
+      .where(eq(messageTable.id, retrying.id))
     expect(await fixture.run(broadcast.id)).toBe("sent")
 
     const second = await fixture.listMessages(broadcast.id)
@@ -467,13 +503,13 @@ describe.skipIf(skipWithoutPostgres)("runBroadcastSend", () => {
     ])
     const broadcast = await fixture.createBroadcast()
     await startBroadcast(fixture.workspaceId, broadcast.id)
-    await db.suppression.create({
-      data: { workspaceId: null, email: `suppressed@${fixture.domain}`, reason: "bounce" },
-    })
-    await db.subscription.updateMany({
-      where: { contactId: fixture.getContactId("left") },
-      data: { status: "unsubscribed" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: null, email: `suppressed@${fixture.domain}`, reason: "bounce" })
+    await db
+      .update(subscriptions)
+      .set({ status: "unsubscribed" })
+      .where(eq(subscriptions.contactId, fixture.getContactId("left")))
     await using _block = await createTestBlock("address", `blocked@${fixture.domain}`)
 
     expect(await fixture.run(broadcast.id)).toBe("sent")
@@ -487,7 +523,7 @@ describe.skipIf(skipWithoutPostgres)("runBroadcastSend", () => {
     expect(messages.get("left")).toMatchObject({ status: "skipped", skipReason: "unsubscribed" })
     expect(messages.get("blocked")).toMatchObject({ status: "failed", rejectReason: "blocked" })
     expect(fixture.paces).toEqual([14])
-    await db.suppression.deleteMany({ where: { email: `suppressed@${fixture.domain}` } })
+    await db.delete(suppressions).where(eq(suppressions.email, `suppressed@${fixture.domain}`))
   })
 
   test("hands over to a successor when its time is up", async () => {
@@ -564,19 +600,19 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's safety under faults", () => 
     await using fixture = await createSendFixture([{ name: "a" }, { name: "b" }])
     const broadcast = await fixture.createBroadcast()
     await startBroadcast(fixture.workspaceId, broadcast.id)
-    await db.workspace.update({
-      where: { id: fixture.workspaceId },
-      data: { marketingDomain: null },
-    })
+    await db
+      .update(workspaces)
+      .set({ marketingDomain: null })
+      .where(eq(workspaces.id, fixture.workspaceId))
 
     expect(await fixture.run(broadcast.id)).toBe("paused")
     const afterDomain = await fixture.getBroadcast(broadcast.id)
     expect(afterDomain.statusReason).toContain("marketing domain")
 
-    await db.workspace.update({
-      where: { id: fixture.workspaceId },
-      data: { marketingDomain: fixture.marketingDomain },
-    })
+    await db
+      .update(workspaces)
+      .set({ marketingDomain: fixture.marketingDomain })
+      .where(eq(workspaces.id, fixture.workspaceId))
     await resumeBroadcast({ workspaceId: fixture.workspaceId, id: broadcast.id })
     const offRun = await runBroadcastSend(
       { workspaceId: fixture.workspaceId, broadcastId: broadcast.id },
@@ -667,9 +703,18 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
       body: ONE_CLICK,
     })
 
-    const subscription = await db.subscription.findFirstOrThrow({
-      where: { contactId: fixture.getContactId("reader"), topicId: fixture.topic.id },
-    })
+    const subscription = requireRow(
+      await db
+        .select()
+        .from(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.contactId, fixture.getContactId("reader")),
+            eq(subscriptions.topicId, fixture.topic.id),
+          ),
+        )
+        .limit(1),
+    )
     expect(page.status).toBe(200)
     expect(await page.text()).toContain(`/preferences/`)
     expect(oneClick.status).toBe(200)
@@ -696,10 +741,10 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
   test("the web version of a broadcast that has not started answers 404", async () => {
     const { fixture, webVersionUrl } = await sendOne()
     await using _fixture = fixture
-    await db.broadcast.updateMany({
-      where: { workspaceId: fixture.workspaceId },
-      data: { startedAt: null },
-    })
+    await db
+      .update(broadcasts)
+      .set({ startedAt: null })
+      .where(eq(broadcasts.workspaceId, fixture.workspaceId))
 
     expect((await requestDomain(webVersionUrl)).status).toBe(404)
   })
@@ -741,8 +786,13 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
     await requestDomain(clickUrl)
 
     const contactId = fixture.getContactId("reader")
-    const events = await db.event.findMany({ where: { contactId, type: "click" } })
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: contactId } })
+    const events = await db
+      .select()
+      .from(eventTable)
+      .where(and(eq(eventTable.contactId, contactId), eq(eventTable.type, "click")))
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, contactId)).limit(1),
+    )
     expect(response.status).toBe(302)
     expect(response.headers.get("location")).toBe("https://example.com/list")
     expect(events).toHaveLength(2)
@@ -768,7 +818,10 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
     expect(unknown.status).toBe(404)
     expect(elsewhere.status).toBe(404)
     expect(
-      await db.event.count({ where: { workspaceId: fixture.workspaceId, type: "click" } }),
+      await db.$count(
+        eventTable,
+        and(eq(eventTable.workspaceId, fixture.workspaceId), eq(eventTable.type, "click")),
+      ),
     ).toBe(0)
   })
 
@@ -780,7 +833,10 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
 
     expect(response.status).toBe(302)
     expect(
-      await db.event.count({ where: { workspaceId: fixture.workspaceId, type: "click" } }),
+      await db.$count(
+        eventTable,
+        and(eq(eventTable.workspaceId, fixture.workspaceId), eq(eventTable.type, "click")),
+      ),
     ).toBe(0)
   })
 })
@@ -866,7 +922,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's results", () => {
     }
     expect(await getBroadcastResults(broadcast.id)).toEqual(expected)
 
-    const slug = (await db.workspace.findUniqueOrThrow({ where: { id: fixture.workspaceId } })).slug
+    const { slug } = fixture
     const { token } = await createTestKey(fixture.workspaceId, ["broadcasts:draft"])
     const response = await requestApp(`/v1/workspaces/${slug}/broadcasts/${broadcast.id}/results`, {
       token,
@@ -915,8 +971,8 @@ async function seedSentCopies(
 ) {
   const sentAt = new Date()
   const ids = Array.from({ length: sent }, () => crypto.randomUUID())
-  await db.message.createMany({
-    data: ids.map(id => ({
+  await db.insert(messageTable).values(
+    ids.map(id => ({
       id,
       workspaceId: fixture.workspaceId,
       stream: "marketing" as const,
@@ -930,15 +986,15 @@ async function seedSentCopies(
       topicId: fixture.topic.id,
       broadcastId,
     })),
-  })
+  )
 
   const events = [
     ...ids.slice(0, delivered).map(id => ({ id, type: "delivery" as const })),
     ...ids.slice(delivered, delivered + bounced).map(id => ({ id, type: "bounce" as const })),
     ...ids.slice(0, complained).map(id => ({ id, type: "complaint" as const })),
   ]
-  await db.event.createMany({
-    data: events.map(({ id, type }) => ({
+  await db.insert(eventTable).values(
+    events.map(({ id, type }) => ({
       workspaceId: fixture.workspaceId,
       messageId: id,
       type,
@@ -948,7 +1004,7 @@ async function seedSentCopies(
       payload: {},
       occurredAt: sentAt,
     })),
-  })
+  )
 }
 
 describe.skipIf(skipWithoutPostgres)("the safety stop", () => {
@@ -1055,10 +1111,10 @@ describe.skipIf(skipWithoutPostgres)("the safety stop", () => {
     const broadcast = await fixture.createBroadcast({ warmupCap: 1 })
     await startBroadcast(fixture.workspaceId, broadcast.id)
     await fixture.run(broadcast.id)
-    await db.broadcast.update({
-      where: { id: broadcast.id },
-      data: { links: ["https://example.com/earlier", "https://example.com/list"] },
-    })
+    await db
+      .update(broadcasts)
+      .set({ links: ["https://example.com/earlier", "https://example.com/list"] })
+      .where(eq(broadcasts.id, broadcast.id))
 
     await extendBroadcast({
       workspaceId: fixture.workspaceId,

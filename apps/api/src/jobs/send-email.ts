@@ -1,3 +1,4 @@
+import type { Transaction } from "@chute/database"
 import {
   markMessageFailed,
   markMessageSent,
@@ -12,7 +13,8 @@ import {
   isRetryable,
 } from "@underpin/email"
 import { SECOND_MS } from "@underpin/utils"
-import { fromPrisma } from "pg-boss"
+import { sql } from "drizzle-orm"
+import { fromDrizzle } from "pg-boss"
 import { z } from "zod"
 import { type CopyLinks, fillClickUrls } from "../lib/click-links"
 import {
@@ -20,13 +22,7 @@ import {
   STREAM_TRANSPORTS,
   type StreamTransports,
 } from "../lib/email-transport"
-import {
-  defineJob,
-  enqueue,
-  type JobDefinition,
-  type JobRun,
-  type QueueTransaction,
-} from "../lib/jobs"
+import { defineJob, enqueue, type JobDefinition, type JobRun } from "../lib/jobs"
 import {
   fillUnsubscribeUrl,
   getMessageUnsubscribeLink,
@@ -219,6 +215,6 @@ const sendEmailJob = defineJob(
 )
 
 /** Queues the send of a stored message, inside the transaction that stored it. */
-export async function enqueueSendEmail(transaction: QueueTransaction, messageId: string) {
-  return await enqueue(sendEmailJob, { messageId }, { db: fromPrisma(transaction) })
+export async function enqueueSendEmail(transaction: Transaction, messageId: string) {
+  return await enqueue(sendEmailJob, { messageId }, { db: fromDrizzle(transaction, sql) })
 }

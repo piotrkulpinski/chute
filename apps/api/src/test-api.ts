@@ -1,6 +1,8 @@
 import type { ApiKeyScope } from "@chute/core/api-keys"
 import { db } from "@chute/database"
 import { createApiKey } from "@chute/database/api-keys"
+import { users } from "@chute/database/schema"
+import { eq } from "drizzle-orm"
 import { app } from "./app"
 import { env } from "./env"
 
@@ -89,7 +91,7 @@ export async function signUpTestPerson({ twoFactor = true }: TestPersonOptions =
   const cookie = getCookieHeader(response)
 
   // Stands in for a finished setup: the setup's own test runs it through the real routes.
-  if (twoFactor) await db.user.update({ where: { id: user.id }, data: { twoFactorEnabled: true } })
+  if (twoFactor) await db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, user.id))
 
   return {
     response,
@@ -98,7 +100,7 @@ export async function signUpTestPerson({ twoFactor = true }: TestPersonOptions =
     password: PASSWORD,
     cookie,
     [Symbol.asyncDispose]: async () => {
-      await db.user.deleteMany({ where: { email } })
+      await db.delete(users).where(eq(users.email, email))
     },
   }
 }

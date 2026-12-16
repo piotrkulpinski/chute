@@ -1,5 +1,7 @@
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import { contacts, subscriptions, topics } from "@chute/database/schema"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
+import { and, eq } from "drizzle-orm"
 import { app } from "./app"
 import { createPreferencesToken, createUnsubscribeToken } from "./lib/link-tokens"
 import { createSubscribeClient } from "./test-subscribe"
@@ -27,18 +29,28 @@ export async function createPublicClient() {
   const { workspaceId, publicDomain } = client
 
   const [newsletter, report] = await Promise.all([
-    db.topic.findFirstOrThrow({ where: { workspaceId, key: "newsletter" } }),
-    db.topic.findFirstOrThrow({ where: { workspaceId, key: "weekly-report" } }),
+    db
+      .select()
+      .from(topics)
+      .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
+      .limit(1)
+      .then(requireRow),
+    db
+      .select()
+      .from(topics)
+      .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "weekly-report")))
+      .limit(1)
+      .then(requireRow),
   ])
-  const contact = await db.contact.create({ data: { workspaceId, email: EMAIL } })
-  await db.subscription.create({
-    data: {
-      workspaceId,
-      contactId: contact.id,
-      topicId: newsletter.id,
-      status: "subscribed",
-      source: "api",
-    },
+  const contact = requireRow(
+    await db.insert(contacts).values({ workspaceId, email: EMAIL }).returning(),
+  )
+  await db.insert(subscriptions).values({
+    workspaceId,
+    contactId: contact.id,
+    topicId: newsletter.id,
+    status: "subscribed",
+    source: "api",
   })
 
   const storedSecret = await findWorkspaceTokenSecret(workspaceId)
@@ -70,9 +82,12 @@ export async function createPublicClient() {
 
   /** The contact's row for a topic, or null. */
   async function findSubscription(topicId: string) {
-    return await db.subscription.findUnique({
-      where: { contactId_topicId: { contactId: contact.id, topicId } },
-    })
+    const [subscription] = await db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.contactId, contact.id), eq(subscriptions.topicId, topicId)))
+      .limit(1)
+    return subscription ?? null
   }
 
   return {

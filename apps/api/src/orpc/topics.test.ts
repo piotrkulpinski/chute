@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import {
+  contacts as contactTable,
+  subscriptions,
+  suppressions,
+  topics,
+  workspaces,
+} from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { app } from "../app"
 import { createTestKey, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
@@ -49,7 +57,7 @@ describe.skipIf(skipWithoutPostgres)("topics", () => {
     const created = await client.send("POST", "/topics", { ...NEWSLETTER, defaultSubscribed: true })
 
     expect(created.status).toBe(400)
-    expect(await db.topic.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(topics, eq(topics.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("refuses a key that breaks the rule and a key the workspace already has", async () => {
@@ -126,9 +134,12 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
   test("answers 404 for a contact of another workspace", async () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
-    const contact = await db.contact.create({
-      data: { workspaceId: other.workspace.id, email: "reader@example.com" },
-    })
+    const contact = requireRow(
+      await db
+        .insert(contactTable)
+        .values({ workspaceId: other.workspace.id, email: "reader@example.com" })
+        .returning(),
+    )
 
     const listed = await client.send("GET", `/contacts/${contact.id}/subscriptions`)
 
@@ -138,9 +149,9 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
   test("refuses an unknown topic and changes nothing", async () => {
     await using client = await createClient()
     await client.send("POST", "/topics", NEWSLETTER)
-    await db.contact.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com" },
-    })
+    await db
+      .insert(contactTable)
+      .values({ workspaceId: client.workspace.id, email: "reader@example.com" })
 
     const changed = await client.send("PATCH", "/contacts/reader@example.com/subscriptions", {
       subscriptions: [
@@ -150,32 +161,36 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     })
 
     expect(changed.status).toBe(400)
-    expect(await db.subscription.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(subscriptions, eq(subscriptions.workspaceId, client.workspace.id))).toBe(
+      0,
+    )
   })
 
   for (const status of ["complained", "unsubscribed"] as const) {
     test(`refuses to subscribe a contact who ${status}`, async () => {
       await using client = await createClient()
       await client.send("POST", "/topics", NEWSLETTER)
-      await db.contact.create({
-        data: { workspaceId: client.workspace.id, email: "reader@example.com", status },
-      })
+      await db
+        .insert(contactTable)
+        .values({ workspaceId: client.workspace.id, email: "reader@example.com", status })
 
       const changed = await client.send("PATCH", "/contacts/reader@example.com/subscriptions", {
         subscriptions: [{ topic: "newsletter", status: "subscribed" }],
       })
 
       expect(changed.status).toBe(409)
-      expect(await db.subscription.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+      expect(
+        await db.$count(subscriptions, eq(subscriptions.workspaceId, client.workspace.id)),
+      ).toBe(0)
     })
   }
 
   test("refuses a topic named twice", async () => {
     await using client = await createClient()
     await client.send("POST", "/topics", NEWSLETTER)
-    await db.contact.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com" },
-    })
+    await db
+      .insert(contactTable)
+      .values({ workspaceId: client.workspace.id, email: "reader@example.com" })
 
     const changed = await client.send("PATCH", "/contacts/reader@example.com/subscriptions", {
       subscriptions: [
@@ -191,9 +206,9 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     await using client = await createClient()
     await client.send("POST", "/topics", NEWSLETTER)
     await client.send("POST", "/topics", WEEKLY_REPORT)
-    await db.contact.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com" },
-    })
+    await db
+      .insert(contactTable)
+      .values({ workspaceId: client.workspace.id, email: "reader@example.com" })
     const path = "/contacts/reader@example.com/subscriptions"
 
     const before = await client.send<{ data: SubscriptionBody[] }>("GET", path)
@@ -243,7 +258,7 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
       ["weekly-report", null, true],
     ])
     expect(unknownId.status).toBe(404)
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("creates the contact of an address the first time a choice is set", async () => {
@@ -264,7 +279,10 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
       ["unsubscribed", false],
     ])
     expect(unknownId.status).toBe(404)
-    const contacts = await db.contact.findMany({ where: { workspaceId: client.workspace.id } })
+    const contacts = await db
+      .select()
+      .from(contactTable)
+      .where(eq(contactTable.workspaceId, client.workspace.id))
     expect(contacts).toMatchObject([
       { email: "reader@example.com", status: "active", source: "api" },
     ])
@@ -273,8 +291,10 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
   test("creates a suppressed address as complained and refuses to subscribe it", async () => {
     await using client = await createClient()
     await client.send("POST", "/topics", WEEKLY_REPORT)
-    await db.suppression.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com", reason: "complaint" },
+    await db.insert(suppressions).values({
+      workspaceId: client.workspace.id,
+      email: "reader@example.com",
+      reason: "complaint",
     })
 
     const changed = await client.send("PATCH", "/contacts/reader@example.com/subscriptions", {
@@ -282,15 +302,21 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     })
 
     expect(changed.status).toBe(409)
-    const contact = await db.contact.findFirst({ where: { workspaceId: client.workspace.id } })
+    const [contact] = await db
+      .select()
+      .from(contactTable)
+      .where(eq(contactTable.workspaceId, client.workspace.id))
+      .limit(1)
     expect(contact?.status).toBe("complained")
   })
 
   test("reads a complained address without a contact as off, and creates none", async () => {
     await using client = await createClient()
     await client.send("POST", "/topics", WEEKLY_REPORT)
-    await db.suppression.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com", reason: "complaint" },
+    await db.insert(suppressions).values({
+      workspaceId: client.workspace.id,
+      email: "reader@example.com",
+      reason: "complaint",
     })
 
     const listed = await client.send<{ data: SubscriptionBody[] }>(
@@ -301,15 +327,15 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     expect(listed.body.data.map(entry => [entry.status, entry.isSubscribed])).toEqual([
       [null, false],
     ])
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("subscribes a bounced contact, since a bounce is no opt-out", async () => {
     await using client = await createClient()
     await client.send("POST", "/topics", WEEKLY_REPORT)
-    await db.suppression.create({
-      data: { workspaceId: client.workspace.id, email: "reader@example.com", reason: "bounce" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: client.workspace.id, email: "reader@example.com", reason: "bounce" })
 
     const changed = await client.send<{ data: SubscriptionBody[] }>(
       "PATCH",
@@ -321,7 +347,11 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     expect(changed.body.data.map(entry => [entry.status, entry.isSubscribed])).toEqual([
       ["subscribed", true],
     ])
-    const contact = await db.contact.findFirst({ where: { workspaceId: client.workspace.id } })
+    const [contact] = await db
+      .select()
+      .from(contactTable)
+      .where(eq(contactTable.workspaceId, client.workspace.id))
+      .limit(1)
     expect(contact?.status).toBe("bounced")
   })
 
@@ -333,7 +363,7 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
     })
 
     expect(changed.status).toBe(400)
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, client.workspace.id))).toBe(0)
   })
 })
 
@@ -344,7 +374,7 @@ describe.skipIf(skipWithoutPostgres)("preferences URL", () => {
     const created = await client.send("POST", "/contacts/reader@example.com/preferences-url")
 
     expect(created.status).toBe(400)
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("answers 403 to a key without the contacts scope", async () => {
@@ -364,7 +394,7 @@ describe.skipIf(skipWithoutPostgres)("preferences URL", () => {
   test("signs a link to the preferences page, creating the contact of a new address", async () => {
     await using client = await createClient()
     const publicDomain = `${client.workspace.slug}.news.example.com`
-    await db.workspace.update({ where: { id: client.workspace.id }, data: { publicDomain } })
+    await db.update(workspaces).set({ publicDomain }).where(eq(workspaces.id, client.workspace.id))
     await client.send("POST", "/topics", WEEKLY_REPORT)
 
     const first = await client.send<{ url: string }>(
@@ -381,7 +411,7 @@ describe.skipIf(skipWithoutPostgres)("preferences URL", () => {
     expect(first.body.url).toStartWith(`https://${publicDomain}/preferences/`)
     expect(second.body.url).toBe(first.body.url)
     expect(unknownId.status).toBe(404)
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(1)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, client.workspace.id))).toBe(1)
 
     const page = await app.request(first.body.url)
     expect(page.status).toBe(200)

@@ -1,4 +1,5 @@
 import { findBroadcastClick, recordBroadcastClick } from "@chute/database/broadcast-results"
+import { redactQueryError } from "@chute/database/errors"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { createClickToken, verifyClickToken } from "./link-tokens"
 
@@ -85,7 +86,7 @@ export async function followClickLink(workspaceId: string, token: string, isReco
     try {
       await recordBroadcastClick(click)
     } catch (error) {
-      console.error(`The click on ${target.messageId} was not recorded`, error)
+      console.error(`The click on ${target.messageId} was not recorded`, redactQueryError(error))
     }
   }
 

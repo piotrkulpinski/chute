@@ -26,18 +26,18 @@ apps/
   web/ *        Vite and React SPA, the web app
 packages/
   core/         Domain logic every surface shares
-  database/ *   Prisma client, schema models, migrations
+  database/ *   Drizzle queries, schema, migrations
   layouts/      React Email layout per workspace
   tsconfig/     The TypeScript base every workspace extends, from `@underpin/config`
 ```
 
 ## Tech stack
 
-Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 17 with Prisma 7 and `@prisma/adapter-pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
+Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 17 with Drizzle ORM and `pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
 
 ## Commands
 
-`bun run check-types`, `bun run lint`, `bun run format`, `bun test`, `bun run lint:checks` (the `underpin-checks` in `underpin.config.ts`), `bun run lint:knip` (unused files, exports and dependencies). Database: `db:generate` (runs on install), `db:migrate` (create and apply a migration in dev), `db:deploy` (apply committed migrations), `db:seed` (a local workspace, an API key with its token printed once, and the demo account), `db:seed:demo` (recreates the demo account `demo@example.com` with password `demo1234` and prints a current two-factor code), `db:seed:messages` (90 days of made-up mail for the overview and the messages log), `db:studio`.
+`bun run check-types`, `bun run lint`, `bun run format`, `bun test`, `bun run lint:checks` (the `underpin-checks` in `underpin.config.ts`), `bun run lint:knip` (unused files, exports and dependencies). Database: `db:generate` (write a migration from schema changes), `db:migrate` (create and apply a migration in dev), `db:deploy` (apply committed migrations), `db:seed` (a local workspace, an API key with its token printed once, and the demo account), `db:seed:demo` (recreates the demo account `demo@example.com` with password `demo1234` and prints a current two-factor code), `db:seed:messages` (90 days of made-up mail for the overview and the messages log), `db:studio`.
 
 ## Running the app
 
@@ -59,7 +59,7 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. The rules below are what a tool cannot see. When a file you touch breaks one, fix the file rather than matching it.
 
-- **Declarations**: `function` for anything with a name, an arrow only as an inline callback. Named exports only. The sole `export default`s are the tool configs (Vite, Prisma, Oxlint, Oxfmt, Knip, `underpin-checks`).
+- **Declarations**: `function` for anything with a name, an arrow only as an inline callback. Named exports only. The sole `export default`s are the tool configs (Vite, Drizzle Kit, Oxlint, Oxfmt, Knip, `underpin-checks`).
 - **Types**: `interface` for an object shape, `type` for unions, intersections and mapped types. `T[]`, never `Array<T>`. No `any`: take `unknown` and narrow. Props are an `interface` named `<Component>Props` right above the component.
 - **Names**: full words (`error`, `response`, `context`, `options`, `index`), never `err`, `res`, `ctx`. A module-level constant is `SCREAMING_SNAKE`. A function is `camelCase` with a verb: `get*` always returns a value, `find*` may return nothing, `is*` and `has*` return a boolean, `format*` returns a string, `parse*` turns a string into a value.
 - **Defaults**: `??`, not `||`, unless an empty string or zero must fall back too. Then write a one-line comment saying so above the disable.

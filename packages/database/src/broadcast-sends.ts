@@ -1,8 +1,23 @@
 import { isSubscribed } from "@chute/core/topics"
 import { chunk, MINUTE_MS } from "@underpin/utils"
+import {
+  and,
+  count,
+  eq,
+  exists,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm"
 import { getMatchedEmails } from "./blocks"
-import { Prisma } from "./generated/client/client"
 import { db } from "./index"
+import { broadcasts, contacts, messages, subscriptions, suppressions } from "./schema"
+import { matchesAnyText } from "./search"
 import { getSegmentOrderSql } from "./segments"
 
 /**
@@ -69,15 +84,6 @@ interface FreezeBroadcastOptions {
   now?: Date
 }
 
-interface AudienceRow {
-  id: string
-  email: string
-  status: string
-  subscription: "subscribed" | "unsubscribed" | null
-  suppressed: boolean
-  frozen: boolean
-}
-
 /**
  * The most attempts one copy gets: the first and six retries, a minute apart and doubling, about
  * an hour in all, like a transactional send.
@@ -100,9 +106,6 @@ const BLOCK_CHUNK_SIZE = 1000
 // Rows per insert, well under Postgres's limit of 65,535 bound values in one statement.
 const INSERT_CHUNK_SIZE = 1000
 
-// A freeze of a large list inserts tens of thousands of rows in one transaction.
-const FREEZE_TIMEOUT_MS = 5 * MINUTE_MS
-
 /** The dedupe key of a recipient's copy of a broadcast. */
 export function getBroadcastDedupeKey(broadcastId: string, contactId: string) {
   return `broadcast:${broadcastId}:${contactId}`
@@ -116,28 +119,40 @@ async function listAudience({
   segmentContactIds,
 }: BroadcastAudienceOptions) {
   const scope = segmentContactIds
-    ? Prisma.sql`"Contact"."id" = ANY(${[...segmentContactIds]})`
-    : Prisma.sql`EXISTS (
-        SELECT 1 FROM "Subscription" WHERE "Subscription"."contactId" = "Contact"."id"
-        AND "Subscription"."topicId" = ${topic.id} AND "Subscription"."status" = 'subscribed'
-      )`
+    ? matchesAnyText(contacts.id, segmentContactIds)
+    : eq(subscriptions.status, "subscribed")
 
-  const rows = await db.$queryRaw<AudienceRow[]>`
-    SELECT "Contact"."id", "Contact"."email", "Contact"."status"::text AS status,
-      (SELECT "Subscription"."status"::text FROM "Subscription"
-        WHERE "Subscription"."contactId" = "Contact"."id" AND "Subscription"."topicId" = ${topic.id}
-      ) AS subscription,
-      EXISTS (
-        SELECT 1 FROM "Suppression" WHERE "Suppression"."email" = "Contact"."email"
-        AND ("Suppression"."workspaceId" = ${workspaceId} OR "Suppression"."workspaceId" IS NULL)
-      ) AS suppressed,
-      EXISTS (
-        SELECT 1 FROM "Message" WHERE "Message"."broadcastId" = ${broadcastId}
-        AND "Message"."contactId" = "Contact"."id"
-      ) AS frozen
-    FROM "Contact"
-    WHERE "Contact"."workspaceId" = ${workspaceId} AND ${scope}
-    ORDER BY ${getSegmentOrderSql(null)}`
+  const rows = await db
+    .select({
+      id: contacts.id,
+      email: contacts.email,
+      status: contacts.status,
+      subscription: subscriptions.status,
+      suppressed: exists(
+        db
+          .select({ id: suppressions.id })
+          .from(suppressions)
+          .where(
+            and(
+              eq(suppressions.email, contacts.email),
+              or(eq(suppressions.workspaceId, workspaceId), isNull(suppressions.workspaceId)),
+            ),
+          ),
+      ).mapWith(Boolean),
+      frozen: exists(
+        db
+          .select({ id: messages.id })
+          .from(messages)
+          .where(and(eq(messages.broadcastId, broadcastId), eq(messages.contactId, contacts.id))),
+      ).mapWith(Boolean),
+    })
+    .from(contacts)
+    .leftJoin(
+      subscriptions,
+      and(eq(subscriptions.contactId, contacts.id), eq(subscriptions.topicId, topic.id)),
+    )
+    .where(and(eq(contacts.workspaceId, workspaceId), scope))
+    .orderBy(getSegmentOrderSql(null))
 
   if (!segmentContactIds) return rows
 
@@ -156,6 +171,24 @@ async function getBlockedEmails(emails: readonly string[]) {
   return blocked
 }
 
+function findExclusion(
+  row: Awaited<ReturnType<typeof listAudience>>[number],
+  defaultSubscribed: boolean,
+  blocked: ReadonlySet<string>,
+): RecipientExclusion | undefined {
+  if (row.status !== "active") return "notActive"
+
+  const subscribed = isSubscribed({
+    defaultSubscribed,
+    status: row.subscription ?? undefined,
+    contactStatus: row.status,
+  })
+  if (!subscribed) return "notSubscribed"
+  if (row.suppressed) return "suppressed"
+  if (blocked.has(row.email)) return "blocked"
+  return
+}
+
 /**
  * Who a broadcast reaches now: its audience, less every contact that already holds a copy, is
  * not `active`, not subscribed to the topic, suppressed in the workspace or account-wide, or
@@ -168,7 +201,7 @@ export async function planBroadcastRecipients(
 ): Promise<BroadcastRecipientPlan> {
   const [allRows, stored] = await Promise.all([
     listAudience(options),
-    db.message.count({ where: { broadcastId: options.broadcastId } }),
+    db.$count(messages, eq(messages.broadcastId, options.broadcastId)),
   ])
   const rows = allRows.filter(row => !row.frozen)
   const blocked = await getBlockedEmails(rows.map(row => row.email))
@@ -199,43 +232,28 @@ export async function planBroadcastRecipients(
   }
 }
 
-function findExclusion(
-  row: AudienceRow,
-  defaultSubscribed: boolean,
-  blocked: ReadonlySet<string>,
-): RecipientExclusion | undefined {
-  if (row.status !== "active") return "notActive"
-
-  const subscribed = isSubscribed({
-    defaultSubscribed,
-    status: row.subscription ?? undefined,
-    contactStatus: row.status,
-  })
-  if (!subscribed) return "notSubscribed"
-  if (row.suppressed) return "suppressed"
-  if (blocked.has(row.email)) return "blocked"
+function buildDueBroadcastFilter(now: Date) {
+  return or(
+    eq(broadcasts.status, "approved"),
+    and(eq(broadcasts.status, "scheduled"), lte(broadcasts.scheduledAt, now)),
+  )
 }
 
-/**
- * The broadcasts due to start: approved to send at once, or scheduled for a time that came. The
- * sender's tick freezes each one.
- */
+/** The sender's tick freezes approved broadcasts and those whose scheduled time has come. */
 export async function listDueBroadcasts(now = new Date()) {
-  return await db.broadcast.findMany({
-    where: {
-      OR: [{ status: "approved" }, { status: "scheduled", scheduledAt: { lte: now } }],
-    },
-    select: { id: true, workspaceId: true },
-    orderBy: [{ scheduledAt: "asc" }, { createdAt: "asc" }],
-  })
+  return await db
+    .select({ id: broadcasts.id, workspaceId: broadcasts.workspaceId })
+    .from(broadcasts)
+    .where(buildDueBroadcastFilter(now))
+    .orderBy(broadcasts.scheduledAt, broadcasts.createdAt)
 }
 
 /** The broadcasts whose copies are going out. */
 export async function listSendingBroadcasts() {
-  return await db.broadcast.findMany({
-    where: { status: "sending" },
-    select: { id: true, workspaceId: true },
-  })
+  return await db
+    .select({ id: broadcasts.id, workspaceId: broadcasts.workspaceId })
+    .from(broadcasts)
+    .where(eq(broadcasts.status, "sending"))
 }
 
 /**
@@ -257,21 +275,33 @@ export async function freezeBroadcast({
   recipients,
   now = new Date(),
 }: FreezeBroadcastOptions) {
-  return await db.$transaction(
-    async transaction => {
-      const { count } = await transaction.broadcast.updateMany({
-        where: {
-          id,
-          workspaceId,
-          OR: [{ status: "approved" }, { status: "scheduled", scheduledAt: { lte: now } }],
-        },
-        data: { status: "sending", statusReason: null, html, text, links: [...links] },
+  return await db.transaction(async transaction => {
+    // A large list inserts tens of thousands of copies in this transaction.
+    await transaction.execute(sql`SET LOCAL transaction_timeout = '5min'`)
+    const { rowCount } = await transaction
+      .update(broadcasts)
+      .set({
+        status: "sending",
+        statusReason: null,
+        html,
+        text,
+        links: [...links],
+        startedAt: sql`coalesce(${broadcasts.startedAt}, ${now})`,
       })
-      if (count === 0) return false
+      .where(
+        and(
+          eq(broadcasts.id, id),
+          eq(broadcasts.workspaceId, workspaceId),
+          buildDueBroadcastFilter(now),
+        ),
+      )
+    if (!rowCount) return false
 
-      for (const batch of chunk(recipients, INSERT_CHUNK_SIZE)) {
-        await transaction.message.createMany({
-          data: batch.map(recipient => ({
+    for (const batch of chunk(recipients, INSERT_CHUNK_SIZE)) {
+      await transaction
+        .insert(messages)
+        .values(
+          batch.map(recipient => ({
             workspaceId,
             stream: "marketing" as const,
             to: recipient.email,
@@ -283,20 +313,19 @@ export async function freezeBroadcast({
             topicId,
             broadcastId: id,
           })),
-          skipDuplicates: true,
-        })
-      }
+        )
+        .onConflictDoNothing({ target: [messages.workspaceId, messages.dedupeKey] })
+    }
 
-      // A later cohort keeps the first start, and the count covers every cohort.
-      await transaction.$executeRaw`
-        UPDATE "Broadcast" SET "startedAt" = COALESCE("startedAt", ${now}),
-          "recipientCount" = (SELECT count(*) FROM "Message" WHERE "broadcastId" = ${id})
-        WHERE "id" = ${id}`
-
-      return true
-    },
-    { timeout: FREEZE_TIMEOUT_MS },
-  )
+    // An extension counts all cohorts, including earlier copies that could not be sent.
+    await transaction
+      .update(broadcasts)
+      .set({
+        recipientCount: transaction.$count(messages, eq(messages.broadcastId, id)),
+      })
+      .where(eq(broadcasts.id, id))
+    return true
+  })
 }
 
 /** The wait before a copy's next attempt, after `attempts` tries: a minute, doubling. */
@@ -304,11 +333,12 @@ export function getBroadcastRetryDelay(attempts: number) {
   return RETRY_DELAY_MS * 2 ** Math.max(0, attempts - 1)
 }
 
-/** The SQL condition a queued copy meets once its next attempt is due. */
-function getDueSql(now: Date) {
-  return Prisma.sql`("attempts" = 0 OR ("statusReason" IS NOT NULL AND "updatedAt" +
-    (${RETRY_DELAY_MS} * power(2, "attempts" - 1)) * interval '1 millisecond' <= ${now}))`
+function buildQueuedCopiesFilter(broadcastId: string) {
+  return and(eq(messages.broadcastId, broadcastId), eq(messages.status, "queued"))
 }
+
+const RETRY_AT = sql`${messages.updatedAt} +
+    (${RETRY_DELAY_MS} * power(2, ${messages.attempts} - 1)) * interval '1 millisecond'`
 
 /**
  * The next queued copies of a broadcast whose attempt is due: those never tried, and those whose
@@ -320,24 +350,32 @@ export async function listDueBroadcastMessageIds(
   limit: number,
   now = new Date(),
 ) {
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Message"
-    WHERE "broadcastId" = ${broadcastId} AND "status" = 'queued' AND ${getDueSql(now)}
-    ORDER BY "attempts", "id"
-    LIMIT ${limit}`
-
+  const rows = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        buildQueuedCopiesFilter(broadcastId),
+        or(eq(messages.attempts, 0), and(isNotNull(messages.statusReason), lte(RETRY_AT, now))),
+      ),
+    )
+    .orderBy(messages.attempts, messages.id)
+    .limit(limit)
   return rows.map(row => row.id)
 }
 
 /** When the next of the broadcast's copies that wait for a retry is due, or undefined for none. */
 export async function findNextBroadcastRetryAt(broadcastId: string) {
-  const [row] = await db.$queryRaw<{ dueAt: Date | null }[]>`
-    SELECT min("updatedAt" + (${RETRY_DELAY_MS} * power(2, "attempts" - 1)) * interval '1 millisecond')
-      AS "dueAt"
-    FROM "Message"
-    WHERE "broadcastId" = ${broadcastId} AND "status" = 'queued' AND "attempts" > 0
-      AND "statusReason" IS NOT NULL`
-
+  const [row] = await db
+    .select({ dueAt: sql`min(${RETRY_AT})`.mapWith(messages.updatedAt) })
+    .from(messages)
+    .where(
+      and(
+        buildQueuedCopiesFilter(broadcastId),
+        gt(messages.attempts, 0),
+        isNotNull(messages.statusReason),
+      ),
+    )
   return row?.dueAt ?? undefined
 }
 
@@ -347,18 +385,18 @@ export async function findNextBroadcastRetryAt(broadcastId: string) {
  * for SES. SES may have taken it, so it is never sent again.
  */
 export async function failStaleBroadcastAttempts(broadcastId: string, now = new Date()) {
-  const { count } = await db.message.updateMany({
-    where: {
-      broadcastId,
-      status: "queued",
-      attempts: { gt: 0 },
-      statusReason: null,
-      updatedAt: { lt: new Date(now.getTime() - BROADCAST_STALE_ATTEMPT_MS) },
-    },
-    data: { status: "failed", statusReason: UNCONFIRMED_SEND_REASON },
-  })
-
-  return count
+  const { rowCount } = await db
+    .update(messages)
+    .set({ status: "failed", statusReason: UNCONFIRMED_SEND_REASON })
+    .where(
+      and(
+        buildQueuedCopiesFilter(broadcastId),
+        gt(messages.attempts, 0),
+        isNull(messages.statusReason),
+        lt(messages.updatedAt, new Date(now.getTime() - BROADCAST_STALE_ATTEMPT_MS)),
+      ),
+    )
+  return rowCount ?? 0
 }
 
 /**
@@ -366,10 +404,10 @@ export async function failStaleBroadcastAttempts(broadcastId: string, now = new 
  * back. A copy on its first attempt is due again at once, so a resumed send takes it first.
  */
 export async function releaseBroadcastMessage(id: string, reason: string) {
-  await db.message.updateMany({
-    where: { id, status: "queued", attempts: { gt: 0 } },
-    data: { attempts: { decrement: 1 }, statusReason: reason },
-  })
+  await db
+    .update(messages)
+    .set({ attempts: sql`${messages.attempts} - 1`, statusReason: reason })
+    .where(and(eq(messages.id, id), eq(messages.status, "queued"), gt(messages.attempts, 0)))
 }
 
 /**
@@ -377,22 +415,28 @@ export async function releaseBroadcastMessage(id: string, reason: string) {
  * The check and the move are one statement, so a copy queued in between keeps it sending.
  */
 export async function finishBroadcast(broadcastId: string, now = new Date()) {
-  const count = await db.$executeRaw`
-    UPDATE "Broadcast" SET "status" = 'sent', "sentAt" = ${now}, "updatedAt" = ${now}
-    WHERE "id" = ${broadcastId} AND "status" = 'sending' AND NOT EXISTS (
-      SELECT 1 FROM "Message" WHERE "broadcastId" = ${broadcastId} AND "status" = 'queued'
-    )`
-
-  return count > 0
+  const { rowCount } = await db
+    .update(broadcasts)
+    .set({ status: "sent", sentAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(broadcasts.id, broadcastId),
+        eq(broadcasts.status, "sending"),
+        notExists(
+          db.select({ id: messages.id }).from(messages).where(buildQueuedCopiesFilter(broadcastId)),
+        ),
+      ),
+    )
+  return rowCount === 1
 }
 
 /** How many of a broadcast's copies stand in each status. */
 export async function countBroadcastMessages(broadcastId: string) {
-  const rows = await db.message.groupBy({
-    by: ["status"],
-    where: { broadcastId },
-    _count: { _all: true },
-  })
+  const rows = await db
+    .select({ status: messages.status, total: count() })
+    .from(messages)
+    .where(eq(messages.broadcastId, broadcastId))
+    .groupBy(messages.status)
 
-  return Object.fromEntries(rows.map(row => [row.status, row._count._all]))
+  return Object.fromEntries(rows.map(row => [row.status, row.total]))
 }

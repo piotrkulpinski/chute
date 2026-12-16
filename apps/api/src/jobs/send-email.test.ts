@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
 import { createTransactionalMessage } from "@chute/database/messages"
+import { contacts, messages, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace, findRejection } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import type { EmailTransport } from "@underpin/email"
-import { fromPrisma } from "pg-boss"
+import { and, eq, sql } from "drizzle-orm"
+import { fromDrizzle } from "pg-boss"
 import { STREAM_OFF_REASONS } from "../lib/email-transport"
 import { createFakeSesTransport, PERMANENT_FAILURE, TRANSIENT_FAILURE } from "../lib/fake-ses"
 import { defineJob, enqueue, type JobDefinition } from "../lib/jobs"
@@ -32,7 +34,7 @@ const QUEUE_TIMEOUT_MS = 15_000
 const FAST_RETRY = { retryLimit: 1, retryDelay: 0, retryBackoff: false, expireInSeconds: 60 }
 
 async function getMessage(id: string) {
-  return await db.message.findUniqueOrThrow({ where: { id } })
+  return requireRow(await db.select().from(messages).where(eq(messages.id, id)).limit(1))
 }
 
 /**
@@ -49,7 +51,7 @@ async function createQueuedMessage(workspaceId: string, job?: SendEmailJob) {
     html: "<p>Reset</p>",
     text: "Reset",
     enqueue: async (transaction, messageId) => {
-      if (job) await enqueue(job, { messageId }, { db: fromPrisma(transaction) })
+      if (job) await enqueue(job, { messageId }, { db: fromDrizzle(transaction, sql) })
     },
   })
 
@@ -224,9 +226,18 @@ describe.skipIf(skipWithoutPostgres)("sendMessage for a topic", () => {
 
     await sendMessage(id, RETRY, TRANSPORTS)
 
-    const contact = await db.contact.findFirstOrThrow({
-      where: { workspaceId: client.workspaceId, email: "new-reader@example.com" },
-    })
+    const contact = requireRow(
+      await db
+        .select()
+        .from(contacts)
+        .where(
+          and(
+            eq(contacts.workspaceId, client.workspaceId),
+            eq(contacts.email, "new-reader@example.com"),
+          ),
+        )
+        .limit(1),
+    )
     expect(contact).toMatchObject({ status: "active", source: "send" })
     expect(await getMessage(id)).toMatchObject({ status: "sent", contactId: contact.id })
     expect(transport.sent[0]?.message.headers?.["List-Unsubscribe"]).toBeString()
@@ -235,7 +246,7 @@ describe.skipIf(skipWithoutPostgres)("sendMessage for a topic", () => {
   test("never sends to a contact deleted after the send was stored, nor brings it back", async () => {
     await using client = await createPublicClient()
     const { id } = await createTopicMessage(client)
-    await db.contact.delete({ where: { id: client.contact.id } })
+    await db.delete(contacts).where(eq(contacts.id, client.contact.id))
 
     await sendMessage(id, RETRY, TRANSPORTS)
 
@@ -244,13 +255,16 @@ describe.skipIf(skipWithoutPostgres)("sendMessage for a topic", () => {
       status: "failed",
       statusReason: "The contact was deleted before the send.",
     })
-    expect(await db.contact.count({ where: { workspaceId: client.workspaceId } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspaceId))).toBe(0)
   })
 
   test("marks the send failed when the workspace lost its public domain", async () => {
     await using client = await createPublicClient()
     const { id } = await createTopicMessage(client)
-    await db.workspace.update({ where: { id: client.workspaceId }, data: { publicDomain: null } })
+    await db
+      .update(workspaces)
+      .set({ publicDomain: null })
+      .where(eq(workspaces.id, client.workspaceId))
 
     await sendMessage(id, RETRY, TRANSPORTS)
 
@@ -274,7 +288,7 @@ describe.skipIf(skipWithoutPostgres)("sendMessage for a topic", () => {
 
 /** Moves a stored message to the marketing stream, as a broadcast would store it. */
 async function moveToMarketing(id: string) {
-  await db.message.update({ where: { id }, data: { stream: "marketing" } })
+  await db.update(messages).set({ stream: "marketing" }).where(eq(messages.id, id))
 }
 
 describe.skipIf(skipWithoutPostgres)("sendMessage by stream", () => {
@@ -320,7 +334,10 @@ describe.skipIf(skipWithoutPostgres)("sendMessage by stream", () => {
   test("links a marketing message's unsubscribe to the marketing domain", async () => {
     await using client = await createPublicClient()
     const marketingDomain = `marketing-${client.publicDomain}`
-    await db.workspace.update({ where: { id: client.workspaceId }, data: { marketingDomain } })
+    await db
+      .update(workspaces)
+      .set({ marketingDomain })
+      .where(eq(workspaces.id, client.workspaceId))
     const { id } = await createTopicMessage(client)
     await moveToMarketing(id)
 

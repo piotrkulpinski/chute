@@ -7,20 +7,20 @@ import {
 import { normalizeEmail } from "@chute/core/email"
 import { hasOptedOut, isSubscribed } from "@chute/core/topics"
 import { DAY_MS, HOUR_MS } from "@underpin/utils"
+import { and, eq, exists, gte, inArray, isNull, lt, notExists } from "drizzle-orm"
 import { isBlocked } from "./blocks"
 import { listContactProperties } from "./contact-properties"
 import {
   type Contact,
-  CONTACT_SELECT,
   type ContactInput,
   lockContactByEmail,
   type StoredContact,
   toContact,
 } from "./contacts"
+import type { ContactStatus } from "./enums"
 import { isUniqueViolation } from "./errors"
-import { Prisma } from "./generated/client/client"
-import type { ContactStatus } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { db, requireRow, type Transaction } from "./index"
+import { consents, contacts, subscriptions, topics as topicTable } from "./schema"
 import { findSuppression } from "./suppression-checks"
 import { getSubscriptionChanges, writeSubscriptions } from "./topics"
 
@@ -132,16 +132,18 @@ async function isUnderEmailLimit(
   now: Date,
 ) {
   const longest = Math.max(...EMAIL_LIMITS.map(limit => limit.windowMs))
-  const emailed = await transaction.consent.findMany({
-    where: {
-      workspaceId,
-      email,
-      method: "double_opt_in",
-      confirmedAt: null,
-      emailedAt: { gte: new Date(now.getTime() - longest) },
-    },
-    select: { emailedAt: true },
-  })
+  const emailed = await transaction
+    .select({ emailedAt: consents.emailedAt })
+    .from(consents)
+    .where(
+      and(
+        eq(consents.workspaceId, workspaceId),
+        eq(consents.email, email),
+        eq(consents.method, "double_opt_in"),
+        isNull(consents.confirmedAt),
+        gte(consents.emailedAt, new Date(now.getTime() - longest)),
+      ),
+    )
 
   return EMAIL_LIMITS.every(({ windowMs, max }) => {
     const since = now.getTime() - windowMs
@@ -167,10 +169,18 @@ async function isSubscribedToEvery(
 ) {
   if (contact.status !== "active") return false
 
-  const rows = await transaction.subscription.findMany({
-    where: { contactId: contact.id, topicId: { in: topics.map(topic => topic.id) } },
-    select: { topicId: true, status: true },
-  })
+  const rows = await transaction
+    .select({ topicId: subscriptions.topicId, status: subscriptions.status })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.contactId, contact.id),
+        inArray(
+          subscriptions.topicId,
+          topics.map(topic => topic.id),
+        ),
+      ),
+    )
   const statuses = new Map(rows.map(row => [row.topicId, row.status]))
 
   return topics.every(topic =>
@@ -207,19 +217,23 @@ function getNewContactData(
  */
 async function canSubscribeAtOnce(
   transaction: Transaction,
-  contact: { id: string; status: ContactStatus } | null,
+  contact: { id: string; status: ContactStatus } | undefined,
   topics: RequestedTopic[],
 ) {
   if (!contact) return true
   if (contact.status !== "active" && contact.status !== "pending") return false
 
-  const optOuts = await transaction.subscription.count({
-    where: {
-      contactId: contact.id,
-      topicId: { in: topics.map(topic => topic.id) },
-      status: "unsubscribed",
-    },
-  })
+  const optOuts = await transaction.$count(
+    subscriptions,
+    and(
+      eq(subscriptions.contactId, contact.id),
+      inArray(
+        subscriptions.topicId,
+        topics.map(topic => topic.id),
+      ),
+      eq(subscriptions.status, "unsubscribed"),
+    ),
+  )
   return optOuts === 0
 }
 
@@ -230,37 +244,37 @@ async function canSubscribeAtOnce(
  */
 async function writeImmediateSubscription(
   transaction: Transaction,
-  existing: StoredContact | null,
+  existing: StoredContact | undefined,
   options: RequestSubscriptionOptions,
   properties: ContactPropertiesPatch,
 ): Promise<SubscriptionRequest> {
   const { workspaceId, contact: input, topics, evidence } = options
   const email = normalizeEmail(input.email)
-  const contact = existing
-    ? await transaction.contact.update({
-        where: { id: existing.id },
-        data: { status: "active" },
-        select: CONTACT_SELECT,
-      })
-    : await transaction.contact.create({
-        data: { ...getNewContactData(workspaceId, email, input, properties), status: "active" },
-        select: CONTACT_SELECT,
-      })
+  const contact = requireRow(
+    existing
+      ? await transaction
+          .update(contacts)
+          .set({ status: "active" })
+          .where(eq(contacts.id, existing.id))
+          .returning()
+      : await transaction
+          .insert(contacts)
+          .values({ ...getNewContactData(workspaceId, email, input, properties), status: "active" })
+          .returning(),
+  )
 
   const now = new Date()
-  await transaction.consent.create({
-    data: {
-      workspaceId,
-      contactId: contact.id,
-      email,
-      method: "api",
-      topicKeys: topics.map(topic => topic.key),
-      requestedAt: now,
-      confirmedAt: now,
-      ipAddress: evidence.ipAddress,
-      userAgent: evidence.userAgent,
-      pageUrl: evidence.pageUrl,
-    },
+  await transaction.insert(consents).values({
+    workspaceId,
+    contactId: contact.id,
+    email,
+    method: "api",
+    topicKeys: topics.map(topic => topic.key),
+    requestedAt: now,
+    confirmedAt: now,
+    ipAddress: evidence.ipAddress,
+    userAgent: evidence.userAgent,
+    pageUrl: evidence.pageUrl,
   })
   await writeSubscriptions(transaction, {
     workspaceId,
@@ -284,15 +298,10 @@ async function writeRequest(
   const { workspaceId, contact: input, topics, evidence } = options
   const email = normalizeEmail(input.email)
 
-  await lockContactByEmail(transaction, workspaceId, email)
+  let contact = await lockContactByEmail(transaction, workspaceId, email)
 
   // Checked first, so a request can never send a confirmation to a bounced or complaining address.
   if (await isSuppressed(transaction, workspaceId, email)) return { result: "suppressed" }
-
-  let contact = await transaction.contact.findUnique({
-    where: { workspaceId_email: { workspaceId, email } },
-    select: CONTACT_SELECT,
-  })
 
   if (contact && (await isSubscribedToEvery(transaction, contact, topics))) {
     return { result: "already_subscribed", contact: toContact(contact) }
@@ -304,28 +313,36 @@ async function writeRequest(
 
   // A new contact waits as `pending`. A stored one keeps its status until the person confirms:
   // a request through a form proves nothing about who sent it.
-  contact ??= await transaction.contact.create({
-    data: { ...getNewContactData(workspaceId, email, input, properties), status: "pending" },
-    select: CONTACT_SELECT,
-  })
+  contact ??= requireRow(
+    await transaction
+      .insert(contacts)
+      .values({ ...getNewContactData(workspaceId, email, input, properties), status: "pending" })
+      .returning(),
+  )
 
   const now = new Date()
   const isEmailed = await isUnderEmailLimit(transaction, workspaceId, email, now)
-  const consent = await transaction.consent.create({
-    data: {
-      workspaceId,
-      contactId: contact.id,
-      email,
-      method: "double_opt_in",
-      topicKeys: topics.map(topic => topic.key),
-      requestedAt: now,
-      emailedAt: isEmailed ? now : null,
-      ipAddress: evidence.ipAddress,
-      userAgent: evidence.userAgent,
-      pageUrl: evidence.pageUrl,
-    },
-    select: { id: true, requestedAt: true, emailedAt: true },
-  })
+  const consent = requireRow(
+    await transaction
+      .insert(consents)
+      .values({
+        workspaceId,
+        contactId: contact.id,
+        email,
+        method: "double_opt_in",
+        topicKeys: topics.map(topic => topic.key),
+        requestedAt: now,
+        emailedAt: isEmailed ? now : null,
+        ipAddress: evidence.ipAddress,
+        userAgent: evidence.userAgent,
+        pageUrl: evidence.pageUrl,
+      })
+      .returning({
+        id: consents.id,
+        requestedAt: consents.requestedAt,
+        emailedAt: consents.emailedAt,
+      }),
+  )
 
   return { result: "pending_confirmation", contact: toContact(contact), consent }
 }
@@ -351,7 +368,7 @@ export async function requestSubscription(
   if (issues.length > 0) return { result: "refused", issues }
 
   function attempt() {
-    return db.$transaction(transaction => writeRequest(transaction, options, properties))
+    return db.transaction(transaction => writeRequest(transaction, options, properties))
   }
 
   // Two requests for one new address can race past the row lock, since there is no row to hold
@@ -374,23 +391,33 @@ async function checkPendingConsent(
   { workspaceId, consentId, isExpired }: ConfirmConsentOptions,
   lock: boolean,
 ): Promise<PendingConsent | ConsentRefusal> {
-  const forUpdate = lock ? Prisma.sql`FOR UPDATE` : Prisma.empty
-  const [consent] = await transaction.$queryRaw<
-    { contactId: string | null; email: string; topicKeys: string[]; confirmedAt: Date | null }[]
-  >`
-    SELECT "contactId", "email", "topicKeys", "confirmedAt" FROM "Consent"
-    WHERE "id" = ${consentId} AND "workspaceId" = ${workspaceId}
-      AND "method" = 'double_opt_in'::"ConsentMethod"
-    ${forUpdate}`
+  const consentQuery = transaction
+    .select({
+      contactId: consents.contactId,
+      email: consents.email,
+      topicKeys: consents.topicKeys,
+      confirmedAt: consents.confirmedAt,
+    })
+    .from(consents)
+    .where(
+      and(
+        eq(consents.id, consentId),
+        eq(consents.workspaceId, workspaceId),
+        eq(consents.method, "double_opt_in"),
+      ),
+    )
+  const [consent] = await (lock ? consentQuery.for("update") : consentQuery)
   if (!consent) return { result: "not_found" }
   // A used link says so even after it expired, so a person who confirmed is not told it failed.
   if (consent.confirmedAt) return { result: "already_confirmed" }
   if (isExpired) return { result: "expired" }
   if (!consent.contactId) return { result: "not_found" }
 
-  const [contact] = await transaction.$queryRaw<{ email: string; status: string }[]>`
-    SELECT "email", "status"::text AS status FROM "Contact"
-    WHERE "id" = ${consent.contactId} ${forUpdate}`
+  const contactQuery = transaction
+    .select({ email: contacts.email, status: contacts.status })
+    .from(contacts)
+    .where(and(eq(contacts.id, consent.contactId), eq(contacts.workspaceId, workspaceId)))
+  const [contact] = await (lock ? contactQuery.for("update") : contactQuery)
   // A contact whose address changed since the request is not the one the link was sent to.
   if (contact?.email !== consent.email) return { result: "not_found" }
 
@@ -425,23 +452,25 @@ export async function checkConsent(options: ConfirmConsentOptions): Promise<Cons
 export async function confirmConsent(options: ConfirmConsentOptions): Promise<ConsentConfirmation> {
   const { workspaceId, consentId } = options
 
-  return await db.$transaction(async transaction => {
+  return await db.transaction(async transaction => {
     const check = await checkPendingConsent(transaction, options, true)
     if (check.result !== "pending") return check
     const { contactId, topicKeys, contact } = check
 
     const now = new Date()
-    await transaction.consent.update({ where: { id: consentId }, data: { confirmedAt: now } })
-    const confirmed = await transaction.contact.update({
-      where: { id: contactId },
-      data: { status: "active" },
-      select: CONTACT_SELECT,
-    })
+    await transaction.update(consents).set({ confirmedAt: now }).where(eq(consents.id, consentId))
+    const confirmed = requireRow(
+      await transaction
+        .update(contacts)
+        .set({ status: "active" })
+        .where(eq(contacts.id, contactId))
+        .returning(),
+    )
 
-    const topics = await transaction.topic.findMany({
-      where: { workspaceId, deletedAt: null },
-      select: { id: true, key: true },
-    })
+    const topics = await transaction
+      .select({ id: topicTable.id, key: topicTable.key })
+      .from(topicTable)
+      .where(and(eq(topicTable.workspaceId, workspaceId), isNull(topicTable.deletedAt)))
     const requested = new Set(topicKeys)
     const subscribed = topics.filter(topic => requested.has(topic.key))
     // A contact that had unsubscribed from everything or complained asked for these topics only,
@@ -473,37 +502,46 @@ export async function confirmConsent(options: ConfirmConsentOptions): Promise<Co
  * cutoff, and mailed no confirmation since, so no link that still works points at them. A
  * request over the email limit mails nothing, so it never keeps a contact alive.
  */
-function getUnconfirmedSql(cutoff: Date) {
-  return Prisma.sql`
-    contact."status" = 'pending'::"ContactStatus" AND contact."createdAt" < ${cutoff}
-    AND EXISTS (
-      SELECT 1 FROM "Consent" AS consent
-      WHERE consent."contactId" = contact."id"
-        AND consent."method" = 'double_opt_in'::"ConsentMethod"
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM "Consent" AS consent
-      WHERE consent."contactId" = contact."id" AND consent."emailedAt" >= ${cutoff}
-    )`
+function buildUnconfirmedSql(cutoff: Date) {
+  const sameContact = eq(consents.contactId, contacts.id)
+  return and(
+    eq(contacts.status, "pending"),
+    lt(contacts.createdAt, cutoff),
+    exists(
+      db
+        .select({ id: consents.id })
+        .from(consents)
+        .where(and(sameContact, eq(consents.method, "double_opt_in"))),
+    ),
+    notExists(
+      db
+        .select({ id: consents.id })
+        .from(consents)
+        .where(and(sameContact, gte(consents.emailedAt, cutoff))),
+    ),
+  )
 }
 
 /**
- * Deletes every contact `getUnconfirmedSql` matches, across workspaces, and answers how many.
+ * Deletes every contact `buildUnconfirmedSql` matches, across workspaces, and answers how many.
  * Each contact is locked first and checked again by a statement that starts after the lock, so
  * a request that holds the contact's row while it stores a new consent finishes first and keeps
  * the contact. The consent rows stay, unlinked, as the record of what was asked.
  */
 export async function deleteUnconfirmedContacts(cutoff: Date) {
-  const candidates = await db.$queryRaw<{ id: string }[]>`
-    SELECT contact."id" FROM "Contact" AS contact WHERE ${getUnconfirmedSql(cutoff)}`
+  const unconfirmed = buildUnconfirmedSql(cutoff)
+  const candidates = await db.select({ id: contacts.id }).from(contacts).where(unconfirmed)
   let deleted = 0
 
   for (const { id } of candidates) {
-    deleted += await db.$transaction(async transaction => {
-      await transaction.$queryRaw`SELECT 1 FROM "Contact" WHERE "id" = ${id} FOR UPDATE`
-      return await transaction.$executeRaw`
-        DELETE FROM "Contact" AS contact
-        WHERE contact."id" = ${id} AND ${getUnconfirmedSql(cutoff)}`
+    deleted += await db.transaction(async transaction => {
+      await transaction
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(eq(contacts.id, id))
+        .for("update")
+      const result = await transaction.delete(contacts).where(and(eq(contacts.id, id), unconfirmed))
+      return result.rowCount ?? 0
     })
   }
 

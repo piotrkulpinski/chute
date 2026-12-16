@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test"
+import { and, eq } from "drizzle-orm"
 import { createContact } from "./contacts"
-import { db } from "./index"
+import { db, requireRow } from "./index"
+import {
+  contacts as contactTable,
+  events,
+  subscriptions,
+  suppressionRemovals,
+  suppressions as suppressionTable,
+  topics,
+  users,
+  workspaces,
+} from "./schema"
 import { findSuppression } from "./suppression-checks"
 import { createSuppression, listSuppressions, removeSuppression } from "./suppressions"
 import { createTestDomain } from "./test-address-checks"
@@ -10,14 +21,17 @@ import { createTestWorkspace } from "./test-workspace"
 
 /** A user to remove suppressions as, deleted when the test ends. */
 async function createTestUser() {
-  const user = await db.user.create({
-    data: { name: "Test person", email: `person-${crypto.randomUUID()}@example.com` },
-  })
+  const user = requireRow(
+    await db
+      .insert(users)
+      .values({ name: "Test person", email: `person-${crypto.randomUUID()}@example.com` })
+      .returning(),
+  )
 
   return {
     user,
     [Symbol.asyncDispose]: async () => {
-      await db.user.delete({ where: { id: user.id } })
+      await db.delete(users).where(eq(users.id, user.id))
     },
   }
 }
@@ -27,9 +41,12 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using other = await createTestWorkspace()
     await using person = await createTestUser()
-    const suppression = await db.suppression.create({
-      data: { workspaceId: other.workspace.id, email: "reader@example.com", reason: "bounce" },
-    })
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId: other.workspace.id, email: "reader@example.com", reason: "bounce" })
+        .returning(),
+    )
 
     const removal = await removeSuppression({
       workspaceId: fixture.workspace.id,
@@ -39,9 +56,12 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     })
 
     expect(removal).toBeUndefined()
-    expect(await db.suppression.count({ where: { id: suppression.id } })).toBe(1)
+    expect(await db.$count(suppressionTable, eq(suppressionTable.id, suppression.id))).toBe(1)
     expect(
-      await db.suppressionRemoval.count({ where: { workspaceId: fixture.workspace.id } }),
+      await db.$count(
+        suppressionRemovals,
+        eq(suppressionRemovals.workspaceId, fixture.workspace.id),
+      ),
     ).toBe(0)
   })
 
@@ -49,32 +69,40 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
+        .returning(),
+    )
     const options = { workspaceId, id: suppression.id, note: "Fixed", userId: person.user.id }
 
     const results = await Promise.all([removeSuppression(options), removeSuppression(options)])
 
     expect(results.filter(Boolean)).toHaveLength(1)
-    expect(await db.suppressionRemoval.count({ where: { workspaceId } })).toBe(1)
+    expect(
+      await db.$count(suppressionRemovals, eq(suppressionRemovals.workspaceId, workspaceId)),
+    ).toBe(1)
   })
 
   test("removes a suppression a creation raised to a complaint meanwhile as a complaint", async () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
+        .returning(),
+    )
     let removal: ReturnType<typeof removeSuppression> | undefined
 
     // The raise holds the row while the removal starts, then commits.
-    await db.$transaction(async transaction => {
-      await transaction.suppression.update({
-        where: { id: suppression.id },
-        data: { reason: "complaint" },
-      })
+    await db.transaction(async transaction => {
+      await transaction
+        .update(suppressionTable)
+        .set({ reason: "complaint" })
+        .where(eq(suppressionTable.id, suppression.id))
       removal = removeSuppression({
         workspaceId,
         id: suppression.id,
@@ -85,9 +113,18 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     })
 
     expect(await removal).toMatchObject({ suppressionReason: "complaint" })
-    const contact = await db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId, email: "reader@example.com" } },
-    })
+    const contact = requireRow(
+      await db
+        .select()
+        .from(contactTable)
+        .where(
+          and(
+            eq(contactTable.workspaceId, workspaceId),
+            eq(contactTable.email, "reader@example.com"),
+          ),
+        )
+        .limit(1),
+    )
     expect(contact.status).toBe("complained")
   })
 
@@ -95,12 +132,18 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const contact = await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status: "bounced" },
-    })
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    const contact = requireRow(
+      await db
+        .insert(contactTable)
+        .values({ workspaceId, email: "reader@example.com", status: "bounced" })
+        .returning(),
+    )
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
+        .returning(),
+    )
 
     const removal = await removeSuppression({
       workspaceId,
@@ -116,9 +159,13 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
       note: "The reader fixed their mailbox",
       removedById: person.user.id,
     })
-    expect(await db.suppression.count({ where: { workspaceId } })).toBe(0)
-    expect(await db.suppressionRemoval.count({ where: { workspaceId } })).toBe(1)
-    const stored = await db.contact.findUniqueOrThrow({ where: { id: contact.id } })
+    expect(await db.$count(suppressionTable, eq(suppressionTable.workspaceId, workspaceId))).toBe(0)
+    expect(
+      await db.$count(suppressionRemovals, eq(suppressionRemovals.workspaceId, workspaceId)),
+    ).toBe(1)
+    const stored = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, contact.id)).limit(1),
+    )
     expect(stored.status).toBe("active")
   })
 
@@ -126,24 +173,31 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const contact = await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status: "complained" },
+    const contact = requireRow(
+      await db
+        .insert(contactTable)
+        .values({ workspaceId, email: "reader@example.com", status: "complained" })
+        .returning(),
+    )
+    const topic = requireRow(
+      await db
+        .insert(topics)
+        .values({ workspaceId, key: "news", name: "News", kind: "marketing" })
+        .returning(),
+    )
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "complaint",
     })
-    const topic = await db.topic.create({
-      data: { workspaceId, key: "news", name: "News", kind: "marketing" },
-    })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "complaint",
-      },
-    })
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
+        .returning(),
+    )
 
     await removeSuppression({
       workspaceId,
@@ -152,9 +206,13 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
       userId: person.user.id,
     })
 
-    const row = await db.subscription.findFirstOrThrow({ where: { contactId: contact.id } })
+    const row = requireRow(
+      await db.select().from(subscriptions).where(eq(subscriptions.contactId, contact.id)).limit(1),
+    )
     expect(row).toMatchObject({ status: "unsubscribed", source: "complaint" })
-    const stored = await db.contact.findUniqueOrThrow({ where: { id: contact.id } })
+    const stored = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, contact.id)).limit(1),
+    )
     expect(stored.status).toBe("complained")
   })
 
@@ -162,9 +220,12 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
+        .returning(),
+    )
 
     await removeSuppression({
       workspaceId,
@@ -173,9 +234,18 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
       userId: person.user.id,
     })
 
-    const stored = await db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId, email: "reader@example.com" } },
-    })
+    const stored = requireRow(
+      await db
+        .select()
+        .from(contactTable)
+        .where(
+          and(
+            eq(contactTable.workspaceId, workspaceId),
+            eq(contactTable.email, "reader@example.com"),
+          ),
+        )
+        .limit(1),
+    )
     expect(stored.status).toBe("complained")
   })
 
@@ -183,12 +253,13 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     await using fixture = await createTestWorkspace()
     await using person = await createTestUser()
     const workspaceId = fixture.workspace.id
-    const suppressions = await db.suppression.createManyAndReturn({
-      data: [
+    const suppressions = await db
+      .insert(suppressionTable)
+      .values([
         { workspaceId, email: "bounced@example.com", reason: "bounce" },
         { workspaceId, email: "manual@example.com", reason: "manual" },
-      ],
-    })
+      ])
+      .returning()
 
     for (const suppression of suppressions) {
       await removeSuppression({
@@ -199,23 +270,35 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
       })
     }
 
-    expect(await db.contact.count({ where: { workspaceId } })).toBe(0)
+    expect(await db.$count(contactTable, eq(contactTable.workspaceId, workspaceId))).toBe(0)
   })
 
   test("keeps the log when the person's account is deleted", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const user = await db.user.create({
-      data: { name: "Gone", email: `gone-${crypto.randomUUID()}@example.com` },
-    })
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    const user = requireRow(
+      await db
+        .insert(users)
+        .values({ name: "Gone", email: `gone-${crypto.randomUUID()}@example.com` })
+        .returning(),
+    )
+    const suppression = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
+        .returning(),
+    )
 
     await removeSuppression({ workspaceId, id: suppression.id, note: "Fixed", userId: user.id })
-    await db.user.delete({ where: { id: user.id } })
+    await db.delete(users).where(eq(users.id, user.id))
 
-    const removal = await db.suppressionRemoval.findFirstOrThrow({ where: { workspaceId } })
+    const removal = requireRow(
+      await db
+        .select()
+        .from(suppressionRemovals)
+        .where(eq(suppressionRemovals.workspaceId, workspaceId))
+        .limit(1),
+    )
     expect(removal).toMatchObject({ note: "Fixed", removedById: null })
   })
 })
@@ -224,16 +307,17 @@ describe.skipIf(skipWithoutPostgres)("listSuppressions", () => {
   test("lists newest first, searches the address and filters by reason", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    await db.suppression.create({
-      data: { workspaceId, email: "a_b@example.com", reason: "bounce", createdAt: new Date(1000) },
+    await db.insert(suppressionTable).values({
+      workspaceId,
+      email: "a_b@example.com",
+      reason: "bounce",
+      createdAt: new Date(1000),
     })
-    await db.suppression.create({
-      data: {
-        workspaceId,
-        email: "axb@example.com",
-        reason: "complaint",
-        createdAt: new Date(2000),
-      },
+    await db.insert(suppressionTable).values({
+      workspaceId,
+      email: "axb@example.com",
+      reason: "complaint",
+      createdAt: new Date(2000),
     })
 
     const all = await listSuppressions({ workspaceId, page: 1, perPage: 10 })
@@ -257,26 +341,30 @@ describe.skipIf(skipWithoutPostgres)("listSuppressions", () => {
 async function createSubscribedFixture(status: "active" | "unsubscribed" = "active") {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
-    const contact = await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status },
-    })
-    const topic = await db.topic.create({
-      data: {
-        workspaceId,
-        key: "news",
-        name: "News",
-        kind: "notification",
-        defaultSubscribed: true,
-      },
-    })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "subscribed",
-        source: "api",
-      },
+    const contact = requireRow(
+      await db
+        .insert(contactTable)
+        .values({ workspaceId, email: "reader@example.com", status })
+        .returning(),
+    )
+    const topic = requireRow(
+      await db
+        .insert(topics)
+        .values({
+          workspaceId,
+          key: "news",
+          name: "News",
+          kind: "notification",
+          defaultSubscribed: true,
+        })
+        .returning(),
+    )
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "subscribed",
+      source: "api",
     })
 
     return { ...fixture, contact, topic }
@@ -294,11 +382,21 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       reason: "complaint",
     })
 
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: other.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, other.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("active")
-    const row = await db.subscription.findFirstOrThrow({ where: { contactId: other.contact.id } })
+    const row = requireRow(
+      await db
+        .select()
+        .from(subscriptions)
+        .where(eq(subscriptions.contactId, other.contact.id))
+        .limit(1),
+    )
     expect(row.status).toBe("subscribed")
-    expect(await db.suppression.count({ where: { workspaceId: other.workspace.id } })).toBe(0)
+    expect(
+      await db.$count(suppressionTable, eq(suppressionTable.workspaceId, other.workspace.id)),
+    ).toBe(0)
   })
 
   test("adds a bounce beside the workspace's complaint and keeps the contact complained", async () => {
@@ -318,7 +416,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     expect(await findSuppression(workspaceId, "reader@example.com")).toMatchObject({
       reason: "complaint",
     })
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("complained")
   })
 
@@ -329,11 +429,16 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       status: "bounced",
       events: [{ type: "bounce", bounceType: "permanent" }],
     })
-    const event = await db.event.findFirstOrThrow({ where: { messageId: message.id } })
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce", eventId: event.id },
-    })
-    await db.contact.update({ where: { id: fixture.contact.id }, data: { status: "bounced" } })
+    const event = requireRow(
+      await db.select().from(events).where(eq(events.messageId, message.id)).limit(1),
+    )
+    await db
+      .insert(suppressionTable)
+      .values({ workspaceId, email: "reader@example.com", reason: "bounce", eventId: event.id })
+    await db
+      .update(contactTable)
+      .set({ status: "bounced" })
+      .where(eq(contactTable.id, fixture.contact.id))
 
     const { suppression, created } = await createSuppression({
       workspaceId,
@@ -348,9 +453,17 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       note: "Legacy import",
       eventId: event.id,
     })
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("complained")
-    const row = await db.subscription.findFirstOrThrow({ where: { contactId: fixture.contact.id } })
+    const row = requireRow(
+      await db
+        .select()
+        .from(subscriptions)
+        .where(eq(subscriptions.contactId, fixture.contact.id))
+        .limit(1),
+    )
     expect(row).toMatchObject({ status: "unsubscribed", source: "complaint" })
   })
 
@@ -358,7 +471,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const options = { workspaceId, email: "reader@example.com" }
-    await db.suppression.create({ data: { ...options, reason: "manual", note: "Legacy import" } })
+    await db
+      .insert(suppressionTable)
+      .values({ ...options, reason: "manual", note: "Legacy import" })
 
     const { suppression } = await createSuppression({ ...options, reason: "complaint" })
 
@@ -368,9 +483,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
   test("adds an account-wide bounce beside a manual suppression", async () => {
     await using fixture = await createSubscribedFixture()
     const workspaceId = fixture.workspace.id
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "manual" },
-    })
+    await db
+      .insert(suppressionTable)
+      .values({ workspaceId, email: "reader@example.com", reason: "manual" })
 
     const { suppression } = await createSuppression({
       workspaceId,
@@ -379,7 +494,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     })
 
     expect(suppression).toMatchObject({ reason: "bounce", workspaceId: null })
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("bounced")
   })
 
@@ -392,7 +509,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       reason: "bounce",
     })
 
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("unsubscribed")
   })
 
@@ -407,7 +526,9 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     const results = await Promise.all([createSuppression(options), createSuppression(options)])
 
     expect(results.filter(result => result.created)).toHaveLength(1)
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(1)
+    expect(
+      await db.$count(suppressionTable, eq(suppressionTable.workspaceId, fixture.workspace.id)),
+    ).toBe(1)
   })
 
   test("marks a contact bounced on a bounce, and leaves its subscriptions", async () => {
@@ -421,24 +542,40 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
 
     expect(created).toBe(true)
     expect(suppression).toMatchObject({ email: "reader@example.com", reason: "bounce" })
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("bounced")
-    const row = await db.subscription.findFirstOrThrow({ where: { contactId: fixture.contact.id } })
+    const row = requireRow(
+      await db
+        .select()
+        .from(subscriptions)
+        .where(eq(subscriptions.contactId, fixture.contact.id))
+        .limit(1),
+    )
     expect(row.status).toBe("subscribed")
   })
 
   test("marks a contact complained on a complaint and unsubscribes it from every topic", async () => {
     await using fixture = await createSubscribedFixture()
     const workspaceId = fixture.workspace.id
-    const other = await db.topic.create({
-      data: { workspaceId, key: "digest", name: "Digest", kind: "marketing" },
-    })
+    const other = requireRow(
+      await db
+        .insert(topics)
+        .values({ workspaceId, key: "digest", name: "Digest", kind: "marketing" })
+        .returning(),
+    )
 
     await createSuppression({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
-    const contact = await db.contact.findUniqueOrThrow({ where: { id: fixture.contact.id } })
+    const contact = requireRow(
+      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
+    )
     expect(contact.status).toBe("complained")
-    const rows = await db.subscription.findMany({ where: { contactId: fixture.contact.id } })
+    const rows = await db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.contactId, fixture.contact.id))
     expect(rows).toHaveLength(2)
     expect(rows).toEqual(
       expect.arrayContaining([
@@ -476,9 +613,13 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
       reason: "bounce",
       workspaceId: null,
     })
-    const contact = await db.contact.findFirstOrThrow({
-      where: { workspaceId: other.workspace.id, email },
-    })
+    const contact = requireRow(
+      await db
+        .select()
+        .from(contactTable)
+        .where(and(eq(contactTable.workspaceId, other.workspace.id), eq(contactTable.email, email)))
+        .limit(1),
+    )
     expect(contact.status).toBe("bounced")
     const listed = await listSuppressions({ workspaceId: other.workspace.id, page: 1, perPage: 50 })
     expect(listed.data.map(suppression => suppression.email)).toContain(email)
@@ -519,9 +660,10 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
 
     expect(removal).toMatchObject({ workspaceId: null, email, suppressionReason: "bounce" })
     expect(await findSuppression(source.workspace.id, email)).toBeUndefined()
-    const contacts = await db.contact.findMany({ where: { email } })
+    const contacts = await db.select().from(contactTable).where(eq(contactTable.email, email))
     expect(contacts.map(contact => contact.status)).toEqual(["active", "active"])
-    await db.suppressionRemoval.deleteMany({ where: { id: removal?.id } })
+    if (!removal) throw new Error("Missing suppression removal")
+    await db.delete(suppressionRemovals).where(eq(suppressionRemovals.id, removal.id))
   })
 
   test("keep a contact bounced when a person removes the workspace's manual suppression", async () => {
@@ -530,9 +672,12 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
     const workspaceId = fixture.workspace.id
     const email = `reader@${createTestDomain()}`
     await createContact(workspaceId, { email })
-    const manual = await db.suppression.create({
-      data: { workspaceId, email, reason: "manual" },
-    })
+    const manual = requireRow(
+      await db
+        .insert(suppressionTable)
+        .values({ workspaceId, email, reason: "manual" })
+        .returning(),
+    )
     await createSuppression({ workspaceId, email, reason: "bounce" })
 
     const removal = await removeSuppression({
@@ -543,9 +688,13 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
     })
 
     expect(removal).toMatchObject({ suppressionReason: "manual" })
-    const contact = await db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId, email } },
-    })
+    const contact = requireRow(
+      await db
+        .select()
+        .from(contactTable)
+        .where(and(eq(contactTable.workspaceId, workspaceId), eq(contactTable.email, email)))
+        .limit(1),
+    )
     expect(contact.status).toBe("bounced")
   })
 
@@ -561,9 +710,9 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
       email,
       reason: "bounce",
     })
-    await db.suppression.create({
-      data: { workspaceId: other.workspace.id, email, reason: "manual" },
-    })
+    await db
+      .insert(suppressionTable)
+      .values({ workspaceId: other.workspace.id, email, reason: "manual" })
 
     const removal = await removeSuppression({
       workspaceId: source.workspace.id,
@@ -572,13 +721,14 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
       userId: person.user.id,
     })
 
-    const statuses = await db.contact.findMany({
-      where: { email },
-      select: { workspaceId: true, status: true },
-    })
+    const statuses = await db
+      .select({ workspaceId: contactTable.workspaceId, status: contactTable.status })
+      .from(contactTable)
+      .where(eq(contactTable.email, email))
     expect(statuses).toContainEqual({ workspaceId: source.workspace.id, status: "active" })
     expect(statuses).toContainEqual({ workspaceId: other.workspace.id, status: "bounced" })
-    await db.suppressionRemoval.deleteMany({ where: { id: removal?.id } })
+    if (!removal) throw new Error("Missing suppression removal")
+    await db.delete(suppressionRemovals).where(eq(suppressionRemovals.id, removal.id))
   })
 
   test("outlive the workspace whose mail bounced", async () => {
@@ -590,14 +740,22 @@ describe.skipIf(skipWithoutPostgres)("account-wide bounces", () => {
       reason: "bounce",
     })
 
-    await db.workspace.delete({ where: { id: source.workspace.id } })
+    await db.delete(workspaces).where(eq(workspaces.id, source.workspace.id))
 
     try {
-      expect(await db.suppression.findUnique({ where: { id: suppression.id } })).toMatchObject({
+      expect(
+        (
+          await db
+            .select()
+            .from(suppressionTable)
+            .where(eq(suppressionTable.id, suppression.id))
+            .limit(1)
+        )[0],
+      ).toMatchObject({
         sourceWorkspaceId: null,
       })
     } finally {
-      await db.suppression.deleteMany({ where: { id: suppression.id } })
+      await db.delete(suppressionTable).where(eq(suppressionTable.id, suppression.id))
     }
   })
 })

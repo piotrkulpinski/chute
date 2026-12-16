@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
+import { eq } from "drizzle-orm"
 import { db } from "./index"
+import { workspaces } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
-import { createTestWorkspace, findRejection } from "./test-workspace"
+import { createTestWorkspace, findRejection, expectUniqueViolation } from "./test-workspace"
 import {
   createWorkspace,
   findWorkspace,
@@ -16,6 +18,9 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     await using fixture = await createTestWorkspace()
 
     expect(fixture.workspace.id).toMatch(/^ws_/)
+    expect(fixture.workspace).not.toHaveProperty("tokenSecret")
+    expect(fixture.workspace).not.toHaveProperty("icon")
+    expect(fixture.workspace).not.toHaveProperty("favicon")
     expect(await findWorkspaceBySlug(fixture.workspace.slug)).toEqual(fixture.workspace)
   })
 
@@ -34,7 +39,7 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     try {
       expect(workspace.slug).toBe(name.toLowerCase().replaceAll(" ", "-"))
     } finally {
-      await db.workspace.delete({ where: { id: workspace.id } })
+      await db.delete(workspaces).where(eq(workspaces.id, workspace.id))
     }
   })
 
@@ -44,9 +49,7 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     expect(await findRejection(createWorkspace({ name: "Bad", slug: "Not Valid" }))).toContain(
       '"Not Valid" is not a valid workspace slug',
     )
-    expect(
-      await findRejection(createWorkspace({ name: "Taken", slug: fixture.workspace.slug })),
-    ).toContain("Unique constraint failed")
+    await expectUniqueViolation(createWorkspace({ name: "Taken", slug: fixture.workspace.slug }))
     expect(await findRejection(createWorkspace({ name: "  " }))).toContain("needs a name")
   })
 
@@ -86,9 +89,7 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     expect(await findRejection(updateWorkspace({ id, slug: "Not Valid" }))).toContain(
       "not a valid workspace slug",
     )
-    expect(await findRejection(updateWorkspace({ id, slug: other.workspace.slug }))).toContain(
-      "Unique constraint failed",
-    )
+    await expectUniqueViolation(updateWorkspace({ id, slug: other.workspace.slug }))
   })
 
   test("sets, finds and clears a public domain and a confirmation redirect", async () => {
@@ -127,9 +128,7 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
         updateWorkspace({ id: second.workspace.id, publicDomain: "https://x.co" }),
       ),
     ).toContain("not a valid public domain")
-    expect(
-      await findRejection(updateWorkspace({ id: second.workspace.id, publicDomain })),
-    ).toContain("Unique constraint failed")
+    await expectUniqueViolation(updateWorkspace({ id: second.workspace.id, publicDomain }))
     expect(
       await findRejection(
         updateWorkspace({ id: second.workspace.id, confirmRedirectUrl: "http://example.com" }),
@@ -173,8 +172,6 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     expect(
       await findRejection(updateWorkspace({ id: second.workspace.id, marketingDomain: "x" })),
     ).toContain("not a valid public domain")
-    expect(
-      await findRejection(updateWorkspace({ id: second.workspace.id, marketingDomain })),
-    ).toContain("Unique constraint failed")
+    await expectUniqueViolation(updateWorkspace({ id: second.workspace.id, marketingDomain }))
   })
 })

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import { sessions, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { requestApp, signUpTestPerson } from "../test-api"
 import { isSignUpAllowed } from "./auth"
 
@@ -35,7 +37,9 @@ describe.skipIf(skipWithoutPostgres)("sign-in", () => {
     expect(person.user.id).toMatch(/^user_/)
     expect(person.cookie).toContain("better-auth.session_token=")
 
-    const session = await db.session.findFirstOrThrow({ where: { userId: person.user.id } })
+    const session = requireRow(
+      await db.select().from(sessions).where(eq(sessions.userId, person.user.id)).limit(1),
+    )
     expect(session.id).toMatch(/^sess_/)
   })
 
@@ -97,7 +101,7 @@ describe.skipIf(skipWithoutPostgres)("sign-in", () => {
       })
       expect(taken.status).toBe(409)
     } finally {
-      await db.workspace.delete({ where: { slug } })
+      await db.delete(workspaces).where(eq(workspaces.slug, slug))
     }
   })
 })

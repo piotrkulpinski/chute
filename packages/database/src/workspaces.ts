@@ -5,8 +5,28 @@ import {
   isWorkspaceSlug,
   type WorkspaceBranding,
 } from "@chute/core/workspaces"
-import { Prisma, type Workspace } from "./generated/client/client"
-import { db } from "./index"
+import { and, eq, isNull, isNotNull, or, sql } from "drizzle-orm"
+import { db, requireRow } from "./index"
+import { workspaces } from "./schema"
+
+// The token secret signs recipients' links. Only the image route needs the icon bytes.
+const WORKSPACE_SELECT = {
+  id: workspaces.id,
+  name: workspaces.name,
+  slug: workspaces.slug,
+  publicDomain: workspaces.publicDomain,
+  marketingDomain: workspaces.marketingDomain,
+  confirmRedirectUrl: workspaces.confirmRedirectUrl,
+  transactionalFrom: workspaces.transactionalFrom,
+  transactionalReplyTo: workspaces.transactionalReplyTo,
+  marketingFrom: workspaces.marketingFrom,
+  marketingReplyTo: workspaces.marketingReplyTo,
+  branding: workspaces.branding,
+  layoutKey: workspaces.layoutKey,
+  createdAt: workspaces.createdAt,
+  updatedAt: workspaces.updatedAt,
+}
+const HAS_ICON = sql<boolean>`(${workspaces.icon} is not null or ${workspaces.favicon} is not null)`
 
 interface CreateWorkspaceOptions {
   name: string
@@ -25,12 +45,17 @@ export async function createWorkspace({ name, slug }: CreateWorkspaceOptions) {
     throw new Error(`"${workspaceSlug}" is not a valid workspace slug`)
   }
 
-  return await db.workspace.create({ data: { name: trimmedName, slug: workspaceSlug } })
+  return requireRow(
+    await db
+      .insert(workspaces)
+      .values({ name: trimmedName, slug: workspaceSlug })
+      .returning(WORKSPACE_SELECT),
+  )
 }
 
 type SenderChanges = Partial<
   Pick<
-    Workspace,
+    typeof workspaces.$inferSelect,
     "transactionalFrom" | "transactionalReplyTo" | "marketingFrom" | "marketingReplyTo"
   >
 >
@@ -50,14 +75,6 @@ interface UpdateWorkspaceOptions extends SenderChanges {
   confirmRedirectUrl?: string | null
   /** The layout in `@chute/layouts` that renders the workspace's broadcasts. Null clears it. */
   layoutKey?: string | null
-}
-
-/** The column value for a branding write: left out, cleared, or replaced. */
-function toBrandingColumn(branding: WorkspaceBranding | null | undefined) {
-  if (branding === undefined) return
-  if (branding === null) return Prisma.DbNull
-
-  return { ...branding }
 }
 
 /**
@@ -99,117 +116,116 @@ export async function updateWorkspace({
     throw new Error(`"${confirmRedirectUrl}" is not an HTTPS URL`)
   }
 
-  return await db.workspace.update({
-    where: { id },
-    data: {
-      name: trimmedName,
-      slug,
-      branding: toBrandingColumn(branding),
-      icon,
-      publicDomain,
-      marketingDomain,
-      confirmRedirectUrl,
-      transactionalFrom,
-      transactionalReplyTo,
-      marketingFrom,
-      marketingReplyTo,
-      layoutKey,
-    },
-  })
+  return requireRow(
+    await db
+      .update(workspaces)
+      .set({
+        name: trimmedName,
+        slug,
+        branding,
+        icon,
+        publicDomain,
+        marketingDomain,
+        confirmRedirectUrl,
+        transactionalFrom,
+        transactionalReplyTo,
+        marketingFrom,
+        marketingReplyTo,
+        layoutKey,
+      })
+      .where(eq(workspaces.id, id))
+      .returning(WORKSPACE_SELECT),
+  )
 }
 
 interface ListWorkspacesOptions {
   onlyId?: string
 }
 
-type ListedWorkspace = Awaited<ReturnType<typeof createWorkspace>> & { hasIcon: boolean }
-
-/** Raw SQL bypasses Prisma's omit settings, so list only the public fields. */
 export async function listWorkspaces({ onlyId }: ListWorkspacesOptions = {}) {
-  const filter = onlyId === undefined ? Prisma.empty : Prisma.sql`WHERE id = ${onlyId}`
-
-  return await db.$queryRaw<ListedWorkspace[]>`
-    SELECT id, name, slug, "publicDomain", "marketingDomain", "confirmRedirectUrl",
-           "transactionalFrom", "transactionalReplyTo", "marketingFrom", "marketingReplyTo",
-           branding, "layoutKey", "createdAt", "updatedAt",
-           (icon IS NOT NULL OR favicon IS NOT NULL) AS "hasIcon"
-    FROM "Workspace"
-    ${filter}
-    ORDER BY name`
+  return await db
+    .select({ ...WORKSPACE_SELECT, hasIcon: HAS_ICON })
+    .from(workspaces)
+    .where(onlyId === undefined ? undefined : eq(workspaces.id, onlyId))
+    .orderBy(workspaces.name)
 }
 
 /** The workspace a reference names, by id or by slug, or undefined. */
 export async function findWorkspace(reference: string) {
-  const workspace = await db.workspace.findFirst({
-    where: { OR: [{ id: reference }, { slug: reference }] },
-  })
-  return workspace ?? undefined
+  const [workspace] = await db
+    .select(WORKSPACE_SELECT)
+    .from(workspaces)
+    .where(or(eq(workspaces.id, reference), eq(workspaces.slug, reference)))
+    .limit(1)
+  return workspace
 }
 
-/** The workspace with this slug, or undefined. */
 export async function findWorkspaceBySlug(slug: string) {
-  const workspace = await db.workspace.findUnique({ where: { slug } })
-  return workspace ?? undefined
+  const [workspace] = await db
+    .select(WORKSPACE_SELECT)
+    .from(workspaces)
+    .where(eq(workspaces.slug, slug))
+  return workspace
 }
 
-/**
- * The workspace whose public domain or marketing domain is this host, or undefined. Both serve
- * the same public routes. The host is matched as stored: lowercase, without a port.
- */
 export async function findWorkspaceByHost(host: string) {
-  const workspace = await db.workspace.findFirst({
-    where: { OR: [{ publicDomain: host }, { marketingDomain: host }] },
-  })
-  return workspace ?? undefined
+  const [workspace] = await db
+    .select(WORKSPACE_SELECT)
+    .from(workspaces)
+    .where(or(eq(workspaces.publicDomain, host), eq(workspaces.marketingDomain, host)))
+    .limit(1)
+  return workspace
 }
 
-/**
- * The secret that signs the workspace's links. Every other query leaves it out, so only a caller
- * that signs or checks a link reads it. Undefined when the workspace is gone.
- */
 export async function findWorkspaceTokenSecret(id: string) {
-  const workspace = await db.workspace.findUnique({
-    where: { id },
-    select: { tokenSecret: true },
-  })
+  const [workspace] = await db
+    .select({ tokenSecret: workspaces.tokenSecret })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
   return workspace?.tokenSecret
 }
 
 export async function listWorkspacesMissingFavicon() {
-  return await db.workspace.findMany({
-    where: {
-      favicon: null,
-      OR: [{ transactionalFrom: { not: null } }, { marketingFrom: { not: null } }],
-    },
-    select: { id: true, transactionalFrom: true, marketingFrom: true },
-  })
+  const { id, transactionalFrom, marketingFrom, favicon } = workspaces
+  return await db
+    .select({ id, transactionalFrom, marketingFrom })
+    .from(workspaces)
+    .where(and(isNull(favicon), or(isNotNull(transactionalFrom), isNotNull(marketingFrom))))
 }
 
-/** Only the image route reads the bytes, so listing workspaces stays small. */
 export async function findWorkspaceIcon(id: string) {
-  return await db.workspace.findUnique({
-    where: { id },
-    select: { icon: true, favicon: true, updatedAt: true },
-  })
+  const { icon, favicon, updatedAt } = workspaces
+  const [workspace] = await db
+    .select({ icon, favicon, updatedAt })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+  return workspace ?? null
 }
 
 export async function getWorkspaceIconStatus(id: string) {
-  const { icon, favicon } = await db.workspace.count({
-    where: { id },
-    select: { icon: true, favicon: true },
-  })
-  return { hasIcon: icon > 0 || favicon > 0, hasCustomIcon: icon > 0 }
+  const [status] = await db
+    .select({ hasIcon: HAS_ICON, hasCustomIcon: sql<boolean>`${workspaces.icon} is not null` })
+    .from(workspaces)
+    .where(eq(workspaces.id, id))
+  return status ?? { hasIcon: false, hasCustomIcon: false }
 }
 
 /** Save the sender and its favicon together unless a sender changed during the download. */
 export async function updateWorkspaceSenders(
-  workspace: Pick<Workspace, "id" | "transactionalFrom" | "marketingFrom">,
+  workspace: Pick<typeof workspaces.$inferSelect, "id" | "transactionalFrom" | "marketingFrom">,
   data: SenderChanges & { favicon?: Uint8Array<ArrayBuffer> | null },
 ) {
   const { id, transactionalFrom, marketingFrom } = workspace
-  const [saved] = await db.workspace.updateManyAndReturn({
-    where: { id, transactionalFrom, marketingFrom },
-    data,
-  })
+  const [saved] = await db
+    .update(workspaces)
+    .set(data)
+    .where(
+      and(
+        eq(workspaces.id, id),
+        sql`${workspaces.transactionalFrom} is not distinct from ${transactionalFrom}`,
+        sql`${workspaces.marketingFrom} is not distinct from ${marketingFrom}`,
+      ),
+    )
+    .returning(WORKSPACE_SELECT)
   return saved
 }

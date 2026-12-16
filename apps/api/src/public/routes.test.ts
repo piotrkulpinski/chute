@@ -1,10 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import {
+  consents,
+  contacts,
+  subscriptions,
+  suppressions,
+  topics,
+  workspaces,
+} from "@chute/database/schema"
 import { createTestBlock, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { DAY_MS } from "@underpin/utils"
+import { and, eq } from "drizzle-orm"
 import { app } from "../app"
 import { createConfirmToken } from "../lib/link-tokens"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
@@ -40,10 +49,10 @@ describe.skipIf(skipWithoutPostgres)("the host mapping", () => {
   test("serves the public routes on the workspace's marketing domain", async () => {
     await using client = await createPublicClient()
     const host = `marketing-${client.publicDomain}`
-    await db.workspace.update({
-      where: { id: client.workspaceId },
-      data: { marketingDomain: host },
-    })
+    await db
+      .update(workspaces)
+      .set({ marketingDomain: host })
+      .where(eq(workspaces.id, client.workspaceId))
     const token = client.signUnsubscribe()
 
     const page = await client.requestPublic(`/preferences/${client.signPreferences()}`, { host })
@@ -194,28 +203,43 @@ describe.skipIf(skipWithoutPostgres)("the host mapping", () => {
 
 /** Checks that a confirmation request is still waiting: no consent, no activation, no topics. */
 async function expectUnconfirmed(contactId: string) {
-  expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
+  expect(
+    requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
+  ).toMatchObject({
     status: "pending",
   })
-  expect(await db.consent.findFirstOrThrow({ where: { contactId } })).toMatchObject({
+  expect(
+    requireRow(await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1)),
+  ).toMatchObject({
     confirmedAt: null,
   })
-  expect(await db.subscription.count({ where: { contactId } })).toBe(0)
+  expect(await db.$count(subscriptions, eq(subscriptions.contactId, contactId))).toBe(0)
 }
 
 /** Checks that a confirmation request went through: consent recorded, contact active. */
 async function expectConfirmed(contactId: string) {
-  expect(await db.contact.findUniqueOrThrow({ where: { id: contactId } })).toMatchObject({
+  expect(
+    requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
+  ).toMatchObject({
     status: "active",
   })
-  const consent = await db.consent.findFirstOrThrow({ where: { contactId } })
+  const consent = requireRow(
+    await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1),
+  )
   expect(consent.confirmedAt).toBeInstanceOf(Date)
-  expect(await db.subscription.count({ where: { contactId, status: "subscribed" } })).toBe(1)
+  expect(
+    await db.$count(
+      subscriptions,
+      and(eq(subscriptions.contactId, contactId), eq(subscriptions.status, "subscribed")),
+    ),
+  ).toBe(1)
 }
 
 /** A token for the contact's request whose expiry has passed. */
 async function createExpiredToken(workspaceId: string, contactId: string) {
-  const consent = await db.consent.findFirstOrThrow({ where: { contactId } })
+  const consent = requireRow(
+    await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1),
+  )
   const secret = (await findWorkspaceTokenSecret(workspaceId)) ?? ""
 
   return createConfirmToken(secret, {
@@ -254,10 +278,10 @@ describe.skipIf(skipWithoutPostgres)("GET /confirm/:token", () => {
 
   test("lets the form follow the redirect to the thank-you URL's origin, and no other", async () => {
     await using client = await createPublicClient()
-    await db.workspace.update({
-      where: { id: client.workspaceId },
-      data: { confirmRedirectUrl: "https://thanks.example.com/welcome?from=email" },
-    })
+    await db
+      .update(workspaces)
+      .set({ confirmRedirectUrl: "https://thanks.example.com/welcome?from=email" })
+      .where(eq(workspaces.id, client.workspaceId))
     const { token } = await createConfirmRequest(client)
 
     const confirmPage = await client.requestPublic(`/confirm/${token}`)
@@ -322,9 +346,9 @@ describe.skipIf(skipWithoutPostgres)("GET /confirm/:token", () => {
   test("refuses an address suppressed since the request, with no button", async () => {
     await using client = await createPublicClient()
     const { token, contactId } = await createConfirmRequest(client)
-    await db.suppression.create({
-      data: { workspaceId: client.workspaceId, email: "new@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: client.workspaceId, email: "new@example.com", reason: "complaint" })
 
     const response = await client.requestPublic(`/confirm/${token}`)
 
@@ -426,9 +450,9 @@ describe.skipIf(skipWithoutPostgres)("POST /confirm/:token", () => {
   test("refuses an address suppressed since the request, and changes nothing", async () => {
     await using client = await createPublicClient()
     const { token, contactId } = await createConfirmRequest(client)
-    await db.suppression.create({
-      data: { workspaceId: client.workspaceId, email: "new@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId: client.workspaceId, email: "new@example.com", reason: "complaint" })
 
     const response = await client.requestPublic(`/confirm/${token}`, { method: "POST" })
 
@@ -496,10 +520,10 @@ describe.skipIf(skipWithoutPostgres)("POST /confirm/:token", () => {
 
   test("redirects a confirmed link to the workspace's thank-you URL", async () => {
     await using client = await createPublicClient()
-    await db.workspace.update({
-      where: { id: client.workspaceId },
-      data: { confirmRedirectUrl: "https://example.com/thanks" },
-    })
+    await db
+      .update(workspaces)
+      .set({ confirmRedirectUrl: "https://example.com/thanks" })
+      .where(eq(workspaces.id, client.workspaceId))
     const { token } = await createConfirmRequest(client)
 
     const first = await client.requestPublic(`/confirm/${token}`, { method: "POST" })
@@ -527,7 +551,7 @@ describe.skipIf(skipWithoutPostgres)("GET /unsubscribe/:token", () => {
   test("refuses a link whose contact was deleted", async () => {
     await using client = await createPublicClient()
     const token = client.signUnsubscribe()
-    await db.contact.delete({ where: { id: client.contact.id } })
+    await db.delete(contacts).where(eq(contacts.id, client.contact.id))
 
     expect((await client.requestPublic(`/unsubscribe/${token}`)).status).toBe(404)
   })
@@ -654,7 +678,10 @@ describe.skipIf(skipWithoutPostgres)("POST /unsubscribe/:token", () => {
 
   test("unsubscribes from a topic deleted since the email was sent", async () => {
     await using client = await createPublicClient()
-    await db.topic.update({ where: { id: client.newsletter.id }, data: { deletedAt: new Date() } })
+    await db
+      .update(topics)
+      .set({ deletedAt: new Date() })
+      .where(eq(topics.id, client.newsletter.id))
 
     const response = await client.requestPublic(`/unsubscribe/${client.signUnsubscribe()}`, {
       method: "POST",
@@ -695,10 +722,10 @@ describe.skipIf(skipWithoutPostgres)("GET /preferences/:token", () => {
 
   test("lists every topic with the contact's choice, escaped, and changes nothing", async () => {
     await using client = await createPublicClient()
-    await db.topic.update({
-      where: { id: client.report.id },
-      data: { name: "<b>Report</b>", description: "Every Monday & Friday" },
-    })
+    await db
+      .update(topics)
+      .set({ name: "<b>Report</b>", description: "Every Monday & Friday" })
+      .where(eq(topics.id, client.report.id))
 
     const response = await client.requestPublic(`/preferences/${client.signPreferences()}`)
 
@@ -709,7 +736,7 @@ describe.skipIf(skipWithoutPostgres)("GET /preferences/:token", () => {
     expect(page).toContain("Every Monday &amp; Friday")
     expect(page).toMatch(new RegExp(`value="${client.newsletter.id}" checked`))
     expect(page).toMatch(new RegExp(`value="${client.report.id}" checked`))
-    expect(await db.subscription.count({ where: { contactId: client.contact.id } })).toBe(1)
+    expect(await db.$count(subscriptions, eq(subscriptions.contactId, client.contact.id))).toBe(1)
   })
 
   test("keeps working years after the email was sent", async () => {
@@ -722,7 +749,10 @@ describe.skipIf(skipWithoutPostgres)("GET /preferences/:token", () => {
 
   test("explains why a contact that opted out of everything cannot turn a topic on", async () => {
     await using client = await createPublicClient()
-    await db.contact.update({ where: { id: client.contact.id }, data: { status: "complained" } })
+    await db
+      .update(contacts)
+      .set({ status: "complained" })
+      .where(eq(contacts.id, client.contact.id))
 
     const page = await readPage(
       await client.requestPublic(`/preferences/${client.signPreferences()}`),
@@ -746,7 +776,7 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
     )
 
     expect(response.status).toBe(404)
-    expect(await db.subscription.count({ where: { contactId: client.contact.id } })).toBe(1)
+    expect(await db.$count(subscriptions, eq(subscriptions.contactId, client.contact.id))).toBe(1)
   })
 
   test("refuses a form posted from another site, and accepts one from this host", async () => {
@@ -759,9 +789,10 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
       form,
       headers: { origin: "https://attacker.example.net" },
     })
-    const countAfterCrossSite = await db.subscription.count({
-      where: { contactId: client.contact.id, status: "unsubscribed" },
-    })
+    const countAfterCrossSite = await db.$count(
+      subscriptions,
+      and(eq(subscriptions.contactId, client.contact.id), eq(subscriptions.status, "unsubscribed")),
+    )
     const sameSite = await client.requestPublic(path, {
       method: "POST",
       form,
@@ -818,14 +849,12 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
 
   test("turns a notification topic back on for an active contact", async () => {
     await using client = await createPublicClient()
-    await db.subscription.create({
-      data: {
-        workspaceId: client.workspaceId,
-        contactId: client.contact.id,
-        topicId: client.report.id,
-        status: "unsubscribed",
-        source: "one_click",
-      },
+    await db.insert(subscriptions).values({
+      workspaceId: client.workspaceId,
+      contactId: client.contact.id,
+      topicId: client.report.id,
+      status: "unsubscribed",
+      source: "one_click",
     })
 
     await client.requestPublic(`/preferences/${client.signPreferences()}`, {
@@ -844,10 +873,15 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
 
   test("never turns a marketing topic on, which needs double opt-in", async () => {
     await using client = await createPublicClient()
-    await db.subscription.update({
-      where: { contactId_topicId: { contactId: client.contact.id, topicId: client.newsletter.id } },
-      data: { status: "unsubscribed" },
-    })
+    await db
+      .update(subscriptions)
+      .set({ status: "unsubscribed" })
+      .where(
+        and(
+          eq(subscriptions.contactId, client.contact.id),
+          eq(subscriptions.topicId, client.newsletter.id),
+        ),
+      )
     const path = `/preferences/${client.signPreferences()}`
 
     const page = await readPage(await client.requestPublic(path))
@@ -871,18 +905,17 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
     await using client = await createPublicClient()
 
     for (const status of ["pending", "unsubscribed", "complained", "bounced"] as const) {
-      await db.contact.update({ where: { id: client.contact.id }, data: { status } })
-      await db.subscription.upsert({
-        where: { contactId_topicId: { contactId: client.contact.id, topicId: client.report.id } },
-        create: {
+      await db.update(contacts).set({ status }).where(eq(contacts.id, client.contact.id))
+      await db
+        .insert(subscriptions)
+        .values({
           workspaceId: client.workspaceId,
           contactId: client.contact.id,
           topicId: client.report.id,
           status: "unsubscribed",
           source: "one_click",
-        },
-        update: {},
-      })
+        })
+        .onConflictDoNothing({ target: [subscriptions.contactId, subscriptions.topicId] })
 
       const response = await client.requestPublic(`/preferences/${client.signPreferences()}`, {
         method: "POST",
@@ -908,15 +941,18 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
       method: "POST",
       form: [["action", "unsubscribe_all"]],
     })
-    const later = await db.topic.create({
-      data: {
-        workspaceId: client.workspaceId,
-        key: "alerts",
-        name: "Alerts",
-        kind: "notification",
-        defaultSubscribed: true,
-      },
-    })
+    const later = requireRow(
+      await db
+        .insert(topics)
+        .values({
+          workspaceId: client.workspaceId,
+          key: "alerts",
+          name: "Alerts",
+          kind: "notification",
+          defaultSubscribed: true,
+        })
+        .returning(),
+    )
     const page = await readPage(await client.requestPublic(`/preferences/${token}`))
 
     expect(response.headers.get("location")).toBe(`/preferences/${token}?notice=unsubscribed_all`)
@@ -926,7 +962,11 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
         source: "preferences",
       })
     }
-    expect(await db.contact.findUniqueOrThrow({ where: { id: client.contact.id } })).toMatchObject({
+    expect(
+      requireRow(
+        await db.select().from(contacts).where(eq(contacts.id, client.contact.id)).limit(1),
+      ),
+    ).toMatchObject({
       status: "unsubscribed",
     })
     expect(page).toContain("You unsubscribed from all email from Example News.")
@@ -981,7 +1021,7 @@ describe.skipIf(skipWithoutPostgres)("a workspace without branding", () => {
   test("names itself on its pages", async () => {
     await using fixture = await createTestWorkspace()
     const publicDomain = `${fixture.workspace.slug}.news.example.com`
-    await db.workspace.update({ where: { id: fixture.workspace.id }, data: { publicDomain } })
+    await db.update(workspaces).set({ publicDomain }).where(eq(workspaces.id, fixture.workspace.id))
 
     const response = await requestApp(`https://${publicDomain}/somewhere`)
 

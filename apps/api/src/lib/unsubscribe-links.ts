@@ -1,4 +1,4 @@
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import { findWorkspace, findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { createUnsubscribeToken } from "./link-tokens"
 

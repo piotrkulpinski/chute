@@ -1,11 +1,12 @@
 import { normalizeEmail } from "@chute/core/email"
 import { getPagination } from "@underpin/utils"
-import type { Prisma } from "./generated/client/client"
-import type { SuppressionReason } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { and, desc, eq, inArray, isNull, like, notInArray } from "drizzle-orm"
+import type { SuppressionReason } from "./enums"
+import { db, requireRow, type Transaction } from "./index"
 import type { PageOptions } from "./pagination"
-import { escapeLikePattern } from "./search"
-import { findSuppressionWorkspaceId, getVisibleWhere, REASON_ORDER } from "./suppression-checks"
+import { contacts, suppressionRemovals, suppressions } from "./schema"
+import { escapeLikePattern, matchesAnyText } from "./search"
+import { findSuppressionWorkspaceId, buildVisibleWhere, REASON_ORDER } from "./suppression-checks"
 import { unsubscribeFromEveryTopic } from "./topics"
 
 /**
@@ -47,16 +48,11 @@ interface LockSuppressionOptions extends CreateSuppressionOptions {
   targetWorkspaceId: string | null
 }
 
-const SUPPRESSION_SELECT = {
-  id: true,
-  email: true,
-  reason: true,
-  note: true,
-  eventId: true,
-  createdAt: true,
-  workspaceId: true,
-  sourceWorkspaceId: true,
-} as const
+function getSuppressionScope(workspaceId: string | null) {
+  return workspaceId === null
+    ? isNull(suppressions.workspaceId)
+    : eq(suppressions.workspaceId, workspaceId)
+}
 
 interface RaiseSuppressionsOptions {
   /** Null for the account-wide rows. */
@@ -84,18 +80,20 @@ export async function applySuppressionEffects(
   reason: ReportedReason,
 ) {
   const status = reason === "complaint" ? "complained" : "bounced"
-  await transaction.contact.updateMany({
-    where: {
-      workspaceId: findSuppressionWorkspaceId(reason, workspaceId) ?? undefined,
-      email: { in: emails },
-      // A contact already in the status is left alone, so a repeat leaves `updatedAt` as it is.
-      status: {
-        notIn:
+  await transaction
+    .update(contacts)
+    .set({ status })
+    .where(
+      and(
+        reason === "complaint" ? eq(contacts.workspaceId, workspaceId) : undefined,
+        matchesAnyText(contacts.email, emails),
+        // A repeat leaves the contact's update time alone.
+        notInArray(
+          contacts.status,
           reason === "bounce" ? ["bounced", "complained", "unsubscribed", "pending"] : [status],
-      },
-    },
-    data: { status },
-  })
+        ),
+      ),
+    )
 
   if (reason === "complaint") {
     await unsubscribeFromEveryTopic(transaction, workspaceId, emails)
@@ -113,12 +111,18 @@ export async function raiseSuppressions(
   { workspaceId, emails, reason, eventId, note }: RaiseSuppressionsOptions,
 ) {
   const weaker = REASON_ORDER.slice(0, REASON_ORDER.indexOf(reason))
-  const { count } = await transaction.suppression.updateMany({
-    where: { workspaceId, email: { in: emails }, reason: { in: weaker } },
-    data: { reason, ...(eventId && { eventId }), ...(note && { note }) },
-  })
+  const result = await transaction
+    .update(suppressions)
+    .set({ reason, ...(eventId && { eventId }), ...(note && { note }) })
+    .where(
+      and(
+        getSuppressionScope(workspaceId),
+        matchesAnyText(suppressions.email, emails),
+        inArray(suppressions.reason, weaker),
+      ),
+    )
 
-  return count
+  return result.rowCount ?? 0
 }
 
 /**
@@ -133,20 +137,21 @@ export async function listSuppressions({
   perPage,
 }: ListSuppressionsOptions) {
   const term = query?.trim()
-  const where: Prisma.SuppressionWhereInput = {
-    ...getVisibleWhere(workspaceId),
-    ...(term && { email: { contains: escapeLikePattern(normalizeEmail(term)) } }),
-    ...(reasons && reasons.length > 0 && { reason: { in: reasons } }),
-  }
-
+  const where = and(
+    buildVisibleWhere(workspaceId),
+    term ? like(suppressions.email, `%${escapeLikePattern(normalizeEmail(term))}%`) : undefined,
+    reasons?.length ? inArray(suppressions.reason, reasons) : undefined,
+  )
+  const { skip, take } = getPagination({ page, perPage })
   const [data, total] = await Promise.all([
-    db.suppression.findMany({
-      where,
-      select: SUPPRESSION_SELECT,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...getPagination({ page, perPage }),
-    }),
-    db.suppression.count({ where }),
+    db
+      .select()
+      .from(suppressions)
+      .where(where)
+      .orderBy(desc(suppressions.createdAt), desc(suppressions.id))
+      .limit(take)
+      .offset(skip),
+    db.$count(suppressions, where),
   ])
 
   return { data, total }
@@ -161,23 +166,27 @@ async function reactivateBouncedContacts(
   transaction: Transaction,
   { workspaceId, email }: { workspaceId: string | null; email: string },
 ) {
-  const remaining = await transaction.suppression.findMany({
-    where: { email },
-    select: { workspaceId: true },
-  })
+  const remaining = await transaction
+    .select({ workspaceId: suppressions.workspaceId })
+    .from(suppressions)
+    .where(eq(suppressions.email, email))
   if (remaining.some(row => row.workspaceId === null)) return
 
   const covered = remaining.flatMap(row => row.workspaceId ?? [])
   if (workspaceId !== null && covered.includes(workspaceId)) return
 
-  await transaction.contact.updateMany({
-    where: {
-      workspaceId: workspaceId ?? { notIn: covered },
-      email,
-      status: "bounced",
-    },
-    data: { status: "active" },
-  })
+  await transaction
+    .update(contacts)
+    .set({ status: "active" })
+    .where(
+      and(
+        workspaceId === null
+          ? notInArray(contacts.workspaceId, covered)
+          : eq(contacts.workspaceId, workspaceId),
+        eq(contacts.email, email),
+        eq(contacts.status, "bounced"),
+      ),
+    )
 }
 
 /**
@@ -196,40 +205,37 @@ export async function removeSuppression({
   note,
   userId,
 }: RemoveSuppressionOptions) {
-  return await db.$transaction(async transaction => {
-    // Locked first, so the reason read below is the one deleted: a creation that raises the row
-    // commits before it or waits, and of two removals only the first finds the row.
-    const [locked] = await transaction.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "Suppression"
-      WHERE "id" = ${id} AND ("workspaceId" = ${workspaceId} OR "workspaceId" IS NULL)
-      FOR UPDATE`
-    if (!locked) return
+  return await db.transaction(async transaction => {
+    // DELETE locks the row and returns the reason it removed, even if a concurrent write raised it.
+    const [suppression] = await transaction
+      .delete(suppressions)
+      .where(and(eq(suppressions.id, id), buildVisibleWhere(workspaceId)))
+      .returning()
+    if (!suppression) return
 
-    const suppression = await transaction.suppression.delete({ where: { id } })
-
-    const removal = await transaction.suppressionRemoval.create({
-      data: {
-        workspaceId: suppression.workspaceId,
-        email: suppression.email,
-        suppressionReason: suppression.reason,
-        suppressedAt: suppression.createdAt,
-        note,
-        removedById: userId,
-      },
-    })
+    const removal = requireRow(
+      await transaction
+        .insert(suppressionRemovals)
+        .values({
+          workspaceId: suppression.workspaceId,
+          email: suppression.email,
+          suppressionReason: suppression.reason,
+          suppressedAt: suppression.createdAt,
+          note,
+          removedById: userId,
+        })
+        .returning(),
+    )
 
     if (suppression.reason === "complaint" && suppression.workspaceId !== null) {
-      await transaction.contact.upsert({
-        where: {
-          workspaceId_email: { workspaceId: suppression.workspaceId, email: suppression.email },
-        },
-        create: {
+      await transaction
+        .insert(contacts)
+        .values({
           workspaceId: suppression.workspaceId,
           email: suppression.email,
           status: "complained",
-        },
-        update: {},
-      })
+        })
+        .onConflictDoNothing({ target: [contacts.workspaceId, contacts.email] })
     } else {
       await reactivateBouncedContacts(transaction, suppression)
     }
@@ -247,18 +253,21 @@ async function lockSuppression(
   transaction: Transaction,
   { targetWorkspaceId, workspaceId, email, reason, note }: LockSuppressionOptions,
 ) {
-  const { count } = await transaction.suppression.createMany({
-    data: [{ workspaceId: targetWorkspaceId, sourceWorkspaceId: workspaceId, email, reason, note }],
-    skipDuplicates: true,
-  })
+  const [inserted] = await transaction
+    .insert(suppressions)
+    .values({ workspaceId: targetWorkspaceId, sourceWorkspaceId: workspaceId, email, reason, note })
+    .onConflictDoNothing()
+    .returning()
+  if (inserted) return { suppression: inserted, created: true }
 
-  const [row] = await transaction.$queryRaw<{ id: string; reason: SuppressionReason }[]>`
-    SELECT "id", "reason"::text AS reason FROM "Suppression"
-    WHERE "workspaceId" IS NOT DISTINCT FROM ${targetWorkspaceId} AND "email" = ${email}
-    FOR UPDATE`
+  const [row] = await transaction
+    .select()
+    .from(suppressions)
+    .where(and(getSuppressionScope(targetWorkspaceId), eq(suppressions.email, email)))
+    .for("update")
   if (!row) return
 
-  return { ...row, created: count > 0 }
+  return { suppression: row, created: false }
 }
 
 /**
@@ -273,7 +282,7 @@ export async function createSuppression(options: CreateSuppressionOptions) {
   const email = normalizeEmail(options.email)
   const input = { ...options, targetWorkspaceId, email }
 
-  return await db.$transaction(async transaction => {
+  return await db.transaction(async transaction => {
     // A removal that wins the race deletes the row after the insert skipped it. The second try
     // then inserts.
     const locked =
@@ -289,16 +298,20 @@ export async function createSuppression(options: CreateSuppressionOptions) {
         reason: requested,
         note,
       })) > 0
-    const reason = raised ? requested : locked.reason
+    const reason = raised ? requested : locked.suppression.reason
 
     if (reason !== "manual") {
       await applySuppressionEffects(transaction, options.workspaceId, [email], reason)
     }
 
-    const suppression = await transaction.suppression.findUniqueOrThrow({
-      where: { id: locked.id },
-      select: SUPPRESSION_SELECT,
-    })
+    const suppression = raised
+      ? requireRow(
+          await transaction
+            .select()
+            .from(suppressions)
+            .where(eq(suppressions.id, locked.suppression.id)),
+        )
+      : locked.suppression
     return { suppression, created: locked.created }
   })
 }

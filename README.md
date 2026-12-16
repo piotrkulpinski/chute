@@ -15,7 +15,7 @@ bun run db:seed
 bun run dev
 ```
 
-Before `bun run db:seed`, set `BETTER_AUTH_SECRET` in `.env` to the output of `openssl rand -base64 32`. `bun install` also generates the Prisma client.
+Before `bun run db:seed`, set `BETTER_AUTH_SECRET` in `.env` to the output of `openssl rand -base64 32`.
 
 - `docker compose up -d` starts Postgres 17 on `localhost:6970`.
 - `bun run db:seed` creates a local workspace and an API key, and prints the key once. It also creates the demo account (`demo@example.com`, password `demo1234`) with two-factor sign-in already set up, and prints its authenticator link and a current code.
@@ -48,6 +48,14 @@ bun run lint:knip
 ```
 
 The tests need the local Postgres. CI runs the same set against a Postgres service.
+
+## Database upgrades
+
+The first Drizzle migration creates an empty database schema or upgrades an existing one in place. Before upgrading, finish all migrations from the previous release, including `20261216115552_simplify_workspace_icons`. Back up the database and stop every process running the old code. The upgrade renames tables and columns, treats existing timestamps as UTC and checks that related rows belong to the same workspace. Allow time for PostgreSQL to lock the tables and validate constraints.
+
+Run `bun run db:deploy` once. The container runs the same command at startup. A failed migration rolls back. After a successful upgrade, running the previous application requires restoring the backup. Use a separate database for checkouts that still use the old schema.
+
+For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its metadata together.
 
 ## Deployment
 
@@ -101,6 +109,6 @@ A workspace can also have a marketing domain, such as `news.example.com` beside 
 docker build -f apps/api/Dockerfile -t chute .
 ```
 
-The build installs the dependencies, generates the Prisma client, builds the web app and checks that every module the API imports resolves against the production install. On a machine that cannot pull `oven/bun:1.4.5-slim`, pass a local image with Bun 1.4.5 on glibc as `--build-arg BUN_IMAGE=<tag>`, or set `BUN_IMAGE` for the compose build.
+The build installs the dependencies, builds the web app and checks that every module the API imports resolves against the production install. On a machine that cannot pull `oven/bun:1.4.5-slim`, pass a local image with Bun 1.4.5 on glibc as `--build-arg BUN_IMAGE=<tag>`, or set `BUN_IMAGE` for the compose build.
 
 Each deploy recreates the `chute` container. The old one stops before the new one applies migrations and starts, so a deploy has a gap of a few seconds. Sending apps cover it with their retries.

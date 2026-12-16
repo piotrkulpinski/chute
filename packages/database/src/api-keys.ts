@@ -1,5 +1,7 @@
 import { API_KEY_PREFIX, generateApiKey, hashApiKey, isApiKeyScope } from "@chute/core/api-keys"
-import { db, type WorkspaceRecordKey } from "./index"
+import { eq, and, desc, isNull } from "drizzle-orm"
+import { db, requireRow, type WorkspaceRecordKey } from "./index"
+import { apiKeys } from "./schema"
 
 interface CreateApiKeyOptions {
   workspaceId: string
@@ -11,15 +13,15 @@ interface CreateApiKeyOptions {
 
 /** The columns a key is listed with. The hash never leaves the database. */
 const API_KEY_SELECT = {
-  id: true,
-  name: true,
-  keyHint: true,
-  scopes: true,
-  lastUsedAt: true,
-  revokedAt: true,
-  createdAt: true,
-  workspaceId: true,
-  createdById: true,
+  id: apiKeys.id,
+  name: apiKeys.name,
+  keyHint: apiKeys.keyHint,
+  scopes: apiKeys.scopes,
+  lastUsedAt: apiKeys.lastUsedAt,
+  revokedAt: apiKeys.revokedAt,
+  createdAt: apiKeys.createdAt,
+  workspaceId: apiKeys.workspaceId,
+  createdById: apiKeys.createdById,
 } as const
 
 /**
@@ -43,55 +45,55 @@ export async function createApiKey({
 
   const { token, keyHash, keyHint } = await generateApiKey()
 
-  const apiKey = await db.apiKey.create({
-    data: { workspaceId, name: trimmedName, scopes: uniqueScopes, keyHash, keyHint, createdById },
-    select: API_KEY_SELECT,
-  })
+  const apiKey = requireRow(
+    await db
+      .insert(apiKeys)
+      .values({
+        workspaceId,
+        name: trimmedName,
+        scopes: uniqueScopes,
+        keyHash,
+        keyHint,
+        createdById,
+      })
+      .returning(API_KEY_SELECT),
+  )
 
   return { apiKey, token }
 }
 
-/** A workspace's keys, revoked ones included, newest first. */
 export async function listApiKeys(workspaceId: string) {
-  return await db.apiKey.findMany({
-    where: { workspaceId },
-    orderBy: { createdAt: "desc" },
-    select: API_KEY_SELECT,
-  })
+  return await db
+    .select(API_KEY_SELECT)
+    .from(apiKeys)
+    .where(eq(apiKeys.workspaceId, workspaceId))
+    .orderBy(desc(apiKeys.createdAt))
 }
 
-/** The workspace's key with this id, revoked or not, or undefined. */
-export async function findApiKey({ workspaceId, id }: WorkspaceRecordKey) {
-  const apiKey = await db.apiKey.findFirst({ where: { id, workspaceId }, select: API_KEY_SELECT })
-  return apiKey ?? undefined
+function buildKeyCondition({ workspaceId, id }: WorkspaceRecordKey) {
+  return and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, workspaceId))
 }
 
-/**
- * Revokes a key of the workspace. Returns the key, or undefined when the workspace has no key
- * with this id. Revoking a revoked key keeps its first revocation time.
- */
-export async function revokeApiKey({ workspaceId, id }: WorkspaceRecordKey) {
-  await db.apiKey.updateMany({
-    where: { id, workspaceId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  })
-
-  return await findApiKey({ workspaceId, id })
+export async function findApiKey(key: WorkspaceRecordKey) {
+  const [apiKey] = await db.select(API_KEY_SELECT).from(apiKeys).where(buildKeyCondition(key))
+  return apiKey
 }
 
-/**
- * The live key a token belongs to, with its workspace and scopes. Undefined when the token is
- * malformed, unknown or revoked.
- */
+/** A second revocation keeps the first revocation time. */
+export async function revokeApiKey(key: WorkspaceRecordKey) {
+  await db
+    .update(apiKeys)
+    .set({ revokedAt: new Date() })
+    .where(and(buildKeyCondition(key), isNull(apiKeys.revokedAt)))
+  return await findApiKey(key)
+}
+
 export async function findApiKeyByToken(token: string) {
   if (!token.startsWith(API_KEY_PREFIX)) return
-
-  const apiKey = await db.apiKey.findUnique({
-    where: { keyHash: await hashApiKey(token) },
-    select: API_KEY_SELECT,
-  })
-
-  if (!apiKey || apiKey.revokedAt) return
-
+  const [apiKey] = await db
+    .select(API_KEY_SELECT)
+    .from(apiKeys)
+    .where(and(eq(apiKeys.keyHash, await hashApiKey(token)), isNull(apiKeys.revokedAt)))
+  if (!apiKey) return
   return { ...apiKey, scopes: apiKey.scopes.filter(isApiKeyScope) }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { DAY_MS, HOUR_MS } from "@underpin/utils"
+import { inArray } from "drizzle-orm"
 import {
   findOpenRateAlert,
   markRateAlertNotified,
@@ -10,7 +11,8 @@ import {
   recordSesAccountSnapshot,
   resolveRateAlert,
 } from "./deliverability"
-import { db } from "./index"
+import { db, requireRow } from "./index"
+import { sesAccountSnapshots } from "./schema"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
 import { createTestWorkspace } from "./test-workspace"
@@ -166,16 +168,21 @@ describe.skipIf(skipWithoutPostgres)("SES account snapshots", () => {
     // Ahead of any snapshot another run stored, so this test's rows are the latest.
     const later = new Date(Date.now() + DAY_MS)
     const older = await recordSesAccountSnapshot(status)
-    const newer = await db.sesAccountSnapshot.create({
-      data: { ...status, enforcementStatus: "probation", checkedAt: later },
-    })
+    const newer = requireRow(
+      await db
+        .insert(sesAccountSnapshots)
+        .values({ ...status, enforcementStatus: "probation", checkedAt: later })
+        .returning(),
+    )
 
     try {
       const latest = await listLatestSesAccountSnapshots()
       expect(latest.find(snapshot => snapshot.stream === "marketing")).toEqual(newer)
       expect(older.id).toStartWith("sesacct_")
     } finally {
-      await db.sesAccountSnapshot.deleteMany({ where: { id: { in: [older.id, newer.id] } } })
+      await db
+        .delete(sesAccountSnapshots)
+        .where(inArray(sesAccountSnapshots.id, [older.id, newer.id]))
     }
   })
 })

@@ -30,7 +30,7 @@ import {
   SubscriptionStatus,
   SuppressionReason,
   TopicKind,
-} from "@chute/database/generated/client/enums"
+} from "@chute/database/enums"
 import { z } from "zod"
 import { env, isLocalStage } from "../env"
 

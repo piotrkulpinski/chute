@@ -2,9 +2,11 @@ import { describe, expect, mock, test } from "bun:test"
 import { MAX_BULK_CONTACTS } from "@chute/core/contacts"
 import { db } from "@chute/database"
 import { createContactProperty } from "@chute/database/contact-properties"
+import { contacts } from "@chute/database/schema"
 import { createTestDisposableDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { createTestKey, requestApp, requestJson } from "../test-api"
 
 interface ContactBody {
@@ -69,14 +71,14 @@ describe.skipIf(skipWithoutPostgres)("contact address checks", () => {
     expect(created.body).toMatchObject({ code: "ADDRESS_REJECTED", data: { reason: "disposable" } })
     expect(upserted.status).toBe(422)
     expect(upserted.body.data?.reason).toBe("no_mail_host")
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("still updates a stored contact whose domain the checks refuse since", async () => {
     await using client = await createContactsClient()
-    await db.contact.create({
-      data: { workspaceId: client.workspace.id, email: "jane@nowhere.invalid" },
-    })
+    await db
+      .insert(contacts)
+      .values({ workspaceId: client.workspace.id, email: "jane@nowhere.invalid" })
 
     const updated = await client.send<ContactBody>("PUT", "", {
       email: "jane@nowhere.invalid",
@@ -203,15 +205,13 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
     await using client = await createContactsClient()
     await using other = await createTestWorkspace()
     const workspaceId = client.workspace.id
-    await db.contact.createMany({
-      data: [
-        { workspaceId, email: "ann@example.com", source: "hero" },
-        { workspaceId, email: "ben@example.com", source: "hero" },
-        { workspaceId, email: "cam@example.com", source: "footer", status: "pending" },
-        { workspaceId, email: "dan@example.com" },
-        { workspaceId: other.workspace.id, email: "eve@example.com", source: "import" },
-      ],
-    })
+    await db.insert(contacts).values([
+      { workspaceId, email: "ann@example.com", source: "hero" },
+      { workspaceId, email: "ben@example.com", source: "hero" },
+      { workspaceId, email: "cam@example.com", source: "footer", status: "pending" },
+      { workspaceId, email: "dan@example.com" },
+      { workspaceId: other.workspace.id, email: "eve@example.com", source: "import" },
+    ])
 
     const sources = await client.send("GET", "/sources")
     expect(sources.body).toEqual({ data: ["footer", "hero"] })
@@ -220,15 +220,13 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
   test("matches any selected source and applies status to both the list and export", async () => {
     await using client = await createContactsClient()
     const workspaceId = client.workspace.id
-    await db.contact.createMany({
-      data: [
-        { workspaceId, email: "ann@example.com", source: "hero" },
-        { workspaceId, email: "ben@example.com", source: "footer" },
-        { workspaceId, email: "cam@example.com", source: "hero", status: "pending" },
-        { workspaceId, email: "dan@example.com", source: "hero-banner" },
-        { workspaceId, email: "eve@example.com" },
-      ],
-    })
+    await db.insert(contacts).values([
+      { workspaceId, email: "ann@example.com", source: "hero" },
+      { workspaceId, email: "ben@example.com", source: "footer" },
+      { workspaceId, email: "cam@example.com", source: "hero", status: "pending" },
+      { workspaceId, email: "dan@example.com", source: "hero-banner" },
+      { workspaceId, email: "eve@example.com" },
+    ])
 
     const single = await client.send<{ data: ContactBody[] }>("GET", "?source=hero")
     expect(single.body.data.map(contact => contact.email).sort()).toEqual([

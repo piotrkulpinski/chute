@@ -8,33 +8,28 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "db:generate": "prisma generate --no-hints",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:generate": "bun --env-file=../../.env run drizzle-kit generate",
+    "db:migrate": "bun run db:generate && bun run db:deploy",
+    "db:deploy": "bun --env-file=../../.env src/migrate.ts",
     "db:seed": "bun --env-file=../../.env src/seed.ts",
     "db:seed:messages": "bun --env-file=../../.env src/seed-messages.ts",
-    "db:studio": "prisma studio",
+    "db:studio": "bun --env-file=../../.env run drizzle-kit studio",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@chute/core": "workspace:*",
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
     "@t3-oss/env-core": "^0.13.11",
     "@underpin/utils": "^3.8.3",
-    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
     "nanoid": "^6.0.2",
-    "prisma": "^7.10.1",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@chute/tsconfig": "workspace:*",
     "@types/bun": "^1.4.5",
+    "@types/pg": "^8.15.5",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2"
-  },
-  "trustedDependencies": [
-    "@prisma/client",
-    "@prisma/engines",
-    "prisma"
-  ]
+  }
 }

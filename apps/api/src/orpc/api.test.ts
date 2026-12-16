@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import { workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { env } from "../env"
 import { createTestKey, requestApp, requestRpc, signUpTestPerson } from "../test-api"
 
@@ -234,7 +236,7 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     const { token } = await createTestKey(fixture.workspace.id, ["admin"])
     const path = `/v1/workspaces/${fixture.workspace.slug}`
     const publicDomain = `${other.workspace.slug}.news.example.com`
-    await db.workspace.update({ where: { id: other.workspace.id }, data: { publicDomain } })
+    await db.update(workspaces).set({ publicDomain }).where(eq(workspaces.id, other.workspace.id))
 
     const set = await requestApp(path, {
       method: "PATCH",
@@ -322,7 +324,21 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
       token,
       body: { transactionalFrom: "Other <hello@other.example>" },
     })
-    const afterKey = await db.workspace.findUniqueOrThrow({ where: { id: fixture.workspace.id } })
+    async function getSenders() {
+      return requireRow(
+        await db
+          .select({
+            transactionalFrom: workspaces.transactionalFrom,
+            transactionalReplyTo: workspaces.transactionalReplyTo,
+            marketingFrom: workspaces.marketingFrom,
+            marketingReplyTo: workspaces.marketingReplyTo,
+          })
+          .from(workspaces)
+          .where(eq(workspaces.id, fixture.workspace.id))
+          .limit(1),
+      )
+    }
+    const afterKey = await getSenders()
 
     async function setSenders(body: Record<string, string | null>) {
       return await requestRpc("workspaces/updateSenders", person.cookie, {
@@ -339,9 +355,7 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     expect(afterKey.transactionalFrom).toBeNull()
     expect(set.status).toBe(200)
     expect(invalid.status).toBe(400)
-    expect(
-      await db.workspace.findUniqueOrThrow({ where: { id: fixture.workspace.id } }),
-    ).toMatchObject({
+    expect(await getSenders()).toMatchObject({
       ...senders,
       marketingFrom: null,
     })
@@ -355,10 +369,10 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     const path = `/v1/workspaces/${fixture.workspace.slug}`
     const publicDomain = `${other.workspace.slug}.email.example.com`
     const marketingDomain = `${other.workspace.slug}.news.example.com`
-    await db.workspace.update({
-      where: { id: other.workspace.id },
-      data: { publicDomain, marketingDomain },
-    })
+    await db
+      .update(workspaces)
+      .set({ publicDomain, marketingDomain })
+      .where(eq(workspaces.id, other.workspace.id))
 
     const asMarketing = await requestApp(path, {
       method: "PATCH",

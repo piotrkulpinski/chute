@@ -1,5 +1,6 @@
 import { SES_ACCOUNT_SYNC_MINUTES } from "@chute/core/deliverability"
 import { recordSesAccountSnapshot } from "@chute/database/deliverability"
+import { redactQueryError } from "@chute/database/errors"
 import { z } from "zod"
 import { defineJob } from "../lib/jobs"
 import { getSesAccounts, type SesAccount } from "../lib/ses-account"
@@ -25,7 +26,7 @@ export async function syncSesAccounts(accounts: SesAccount[] = SES_ACCOUNTS) {
       const status = await account.getStatus()
       await recordSesAccountSnapshot({ stream: account.stream, region: account.region, ...status })
     } catch (error) {
-      console.error(`Reading the ${account.stream} SES account failed`, error)
+      console.error(`Reading the ${account.stream} SES account failed`, redactQueryError(error))
       failures.push(account.stream)
     }
   }

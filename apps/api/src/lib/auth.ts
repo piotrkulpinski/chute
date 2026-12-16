@@ -1,10 +1,12 @@
 import { PASSWORD_MIN_LENGTH } from "@chute/core/auth"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { db } from "@chute/database"
+import { users, sessions, accounts, twoFactors, verifications } from "@chute/database/schema"
 import { betterAuth } from "better-auth"
-import { prismaAdapter } from "better-auth/adapters/prisma"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError } from "better-auth/api"
 import { twoFactor } from "better-auth/plugins/two-factor"
+import { eq } from "drizzle-orm"
 import { env, isLocalStage } from "../env"
 
 /**
@@ -33,11 +35,19 @@ export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   trustedOrigins: [env.BETTER_AUTH_URL],
-  database: prismaAdapter(db, { provider: "postgresql" }),
+  database: drizzleAdapter(db, {
+    provider: "pg",
+    schema: {
+      user: users,
+      session: sessions,
+      account: accounts,
+      twoFactor: twoFactors,
+      verification: verifications,
+    },
+  }),
   telemetry: { enabled: false },
   advanced: {
-    // The `customId` Prisma extension gives every row a prefixed id (`user_…`, `sess_…`).
-    // Left on, Better Auth would stamp its own plain id before Prisma sees the write.
+    // Let each table generate its own prefixed id.
     database: { generateId: false },
   },
   emailAndPassword: {
@@ -63,7 +73,7 @@ export const auth = betterAuth({
         before: async (user, context) => {
           const userId = context?.context.session?.user.id
           if (user.twoFactorEnabled === true && userId) {
-            await db.session.deleteMany({ where: { userId } })
+            await db.delete(sessions).where(eq(sessions.userId, userId))
           }
         },
       },

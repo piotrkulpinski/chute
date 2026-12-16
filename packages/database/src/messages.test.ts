@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "./index"
+import { eq } from "drizzle-orm"
+import { db, requireRow } from "./index"
 import {
   createTransactionalMessage,
   findMessage,
@@ -8,6 +9,7 @@ import {
   recordMessageError,
   startMessageAttempt,
 } from "./messages"
+import { contacts, messages, subscriptions, suppressions, topics } from "./schema"
 import { createTestBlock, createTestDomain } from "./test-address-checks"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
@@ -74,7 +76,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
 
     expect(results[0].message.id).toBe(results[1].message.id)
     expect(results.filter(result => result.isDuplicate)).toHaveLength(1)
-    expect(await db.message.count({ where: { workspaceId: fixture.workspace.id } })).toBe(1)
+    expect(await db.$count(messages, eq(messages.workspaceId, fixture.workspace.id))).toBe(1)
   })
 
   test("keeps dedupe keys apart per workspace", async () => {
@@ -92,9 +94,9 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
   test("stores a suppressed address as skipped and never queues it", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
     let queuedCount = 0
 
     const { message } = await createTransactionalMessage({
@@ -119,13 +121,15 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
     }).catch((error: unknown) => error)
 
     expect(rejection).toBeInstanceOf(Error)
-    expect(await db.message.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, fixture.workspace.id))).toBe(0)
   })
 
   test("links the message to the workspace's contact for the address", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const contact = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
+    )
 
     const { message } = await createTransactionalMessage({
       ...EMAIL,
@@ -133,22 +137,25 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
       enqueue: enqueueNothing,
     })
 
-    const stored = await db.message.findUnique({ where: { id: message.id } })
+    const [stored] = await db.select().from(messages).where(eq(messages.id, message.id)).limit(1)
     expect(stored?.contactId).toBe(contact.id)
   })
 })
 
 /** A topic of the workspace, opt-in unless `defaultSubscribed` says otherwise. */
 async function createTopic(workspaceId: string, defaultSubscribed = false) {
-  return await db.topic.create({
-    data: {
-      workspaceId,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed,
-    },
-  })
+  return requireRow(
+    await db
+      .insert(topics)
+      .values({
+        workspaceId,
+        key: "weekly-report",
+        name: "Weekly report",
+        kind: "notification",
+        defaultSubscribed,
+      })
+      .returning(),
+  )
 }
 
 /** Sends to the reader with the topic and answers the message and how many sends were queued. */
@@ -169,15 +176,15 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId, true)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    const contact = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
+    )
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "api",
     })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
@@ -188,7 +195,9 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
       statusReason: 'The contact is not subscribed to the topic "weekly-report".',
     })
     expect(queuedCount).toBe(0)
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored.topicId).toBe(topic.id)
   })
 
@@ -196,7 +205,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId)
-    await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    await db.insert(contacts).values({ workspaceId, email: "reader@example.com" })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
 
@@ -212,7 +221,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
 
     expect(message).toMatchObject({ status: "skipped", skipReason: "unsubscribed" })
     expect(queuedCount).toBe(0)
-    expect(await db.contact.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, fixture.workspace.id))).toBe(0)
   })
 
   test("creates a contact for a default-on topic send to an address without one", async () => {
@@ -221,12 +230,18 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
 
     const { message, queuedCount } = await sendWithTopic(fixture.workspace.id, topic)
 
-    const contact = await db.contact.findFirstOrThrow({
-      where: { workspaceId: fixture.workspace.id },
-    })
+    const contact = requireRow(
+      await db
+        .select()
+        .from(contacts)
+        .where(eq(contacts.workspaceId, fixture.workspace.id))
+        .limit(1),
+    )
     expect(contact).toMatchObject({ email: "reader@example.com", status: "active", source: "send" })
     expect(queuedCount).toBe(1)
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored.contactId).toBe(contact.id)
   })
 
@@ -234,17 +249,18 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId)
-    const contact = await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status: "complained" },
-    })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "subscribed",
-        source: "api",
-      },
+    const contact = requireRow(
+      await db
+        .insert(contacts)
+        .values({ workspaceId, email: "reader@example.com", status: "complained" })
+        .returning(),
+    )
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "subscribed",
+      source: "api",
     })
 
     const { message } = await sendWithTopic(workspaceId, topic)
@@ -256,9 +272,9 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId)
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
     const { message } = await sendWithTopic(workspaceId, topic)
 
@@ -269,7 +285,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId, true)
-    await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    await db.insert(contacts).values({ workspaceId, email: "reader@example.com" })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
 
@@ -291,15 +307,15 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "subscribed",
-        source: "api",
-      },
+    const contact = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
+    )
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "subscribed",
+      source: "api",
     })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
@@ -335,7 +351,7 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
 
     expect((await startMessageAttempt(message.id))?.attempts).toBe(1)
 
-    await db.message.update({ where: { id: message.id }, data: { status: "sent" } })
+    await db.update(messages).set({ status: "sent" }).where(eq(messages.id, message.id))
     expect(await startMessageAttempt(message.id)).toBeUndefined()
   })
 
@@ -347,13 +363,15 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
       workspaceId,
       enqueue: enqueueNothing,
     })
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored).toMatchObject({ status: "skipped", skipReason: "suppressed", attempts: 0 })
   })
 
@@ -370,7 +388,9 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored).toMatchObject({ status: "failed", rejectReason: "blocked", attempts: 0 })
   })
 
@@ -384,18 +404,18 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
       workspaceId: fixture.workspace.id,
       enqueue: enqueueNothing,
     })
-    await db.suppression.create({
-      data: {
-        workspaceId: null,
-        sourceWorkspaceId: other.workspace.id,
-        email: to,
-        reason: "bounce",
-      },
+    await db.insert(suppressions).values({
+      workspaceId: null,
+      sourceWorkspaceId: other.workspace.id,
+      email: to,
+      reason: "bounce",
     })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored).toMatchObject({ status: "skipped", skipReason: "suppressed" })
   })
 
@@ -403,21 +423,23 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const topic = await createTopic(workspaceId, true)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const contact = requireRow(
+      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
+    )
     const { message } = await sendWithTopic(workspaceId, topic)
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "api",
     })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = requireRow(
+      await db.select().from(messages).where(eq(messages.id, message.id)).limit(1),
+    )
     expect(stored).toMatchObject({ status: "skipped", skipReason: "unsubscribed", attempts: 0 })
   })
 })
@@ -445,11 +467,13 @@ describe.skipIf(skipWithoutPostgres)("recordMessageError", () => {
       workspaceId: fixture.workspace.id,
       enqueue: enqueueNothing,
     })
-    await db.message.update({ where: { id: message.id }, data: { status: "delivered" } })
+    await db.update(messages).set({ status: "delivered" }).where(eq(messages.id, message.id))
 
     await recordMessageError(message.id, "Timed out")
 
-    expect(await db.message.findUniqueOrThrow({ where: { id: message.id } })).toMatchObject({
+    expect(
+      requireRow(await db.select().from(messages).where(eq(messages.id, message.id)).limit(1)),
+    ).toMatchObject({
       status: "delivered",
       statusReason: null,
     })

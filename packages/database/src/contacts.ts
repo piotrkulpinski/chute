@@ -8,13 +8,14 @@ import {
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
 import { getPagination } from "@underpin/utils"
+import { and, desc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-orm"
 import { listContactProperties } from "./contact-properties"
+import type { ContactStatus, SuppressionReason } from "./enums"
 import { isUniqueViolation } from "./errors"
-import { Prisma } from "./generated/client/client"
-import type { ContactStatus, SuppressionReason } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import { db, requireRow, type Transaction } from "./index"
 import type { PageOptions } from "./pagination"
-import { escapeLikePattern } from "./search"
+import { contacts } from "./schema"
+import { escapeLikePattern, matchesAnyText } from "./search"
 import { findSuppression } from "./suppression-checks"
 
 /** The queries for contacts. Every write checks `properties` against the workspace's schema. */
@@ -44,21 +45,7 @@ interface RefusedWrite {
 /** What one write did: created or merged the contact, found it already there, or refused it. */
 type WriteResult = { contact: Contact; isNew: boolean } | { exists: true } | RefusedWrite
 
-export const CONTACT_SELECT = {
-  id: true,
-  email: true,
-  firstName: true,
-  lastName: true,
-  status: true,
-  properties: true,
-  source: true,
-  lastClickedAt: true,
-  createdAt: true,
-  updatedAt: true,
-  workspaceId: true,
-} as const
-
-export type StoredContact = Prisma.ContactGetPayload<{ select: typeof CONTACT_SELECT }>
+export type StoredContact = typeof contacts.$inferSelect
 
 /**
  * A stored `properties` value as a plain object of values. The column only ever holds what the
@@ -81,29 +68,27 @@ export function toContact(contact: StoredContact) {
 /** A contact as every query answers it, with its properties as a plain object. */
 export type Contact = ReturnType<typeof toContact>
 
-function getContactWhere({ workspaceId, contact }: ContactKey): Prisma.ContactWhereInput {
-  return contact.includes("@")
-    ? { workspaceId, email: normalizeEmail(contact) }
-    : { workspaceId, id: contact }
+function buildContactWhere({ workspaceId, contact }: ContactKey) {
+  return and(
+    eq(contacts.workspaceId, workspaceId),
+    contact.includes("@") ? eq(contacts.email, normalizeEmail(contact)) : eq(contacts.id, contact),
+  )
 }
 
 /** A contact of the workspace by id or address, or undefined. */
 export async function findContact(key: ContactKey) {
-  const contact = await db.contact.findFirst({
-    where: getContactWhere(key),
-    select: CONTACT_SELECT,
-  })
+  const [contact] = await db.select().from(contacts).where(buildContactWhere(key))
   return contact ? toContact(contact) : undefined
 }
 
 /** The workspace's contacts for these addresses, in the order asked. Unknown addresses are left out. */
 export async function getContactsByEmails(workspaceId: string, emails: readonly string[]) {
   const normalized = [...new Set(emails.map(normalizeEmail))]
-  const contacts = await db.contact.findMany({
-    where: { workspaceId, email: { in: normalized } },
-    select: CONTACT_SELECT,
-  })
-  const byEmail = new Map(contacts.map(contact => [contact.email, toContact(contact)]))
+  const rows = await db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.workspaceId, workspaceId), matchesAnyText(contacts.email, normalized)))
+  const byEmail = new Map(rows.map(contact => [contact.email, toContact(contact)]))
 
   return normalized.flatMap(email => byEmail.get(email) ?? [])
 }
@@ -150,16 +135,19 @@ export async function getNewContactStatus(
 
 /**
  * Locks the workspace's contact at the address for the rest of the caller's transaction, and
- * answers its id, or undefined when the address has no contact. Expects a normalized address.
+ * answers its row, or undefined when the address has no contact. Expects a normalized address.
  */
 export async function lockContactByEmail(
   transaction: Transaction,
   workspaceId: string,
   email: string,
 ) {
-  const [contact] = await transaction.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Contact" WHERE "workspaceId" = ${workspaceId} AND "email" = ${email} FOR UPDATE`
-  return contact?.id
+  const [contact] = await transaction
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, email)))
+    .for("update")
+  return contact
 }
 
 /**
@@ -175,25 +163,23 @@ async function writeContact(
 ): Promise<WriteResult> {
   const email = normalizeEmail(input.email)
 
-  await lockContactByEmail(transaction, workspaceId, email)
-  const current = await transaction.contact.findUnique({
-    where: { workspaceId_email: { workspaceId, email } },
-    select: CONTACT_SELECT,
-  })
+  const current = await lockContactByEmail(transaction, workspaceId, email)
 
   if (!current) {
-    const created = await transaction.contact.create({
-      data: {
-        workspaceId,
-        email,
-        firstName: input.firstName ?? null,
-        lastName: input.lastName ?? null,
-        properties: mergeContactProperties({}, patch),
-        source: input.source,
-        status: await getNewContactStatus(workspaceId, email, transaction),
-      },
-      select: CONTACT_SELECT,
-    })
+    const created = requireRow(
+      await transaction
+        .insert(contacts)
+        .values({
+          workspaceId,
+          email,
+          firstName: input.firstName ?? null,
+          lastName: input.lastName ?? null,
+          properties: mergeContactProperties({}, patch),
+          source: input.source,
+          status: await getNewContactStatus(workspaceId, email, transaction),
+        })
+        .returning(),
+    )
     return { contact: toContact(created), isNew: true }
   }
 
@@ -206,11 +192,9 @@ async function writeContact(
   }
   if (isSameContact(current, next)) return { contact: toContact(current), isNew: false }
 
-  const updated = await transaction.contact.update({
-    where: { id: current.id },
-    data: next,
-    select: CONTACT_SELECT,
-  })
+  const updated = requireRow(
+    await transaction.update(contacts).set(next).where(eq(contacts.id, current.id)).returning(),
+  )
   return { contact: toContact(updated), isNew: false }
 }
 
@@ -231,7 +215,7 @@ async function runWrite(
   if (issues.length > 0) return { issues }
 
   function attempt() {
-    return db.$transaction(transaction =>
+    return db.transaction(transaction =>
       writeContact(transaction, workspaceId, input, patch, allowUpdate),
     )
   }
@@ -306,37 +290,34 @@ export async function upsertContacts(workspaceId: string, inputs: readonly Conta
 
 /** Deletes a contact of the workspace. Its messages stay, unlinked. Undefined when it is gone. */
 export async function deleteContact(key: ContactKey) {
-  const contact = await findContact(key)
-  if (!contact) return
-
-  const { count } = await db.contact.deleteMany({ where: { id: contact.id } })
-  return count > 0 ? contact : undefined
+  const [contact] = await db.delete(contacts).where(buildContactWhere(key)).returning()
+  return contact ? toContact(contact) : undefined
 }
 
 export async function listContactSources(workspaceId: string) {
-  const rows = await db.$queryRaw<{ source: string }[]>`
-    SELECT DISTINCT "source" FROM "Contact"
-    WHERE "workspaceId" = ${workspaceId} AND "source" IS NOT NULL
-    ORDER BY "source"`
-
-  return rows.map(row => row.source)
+  const rows = await db
+    .selectDistinct({ source: contacts.source })
+    .from(contacts)
+    .where(and(eq(contacts.workspaceId, workspaceId), isNotNull(contacts.source)))
+    .orderBy(contacts.source)
+  return rows.flatMap(row => row.source ?? [])
 }
 
 interface ContactFilter {
   workspaceId: string
   /** Part of the address or the name. */
   query?: string
-  statuses?: ContactStatus[]
   sources?: string[]
+  statuses?: ContactStatus[]
   /** Checked against the schema already, by `resolveContactPropertyConditions`. */
   conditions?: ResolvedContactPropertyCondition[]
 }
 
 const COMPARISON_SQL = {
-  gt: Prisma.sql`>`,
-  gte: Prisma.sql`>=`,
-  lt: Prisma.sql`<`,
-  lte: Prisma.sql`<=`,
+  gt: sql`>`,
+  gte: sql`>=`,
+  lt: sql`<`,
+  lte: sql`<=`,
 } as const
 
 /**
@@ -352,87 +333,83 @@ export function getPropertyConditionSql({
   value,
   until,
 }: ResolvedContactPropertyCondition) {
-  const json = Prisma.sql`"properties" -> ${property}`
-  const text = Prisma.sql`"properties" ->> ${property}`
+  const json = sql`${contacts.properties} -> ${property}`
+  const text = sql`${contacts.properties} ->> ${property}`
 
   if (until !== undefined && (operator === "eq" || operator === "neq")) {
-    const isOnDay = Prisma.sql`(jsonb_typeof(${json}) = 'string' AND ${text} >= ${String(value)} AND ${text} < ${until})`
-    return operator === "eq" ? isOnDay : Prisma.sql`NOT COALESCE(${isOnDay}, false)`
+    const isOnDay = sql`(jsonb_typeof(${json}) = 'string' AND ${text} >= ${String(value)} AND ${text} < ${until})`
+    return operator === "eq" ? isOnDay : sql`NOT COALESCE(${isOnDay}, false)`
   }
 
   switch (operator) {
     case "exists":
-      return Prisma.sql`jsonb_exists("properties", ${property})`
+      return sql`jsonb_exists(${contacts.properties}, ${property})`
     case "notExists":
-      return Prisma.sql`NOT jsonb_exists("properties", ${property})`
+      return sql`NOT jsonb_exists(${contacts.properties}, ${property})`
     case "eq":
-      return Prisma.sql`${json} = ${JSON.stringify(value)}::jsonb`
+      return sql`${json} = ${JSON.stringify(value)}::jsonb`
     case "neq":
-      return Prisma.sql`${json} IS DISTINCT FROM ${JSON.stringify(value)}::jsonb`
+      return sql`${json} IS DISTINCT FROM ${JSON.stringify(value)}::jsonb`
     case "contains":
-      return Prisma.sql`(jsonb_typeof(${json}) = 'string' AND ${text} ILIKE ${`%${escapeLikePattern(String(value))}%`})`
+      return sql`(jsonb_typeof(${json}) = 'string' AND ${text} ILIKE ${`%${escapeLikePattern(String(value))}%`})`
     case "gt":
     case "gte":
     case "lt":
     case "lte": {
       const comparison = COMPARISON_SQL[operator]
       if (type === "number") {
-        return Prisma.sql`(jsonb_typeof(${json}) = 'number' AND (${text})::numeric ${comparison} ${Number(value)})`
+        return sql`(jsonb_typeof(${json}) = 'number' AND (${text})::numeric ${comparison} ${Number(value)})`
       }
       // A date is stored as a full ISO string in UTC, so text order is time order.
-      return Prisma.sql`(jsonb_typeof(${json}) = 'string' AND ${text} ${comparison} ${String(value)})`
+      return sql`(jsonb_typeof(${json}) = 'string' AND ${text} ${comparison} ${String(value)})`
     }
   }
 }
 
-function getFilterSql({ workspaceId, query, statuses, sources, conditions }: ContactFilter) {
-  const clauses = [Prisma.sql`"workspaceId" = ${workspaceId}`]
-
+function buildSearchSql(query?: string) {
   const term = query?.trim()
-  if (term) {
-    const pattern = `%${escapeLikePattern(term.toLowerCase())}%`
-    clauses.push(
-      Prisma.sql`("email" LIKE ${pattern} OR "firstName" ILIKE ${pattern} OR "lastName" ILIKE ${pattern} OR "id" = ${term})`,
-    )
-  }
+  if (!term) return
 
-  if (statuses && statuses.length > 0) {
-    clauses.push(Prisma.sql`"status"::text = ANY(${statuses})`)
-  }
-
-  if (sources && sources.length > 0) {
-    clauses.push(Prisma.sql`"source" = ANY(${sources})`)
-  }
-
-  for (const condition of conditions ?? []) clauses.push(getPropertyConditionSql(condition))
-
-  return Prisma.join(clauses, " AND ")
+  const pattern = `%${escapeLikePattern(term.toLowerCase())}%`
+  return or(
+    like(contacts.email, pattern),
+    ilike(contacts.firstName, pattern),
+    ilike(contacts.lastName, pattern),
+    eq(contacts.id, term),
+  )
 }
 
-/** The columns of `CONTACT_SELECT`, for the raw queries the filters need. */
-const CONTACT_COLUMNS = Prisma.sql`"id", "email", "firstName", "lastName", "status", "properties", "source", "lastClickedAt", "createdAt", "updatedAt", "workspaceId"`
+function buildFilterSql({ workspaceId, query, statuses, sources, conditions }: ContactFilter) {
+  return and(
+    eq(contacts.workspaceId, workspaceId),
+    buildSearchSql(query),
+    statuses?.length ? inArray(contacts.status, statuses) : undefined,
+    sources?.length ? inArray(contacts.source, sources) : undefined,
+    ...(conditions ?? []).map(getPropertyConditionSql),
+  )
+}
 
 /** How many contacts match a filter. */
 export async function countContacts(filter: ContactFilter) {
-  const [row] = await db.$queryRaw<{ count: bigint }[]>`
-    SELECT count(*) AS count FROM "Contact" WHERE ${getFilterSql(filter)}`
-
-  return Number(row?.count ?? 0)
+  return await db.$count(contacts, buildFilterSql(filter))
 }
 
 interface ListContactsOptions extends ContactFilter, PageOptions {}
 
 /**
  * The workspace's contacts, newest first, one page at a time, with how many match across every
- * page. Raw SQL lets property filters check for a missing value or compare a date.
+ * page. Filters by part of the address or name, by status and by property conditions.
  */
 export async function listContacts({ page, perPage, ...filter }: ListContactsOptions) {
   const { skip, take } = getPagination({ page, perPage })
   const [rows, total] = await Promise.all([
-    db.$queryRaw<StoredContact[]>`
-      SELECT ${CONTACT_COLUMNS} FROM "Contact" WHERE ${getFilterSql(filter)}
-      ORDER BY "createdAt" DESC, "id" DESC
-      LIMIT ${take} OFFSET ${skip}`,
+    db
+      .select()
+      .from(contacts)
+      .where(buildFilterSql(filter))
+      .orderBy(desc(contacts.createdAt), desc(contacts.id))
+      .limit(take)
+      .offset(skip),
     countContacts(filter),
   ])
 
@@ -441,9 +418,11 @@ export async function listContacts({ page, perPage, ...filter }: ListContactsOpt
 
 /** Every contact a filter matches, oldest first, for an export. */
 export async function listAllContacts(filter: ContactFilter) {
-  const rows = await db.$queryRaw<StoredContact[]>`
-    SELECT ${CONTACT_COLUMNS} FROM "Contact" WHERE ${getFilterSql(filter)}
-    ORDER BY "createdAt" ASC, "id" ASC`
+  const rows = await db
+    .select()
+    .from(contacts)
+    .where(buildFilterSql(filter))
+    .orderBy(contacts.createdAt, contacts.id)
 
   return rows.map(toContact)
 }

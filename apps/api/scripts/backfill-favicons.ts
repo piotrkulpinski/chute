@@ -1,5 +1,5 @@
 import { findWorkspaceSenderDomain } from "@chute/core/workspaces"
-import { db } from "@chute/database"
+import { pool } from "@chute/database"
 import { listWorkspacesMissingFavicon, updateWorkspaceSenders } from "@chute/database/workspaces"
 import { fetchWorkspaceFavicon } from "../src/lib/workspace-icon"
 
@@ -11,4 +11,4 @@ for (const workspace of workspaces) {
 }
 
 console.info(`Workspaces checked: ${workspaces.length}. Favicons saved: ${saved}.`)
-await db.$disconnect()
+await pool.end()

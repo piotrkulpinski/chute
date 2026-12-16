@@ -1,5 +1,6 @@
-import type { BounceType, EventType, MessageStatus, Stream } from "./generated/client/enums"
-import { db } from "./index"
+import type { BounceType, EventType, MessageStatus, Stream } from "./enums"
+import { db, requireRow } from "./index"
+import { events as eventTable, messages } from "./schema"
 
 interface TestEvent {
   type: EventType
@@ -31,24 +32,26 @@ export async function createTestMessage(
     events = [],
   }: TestMessageOptions = {},
 ) {
-  const message = await db.message.create({
-    data: {
-      workspaceId,
-      stream,
-      status,
-      to,
-      from: "Chute <hello@example.com>",
-      subject,
-      html: "<p>Hello</p>",
-      createdAt,
-      sentAt: ["queued", "failed", "skipped"].includes(status) ? null : createdAt,
-    },
-  })
+  const message = requireRow(
+    await db
+      .insert(messages)
+      .values({
+        workspaceId,
+        stream,
+        status,
+        to,
+        from: "Chute <hello@example.com>",
+        subject,
+        html: "<p>Hello</p>",
+        createdAt,
+        sentAt: ["queued", "failed", "skipped"].includes(status) ? null : createdAt,
+      })
+      .returning(),
+  )
 
-  // One at a time: the id extension fills in ids on a top-level create only.
-  for (const [index, event] of events.entries()) {
-    await db.event.create({
-      data: {
+  if (events.length > 0) {
+    await db.insert(eventTable).values(
+      events.map((event, index) => ({
         workspaceId,
         messageId: message.id,
         type: event.type,
@@ -57,8 +60,8 @@ export async function createTestMessage(
         externalId: `${message.id}:${index}`,
         payload: {},
         occurredAt: event.occurredAt ?? createdAt,
-      },
-    })
+      })),
+    )
   }
 
   return message

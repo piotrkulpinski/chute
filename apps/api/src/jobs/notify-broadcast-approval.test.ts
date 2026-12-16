@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { db } from "@chute/database"
+import { db, requireRow } from "@chute/database"
+import { broadcasts } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import type { AlertSender } from "../lib/alerts"
@@ -23,9 +24,12 @@ describe.skipIf(skipWithoutPostgres)("notifyBroadcastApproval", () => {
   test("posts the subject and the approval link of a broadcast awaiting approval", async () => {
     await using fixture = await createTestWorkspace()
     const { id: workspaceId, slug } = fixture.workspace
-    const broadcast = await db.broadcast.create({
-      data: { workspaceId, subject: "Issue 1", body: "Hello", status: "awaiting_approval" },
-    })
+    const broadcast = requireRow(
+      await db
+        .insert(broadcasts)
+        .values({ workspaceId, subject: "Issue 1", body: "Hello", status: "awaiting_approval" })
+        .returning(),
+    )
     const { sender, texts } = createFakeSender()
 
     await notifyBroadcastApproval({ workspaceId, broadcastId: broadcast.id }, [sender])
@@ -39,9 +43,12 @@ describe.skipIf(skipWithoutPostgres)("notifyBroadcastApproval", () => {
   test("stays quiet for a broadcast that left the queue for approval", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const broadcast = await db.broadcast.create({
-      data: { workspaceId, subject: "Issue 1", body: "Hello", status: "draft" },
-    })
+    const broadcast = requireRow(
+      await db
+        .insert(broadcasts)
+        .values({ workspaceId, subject: "Issue 1", body: "Hello", status: "draft" })
+        .returning(),
+    )
     const { sender, texts } = createFakeSender()
 
     await notifyBroadcastApproval({ workspaceId, broadcastId: broadcast.id }, [sender])
@@ -52,9 +59,12 @@ describe.skipIf(skipWithoutPostgres)("notifyBroadcastApproval", () => {
   test("throws to retry when every channel refused the notice", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const broadcast = await db.broadcast.create({
-      data: { workspaceId, subject: "Issue 1", body: "Hello", status: "awaiting_approval" },
-    })
+    const broadcast = requireRow(
+      await db
+        .insert(broadcasts)
+        .values({ workspaceId, subject: "Issue 1", body: "Hello", status: "awaiting_approval" })
+        .returning(),
+    )
     const { sender } = createFakeSender(true)
 
     const error = await notifyBroadcastApproval({ workspaceId, broadcastId: broadcast.id }, [

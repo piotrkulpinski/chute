@@ -1,9 +1,19 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { db } from "@chute/database"
-import type { Stream } from "@chute/database/generated/client/enums"
+import { db, requireRow } from "@chute/database"
+import type { Stream } from "@chute/database/enums"
 import { createTransactionalMessage, markMessageSent } from "@chute/database/messages"
+import {
+  contacts,
+  domains,
+  events as eventTable,
+  messages as messageTable,
+  subscriptions,
+  suppressions as suppressionTable,
+  topics,
+} from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { and, eq } from "drizzle-orm"
 import { ingestQueueMessage, pollEventQueue, startEventConsumer } from "./event-consumer"
 import {
   buildBounceEvent,
@@ -18,7 +28,9 @@ const RECIPIENT = "reader@example.com"
 
 /** A sent message to the recipient, with an active contact, and the SES id it went out under. */
 async function createSentMessage(workspaceId: string, { isSesIdStored = true } = {}) {
-  const contact = await db.contact.create({ data: { workspaceId, email: RECIPIENT } })
+  const contact = requireRow(
+    await db.insert(contacts).values({ workspaceId, email: RECIPIENT }).returning(),
+  )
   const { message } = await createTransactionalMessage({
     workspaceId,
     to: RECIPIENT,
@@ -40,7 +52,7 @@ async function createSentMessage(workspaceId: string, { isSesIdStored = true } =
  */
 async function addSenderDomain(workspaceId: string, from = `app@${crypto.randomUUID()}.test`) {
   const name = from.split("@")[1] ?? ""
-  await db.domain.create({ data: { workspaceId, name, stream: "transactional" } })
+  await db.insert(domains).values({ workspaceId, name, stream: "transactional" })
 
   return from
 }
@@ -50,29 +62,32 @@ async function addSenderDomain(workspaceId: string, from = `app@${crypto.randomU
  * two ways a contact counts as subscribed.
  */
 async function createSubscribedTopics(workspaceId: string) {
-  const contact = await db.contact.findUniqueOrThrow({
-    where: { workspaceId_email: { workspaceId, email: RECIPIENT } },
+  const contact = requireRow(
+    await db
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)))
+      .limit(1),
+  )
+  const optIn = requireRow(
+    await db
+      .insert(topics)
+      .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
+      .returning(),
+  )
+  await db.insert(topics).values({
+    workspaceId,
+    key: "weekly-report",
+    name: "Weekly report",
+    kind: "notification",
+    defaultSubscribed: true,
   })
-  const optIn = await db.topic.create({
-    data: { workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" },
-  })
-  await db.topic.create({
-    data: {
-      workspaceId,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed: true,
-    },
-  })
-  await db.subscription.create({
-    data: {
-      workspaceId,
-      contactId: contact.id,
-      topicId: optIn.id,
-      status: "subscribed",
-      source: "api",
-    },
+  await db.insert(subscriptions).values({
+    workspaceId,
+    contactId: contact.id,
+    topicId: optIn.id,
+    status: "subscribed",
+    source: "api",
   })
 
   return contact
@@ -80,13 +95,16 @@ async function createSubscribedTopics(workspaceId: string) {
 
 /** The recipient's contact's subscription rows, each topic key with its status and source. */
 async function getSubscriptions(contactId: string) {
-  const rows = await db.subscription.findMany({
-    where: { contactId },
-    include: { topic: true },
-    orderBy: { topic: { key: "asc" } },
-  })
-
-  return rows.map(row => ({ topic: row.topic.key, status: row.status, source: row.source }))
+  return await db
+    .select({
+      status: subscriptions.status,
+      source: subscriptions.source,
+      topic: topics.key,
+    })
+    .from(subscriptions)
+    .innerJoin(topics, eq(subscriptions.topicId, topics.id))
+    .where(eq(subscriptions.contactId, contactId))
+    .orderBy(topics.key)
 }
 
 const UNSUBSCRIBED_BY_COMPLAINT: Awaited<ReturnType<typeof getSubscriptions>> = [
@@ -101,12 +119,15 @@ async function ingest(event: unknown, stream: Stream = "transactional") {
 
 async function getState(workspaceId: string, messageId: string) {
   const [message, contact, events, suppressions] = await Promise.all([
-    db.message.findUniqueOrThrow({ where: { id: messageId } }),
-    db.contact.findUniqueOrThrow({
-      where: { workspaceId_email: { workspaceId, email: RECIPIENT } },
-    }),
-    db.event.findMany({ where: { messageId } }),
-    db.suppression.findMany({ where: { sourceWorkspaceId: workspaceId } }),
+    db.select().from(messageTable).where(eq(messageTable.id, messageId)).limit(1).then(requireRow),
+    db
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)))
+      .limit(1)
+      .then(requireRow),
+    db.select().from(eventTable).where(eq(eventTable.messageId, messageId)),
+    db.select().from(suppressionTable).where(eq(suppressionTable.sourceWorkspaceId, workspaceId)),
   ])
 
   return { message, contact, events, suppressions }
@@ -202,35 +223,45 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const from = await addSenderDomain(workspaceId)
-    await db.contact.create({ data: { workspaceId, email: RECIPIENT } })
+    await db.insert(contacts).values({ workspaceId, email: RECIPIENT })
     const contact = await createSubscribedTopics(workspaceId)
     const mail = { sesMessageId: `ses-${crypto.randomUUID()}`, from }
 
     expect(await ingest(buildComplaintEvent(mail))).toBe("recorded")
 
     expect(await getSubscriptions(contact.id)).toEqual(UNSUBSCRIBED_BY_COMPLAINT)
-    const stored = await db.contact.findUniqueOrThrow({ where: { id: contact.id } })
+    const stored = requireRow(
+      await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1),
+    )
     expect(stored.status).toBe("complained")
-    expect(await db.suppression.findMany({ where: { sourceWorkspaceId: workspaceId } })).toEqual([
-      expect.objectContaining({ email: RECIPIENT, reason: "complaint" }),
-    ])
+    expect(
+      await db
+        .select()
+        .from(suppressionTable)
+        .where(eq(suppressionTable.sourceWorkspaceId, workspaceId)),
+    ).toEqual([expect.objectContaining({ email: RECIPIENT, reason: "complaint" })])
   })
 
   test("marks the contact bounced and keeps its subscriptions on a hard bounce of another app's email", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const from = await addSenderDomain(workspaceId)
-    await db.contact.create({ data: { workspaceId, email: RECIPIENT } })
+    await db.insert(contacts).values({ workspaceId, email: RECIPIENT })
     const contact = await createSubscribedTopics(workspaceId)
     const mail = { sesMessageId: `ses-${crypto.randomUUID()}`, from }
 
     expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
 
-    const stored = await db.contact.findUniqueOrThrow({ where: { id: contact.id } })
+    const stored = requireRow(
+      await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1),
+    )
     expect(stored.status).toBe("bounced")
-    expect(await db.suppression.findMany({ where: { sourceWorkspaceId: workspaceId } })).toEqual([
-      expect.objectContaining({ email: RECIPIENT, reason: "bounce" }),
-    ])
+    expect(
+      await db
+        .select()
+        .from(suppressionTable)
+        .where(eq(suppressionTable.sourceWorkspaceId, workspaceId)),
+    ).toEqual([expect.objectContaining({ email: RECIPIENT, reason: "bounce" })])
     expect(await getSubscriptions(contact.id)).toEqual([
       { topic: "newsletter", status: "subscribed", source: "api" },
     ])
@@ -239,7 +270,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
   test("keeps a contact who unsubscribed from everything unsubscribed after a hard bounce", async () => {
     await using fixture = await createTestWorkspace()
     const { message, contact, mail } = await createSentMessage(fixture.workspace.id)
-    await db.contact.update({ where: { id: contact.id }, data: { status: "unsubscribed" } })
+    await db.update(contacts).set({ status: "unsubscribed" }).where(eq(contacts.id, contact.id))
 
     expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
 
@@ -268,7 +299,10 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildSendEvent(mail))).toBe("recorded")
     expect(await ingest(buildSendEvent(mail))).toBe("duplicate")
 
-    const messages = await db.message.findMany({ where: { workspaceId: fixture.workspace.id } })
+    const messages = await db
+      .select()
+      .from(messageTable)
+      .where(eq(messageTable.workspaceId, fixture.workspace.id))
     expect(messages).toEqual([
       expect.objectContaining({
         stream: "transactional",
@@ -287,9 +321,12 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
   test("keeps another app's encoded recipient name as sent and links the contact by its address", async () => {
     await using fixture = await createTestWorkspace()
     const from = await addSenderDomain(fixture.workspace.id)
-    const contact = await db.contact.create({
-      data: { workspaceId: fixture.workspace.id, email: RECIPIENT },
-    })
+    const contact = requireRow(
+      await db
+        .insert(contacts)
+        .values({ workspaceId: fixture.workspace.id, email: RECIPIENT })
+        .returning(),
+    )
     const mail = {
       sesMessageId: `ses-${crypto.randomUUID()}`,
       from,
@@ -299,15 +336,19 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildSendEvent(mail))).toBe("recorded")
     expect(await ingest(buildDeliveryEvent(mail))).toBe("recorded")
 
-    const message = await db.message.findUniqueOrThrow({
-      where: { sesMessageId: mail.sesMessageId },
-    })
+    const message = requireRow(
+      await db
+        .select()
+        .from(messageTable)
+        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
+        .limit(1),
+    )
     expect(message).toMatchObject({
       to: RECIPIENT,
       toName: "=?UTF-8?B?6JKL5bCP5piO?=",
       status: "delivered",
     })
-    const events = await db.event.findMany({ where: { messageId: message.id } })
+    const events = await db.select().from(eventTable).where(eq(eventTable.messageId, message.id))
     expect(events).toEqual([expect.objectContaining({ type: "delivery", contactId: contact.id })])
   })
 
@@ -319,12 +360,17 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
     expect(await ingest(buildSendEvent(mail))).toBe("duplicate")
 
-    const message = await db.message.findUniqueOrThrow({
-      where: { sesMessageId: mail.sesMessageId },
-      include: { events: true },
-    })
+    const message = requireRow(
+      await db
+        .select()
+        .from(messageTable)
+        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
+        .limit(1),
+    )
     expect(message).toMatchObject({ workspaceId: fixture.workspace.id, status: "bounced" })
-    expect(message.events).toEqual([expect.objectContaining({ type: "bounce" })])
+    expect(await db.select().from(eventTable).where(eq(eventTable.messageId, message.id))).toEqual([
+      expect.objectContaining({ type: "bounce" }),
+    ])
   })
 
   test("leaves a send event for Chute's own message to the worker", async () => {
@@ -353,23 +399,26 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
 
     expect(await ingest(buildDeliveryEvent(mail), "marketing")).toBe("recorded")
 
-    const message = await db.message.findUniqueOrThrow({
-      where: { sesMessageId: mail.sesMessageId },
-      include: { events: true },
-    })
+    const message = requireRow(
+      await db
+        .select()
+        .from(messageTable)
+        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
+        .limit(1),
+    )
     expect(message.stream).toBe("marketing")
-    expect(message.events).toEqual([expect.objectContaining({ stream: "marketing" })])
+    expect(await db.select().from(eventTable).where(eq(eventTable.messageId, message.id))).toEqual([
+      expect.objectContaining({ stream: "marketing" }),
+    ])
   })
 
   test("attributes another app's email to a workspace that lists its domain on both streams", async () => {
     await using fixture = await createTestWorkspace()
     const from = await addSenderDomain(fixture.workspace.id)
-    await db.domain.create({
-      data: {
-        workspaceId: fixture.workspace.id,
-        name: from.split("@")[1] ?? "",
-        stream: "marketing",
-      },
+    await db.insert(domains).values({
+      workspaceId: fixture.workspace.id,
+      name: from.split("@")[1] ?? "",
+      stream: "marketing",
     })
     const mail = { sesMessageId: `ses-${crypto.randomUUID()}`, from }
 
@@ -381,7 +430,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     await using second = await createTestWorkspace()
     const from = await addSenderDomain(first.workspace.id)
     const name = from.split("@")[1] ?? ""
-    await db.domain.create({ data: { workspaceId: first.workspace.id, name, stream: "marketing" } })
+    await db.insert(domains).values({ workspaceId: first.workspace.id, name, stream: "marketing" })
     await addSenderDomain(second.workspace.id, from)
     const mail = { sesMessageId: `ses-${crypto.randomUUID()}`, from }
 
@@ -391,7 +440,10 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
   test("records the stream of the queue an event arrived on", async () => {
     await using fixture = await createTestWorkspace()
     const { message, mail } = await createSentMessage(fixture.workspace.id)
-    await db.message.update({ where: { id: message.id }, data: { stream: "marketing" } })
+    await db
+      .update(messageTable)
+      .set({ stream: "marketing" })
+      .where(eq(messageTable.id, message.id))
 
     expect(await ingest(buildDeliveryEvent(mail), "marketing")).toBe("recorded")
 

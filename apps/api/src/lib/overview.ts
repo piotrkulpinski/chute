@@ -4,7 +4,7 @@ import {
   listDailyCounts,
   listLatestSesAccountSnapshots,
 } from "@chute/database/deliverability"
-import { Stream } from "@chute/database/generated/client/enums"
+import { Stream } from "@chute/database/enums"
 import { DAY_MS } from "@underpin/utils"
 
 /**
@@ -72,7 +72,7 @@ export async function getOverview({
     withAccounts ? listLatestSesAccountSnapshots() : [],
   ])
 
-  const streams = Object.values(Stream).map(stream => {
+  const streams = Stream.map(stream => {
     const daily = fillDays(rows, stream, window.days)
     return { stream, ...summarizeCounts(sumCounts(daily)), daily }
   })

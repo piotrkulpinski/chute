@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { hashApiKey } from "@chute/core/api-keys"
+import { eq } from "drizzle-orm"
 import { createApiKey, findApiKey, findApiKeyByToken, listApiKeys, revokeApiKey } from "./api-keys"
-import { db } from "./index"
+import { db, requireRow } from "./index"
+import { apiKeys } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
 import { createTestWorkspace, findRejection } from "./test-workspace"
 
@@ -14,7 +16,9 @@ describe.skipIf(skipWithoutPostgres)("API keys", () => {
       scopes: ["send"],
     })
 
-    const row = await db.apiKey.findUniqueOrThrow({ where: { id: apiKey.id } })
+    const row = requireRow(
+      await db.select().from(apiKeys).where(eq(apiKeys.id, apiKey.id)).limit(1),
+    )
 
     expect(row.keyHash).toBe(await hashApiKey(token))
     expect(Object.values(row)).not.toContain(token)

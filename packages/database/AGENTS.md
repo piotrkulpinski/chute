@@ -1,11 +1,12 @@
-# packages/database: Prisma client, models and migrations
+# packages/database: Drizzle, PostgreSQL and migrations
 
-Prisma 7 with the `prisma-client` generator and `@prisma/adapter-pg`. The generated client lands in `src/generated/` (gitignored), and `bun install` runs `db:generate`. `prisma.config.ts` loads `.env` from the monorepo root.
+The application uses Drizzle with the `pg` driver. Bun loads the root `.env` for the database scripts.
 
 ## What lives here
 
-- `prisma/models/`: one `.prisma` file per area. `prisma/schema.prisma` holds only the generator and the datasource.
-- `src/ids.ts`: every primary key is a prefixed id (`ws_…`, `key_…`, `msg_…`) that a client extension fills in. A new model needs a prefix in `PREFIXES`, or its first `create` throws.
+- `src/schema.ts` defines the tables, enums, indexes and constraints. Use plural snake_case table names, snake_case columns and camelCase TypeScript fields. Use `instant` for timestamps.
+- `src/ids.ts` defines the prefix of each primary key. Use `primaryId` on every table, including the Better Auth tables.
+- Workspace queries return the explicit public selection in `src/workspaces.ts`. Only the signing code reads the secret. Only the image route reads image bytes.
 - `src/workspaces.ts` and `src/api-keys.ts`: the queries for workspaces and API keys. The rules they apply (slug format, scopes, token hashing) live in `@chute/core`, which cannot import this package.
 - `src/seed.ts` (`bun run db:seed`): creates the `local` workspace if missing, with a sender and a domain per stream, and a new API key, and prints the token once. Run it again for another key. The root `db:seed` then runs `apps/api/scripts/seed-demo.ts`, which needs Better Auth to create the demo account.
 - `src/seed-messages.ts` (`bun run db:seed:messages`): 90 days of made-up mail and SES events in the `local` workspace on both streams, and an SES account snapshot per stream, so the overview and the messages log have data. A run replaces the last run's messages. Every address is on a reserved domain.
@@ -15,18 +16,13 @@ Prisma 7 with the `prisma-client` generator and `@prisma/adapter-pg`. The genera
 - `src/test-address-checks.ts`: `createTestDomain` gives a unique domain under `.example`, and `createTestBlock` (a block, or an allow) and `createTestDisposableDomain` add rows a test deletes with `await using`. A test that blocks or lists a domain uses its own domain, since these rows affect every workspace.
 - `src/test-messages.ts`: `createTestMessage` writes a message and its events straight to the tables for a test of the log or the overview.
 
-## Migrations (never `db push`)
+## Migrations
 
-- Every schema change ships as a migration under `prisma/migrations/`, reviewed in the PR. `prisma db push` refuses any change carrying a data-loss warning (every new unique constraint carries one) and silently reverts DDL when an older schema runs against a newer database. Never hand-apply DDL.
-- **Read a generated migration before committing it.** A stray line in `migration.sql` fails `migrate deploy`, which records the migration as failed until someone repairs `_prisma_migrations` by hand.
-- **The local Postgres is shared by every worktree.** `db:migrate` (`migrate dev`) offers to reset the database when it finds drift, which deletes every agent's data. Never answer yes. `db:deploy` never resets, so prefer it to apply a migration someone else wrote.
-- A partial index lives only in the migration SQL: Prisma cannot express `WHERE` on an index, so `migrate diff` neither creates nor drops it.
+1. Edit the schema and run `bun run db:generate`. Review the SQL and commit the files in `drizzle/`, including the metadata.
+2. Run `bun run db:deploy` on an isolated local database. The default Compose database is shared by all worktrees. Never reset it, run `drizzle-kit push`, or apply the initial upgrade to a database another checkout still uses.
+3. Run the tests on the migrated database. Check both an empty database and the upgrade fixture when changing the migration runner. The SQL in `legacy/` serves only as test input.
 
-## New model
-
-1. Add the model to a file in `prisma/models/`, and give it an id prefix in `src/ids.ts`.
-2. Run `bun run db:migrate` to create the migration, then read it.
-3. Commit `prisma/migrations/<name>/migration.sql` with the schema change. CI applies every migration to an empty database with `db:deploy`.
+A relation within a workspace includes the workspace id in its foreign key. When deleting the related row must clear only its id, keep the single-column link with `ON DELETE SET NULL` alongside the composite check. A broadcast keeps its segment id after segment deletion so a missing segment pauses delivery.
 
 ## Tests
 

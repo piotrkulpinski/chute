@@ -1,7 +1,10 @@
-import type { ContactProperty } from "./generated/client/client"
-import { db, type Transaction, type WorkspaceRecordKey } from "./index"
+import { and, eq, sql, inArray } from "drizzle-orm"
+import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
+import { contactProperties, contacts } from "./schema"
 
 /** The queries for a workspace's contact property schema. */
+
+type ContactProperty = typeof contactProperties.$inferSelect
 
 type CreateContactPropertyOptions = Pick<
   ContactProperty,
@@ -18,16 +21,21 @@ interface UpdateContactPropertyOptions extends WorkspaceRecordKey {
  * Properties created in the same millisecond fall back to their names, so the order stays stable.
  */
 export async function listContactProperties(workspaceId: string) {
-  return await db.contactProperty.findMany({
-    where: { workspaceId },
-    orderBy: [{ createdAt: "asc" }, { name: "asc" }],
-  })
+  return await db
+    .select()
+    .from(contactProperties)
+    .where(eq(contactProperties.workspaceId, workspaceId))
+    .orderBy(contactProperties.createdAt, contactProperties.name)
+}
+
+function buildPropertyWhere({ workspaceId, id }: WorkspaceRecordKey) {
+  return and(eq(contactProperties.workspaceId, workspaceId), eq(contactProperties.id, id))
 }
 
 /** A property of the workspace, or undefined. */
-export async function findContactProperty({ workspaceId, id }: WorkspaceRecordKey) {
-  const property = await db.contactProperty.findFirst({ where: { id, workspaceId } })
-  return property ?? undefined
+export async function findContactProperty(key: WorkspaceRecordKey) {
+  const [property] = await db.select().from(contactProperties).where(buildPropertyWhere(key))
+  return property
 }
 
 /**
@@ -35,9 +43,12 @@ export async function findContactProperty({ workspaceId, id }: WorkspaceRecordKe
  * when the workspace already has a property of that name.
  */
 export async function createContactProperty({ options, ...data }: CreateContactPropertyOptions) {
-  return await db.contactProperty.create({
-    data: { ...data, options: data.type === "enum" ? options : [] },
-  })
+  return requireRow(
+    await db
+      .insert(contactProperties)
+      .values({ ...data, options: data.type === "enum" ? options : [] })
+      .returning(),
+  )
 }
 
 /** How many of the workspace's contacts hold one of these values in a property. */
@@ -49,11 +60,13 @@ async function countContactsWithValues(
 ) {
   if (values.length === 0) return 0
 
-  const [row] = await transaction.$queryRaw<{ count: bigint }[]>`
-    SELECT count(*) AS count FROM "Contact"
-    WHERE "workspaceId" = ${workspaceId} AND "properties" ->> ${name} = ANY(${values})`
-
-  return Number(row?.count ?? 0)
+  return await transaction.$count(
+    contacts,
+    and(
+      eq(contacts.workspaceId, workspaceId),
+      inArray(sql`${contacts.properties} ->> ${name}`, values),
+    ),
+  )
 }
 
 /**
@@ -74,10 +87,9 @@ export async function updateContactProperty({
   | { notEnum: true }
   | undefined
 > {
-  return await db.$transaction(async transaction => {
-    await transaction.$queryRaw`
-      SELECT 1 FROM "ContactProperty" WHERE "id" = ${id} AND "workspaceId" = ${workspaceId} FOR UPDATE`
-    const property = await transaction.contactProperty.findFirst({ where: { id, workspaceId } })
+  return await db.transaction(async transaction => {
+    const where = buildPropertyWhere({ workspaceId, id })
+    const [property] = await transaction.select().from(contactProperties).where(where).for("update")
     if (!property) return
 
     if (options !== undefined && property.type !== "enum") return { notEnum: true as const }
@@ -86,10 +98,10 @@ export async function updateContactProperty({
     const inUse = await countContactsWithValues(transaction, workspaceId, property.name, removed)
     if (inUse > 0) return { inUse, removed }
 
-    const updated = await transaction.contactProperty.update({
-      where: { id },
-      data: { label, options },
-    })
+    if (label === undefined && options === undefined) return { property }
+    const updated = requireRow(
+      await transaction.update(contactProperties).set({ label, options }).where(where).returning(),
+    )
 
     return { property: updated }
   })
@@ -101,15 +113,22 @@ export async function updateContactProperty({
  * property is gone.
  */
 export async function deleteContactProperty({ workspaceId, id }: WorkspaceRecordKey) {
-  const property = await findContactProperty({ workspaceId, id })
-  if (!property) return
+  return await db.transaction(async transaction => {
+    const [property] = await transaction
+      .delete(contactProperties)
+      .where(buildPropertyWhere({ workspaceId, id }))
+      .returning()
+    if (!property) return
 
-  await db.$transaction([
-    db.contactProperty.delete({ where: { id } }),
-    db.$executeRaw`
-      UPDATE "Contact" SET "properties" = "properties" - ${property.name}, "updatedAt" = now()
-      WHERE "workspaceId" = ${workspaceId} AND jsonb_exists("properties", ${property.name})`,
-  ])
-
-  return property
+    await transaction
+      .update(contacts)
+      .set({ properties: sql`${contacts.properties} - ${property.name}::text` })
+      .where(
+        and(
+          eq(contacts.workspaceId, workspaceId),
+          sql`jsonb_exists(${contacts.properties}, ${property.name})`,
+        ),
+      )
+    return property
+  })
 }

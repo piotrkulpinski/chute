@@ -1,6 +1,6 @@
 import { GetAccountCommand, type GetAccountResponse, SESv2Client } from "@aws-sdk/client-sesv2"
 import type { SesAccountSnapshotInput } from "@chute/database/deliverability"
-import { Stream } from "@chute/database/generated/client/enums"
+import { Stream } from "@chute/database/enums"
 import { isKeyInObject } from "@underpin/utils"
 import { env, findReaderKeyPair } from "../env"
 
@@ -78,7 +78,7 @@ export function getSesAccounts(): SesAccount[] {
     marketing: env.MARKETING_SES_REGION,
   } satisfies Record<Stream, string | undefined>
 
-  return Object.values(Stream).flatMap(stream => {
+  return Stream.flatMap(stream => {
     const region = regions[stream]
     if (region === undefined) return []
 
