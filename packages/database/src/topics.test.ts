@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm"
 import { db, requireRow } from "./index"
 import { contacts, subscriptions as subscriptionTable, topics } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
-import { createTestTopics } from "./test-topics"
+import { createTestTopics, getOnlySubscription } from "./test-topics"
 import { createTestWorkspace, expectUniqueViolation } from "./test-workspace"
 import {
   createTopic,
@@ -81,6 +81,27 @@ describe.skipIf(skipWithoutPostgres)("listContactSubscriptions", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
+  test("Postgres rejects a topic or contact from another workspace", async () => {
+    const { fixture, contact } = await createFixture()
+    await using first = fixture
+    const { fixture: other, optIn } = await createFixture()
+    await using second = other
+
+    for (const workspaceId of [first.workspace.id, second.workspace.id]) {
+      const result = await db
+        .insert(subscriptionTable)
+        .values({
+          workspaceId,
+          contactId: contact.id,
+          topicId: optIn.id,
+          status: "subscribed",
+          source: "api",
+        })
+        .catch((error: unknown) => error)
+      expect(result).toMatchObject({ cause: { code: "23503" } })
+    }
+  })
+
   for (const status of ["complained", "unsubscribed"] as const) {
     test(`refuses to subscribe a contact who ${status} and writes nothing`, async () => {
       const { fixture, workspaceId, optIn, contact } = await createFixture()
@@ -164,21 +185,9 @@ describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
     const changes = [{ topicId: optIn.id, status: "subscribed" as const }]
 
     await setContactSubscriptions({ workspaceId, contactId: contact.id, changes, source: "person" })
-    const first = requireRow(
-      await db
-        .select()
-        .from(subscriptionTable)
-        .where(eq(subscriptionTable.contactId, contact.id))
-        .limit(1),
-    )
+    const first = await getOnlySubscription(contact.id)
     await setContactSubscriptions({ workspaceId, contactId: contact.id, changes, source: "api" })
-    const second = requireRow(
-      await db
-        .select()
-        .from(subscriptionTable)
-        .where(eq(subscriptionTable.contactId, contact.id))
-        .limit(1),
-    )
+    const second = await getOnlySubscription(contact.id)
 
     expect(second).toEqual(first)
   })
@@ -193,26 +202,14 @@ describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
       changes: [{ topicId: optIn.id, status: "subscribed" }],
       source: "person",
     })
-    const first = requireRow(
-      await db
-        .select()
-        .from(subscriptionTable)
-        .where(eq(subscriptionTable.contactId, contact.id))
-        .limit(1),
-    )
+    const first = await getOnlySubscription(contact.id)
     await setContactSubscriptions({
       workspaceId,
       contactId: contact.id,
       changes: [{ topicId: optIn.id, status: "unsubscribed" }],
       source: "api",
     })
-    const second = requireRow(
-      await db
-        .select()
-        .from(subscriptionTable)
-        .where(eq(subscriptionTable.contactId, contact.id))
-        .limit(1),
-    )
+    const second = await getOnlySubscription(contact.id)
 
     expect(second).toMatchObject({ id: first.id, status: "unsubscribed", source: "api" })
     expect(second.changedAt.getTime()).toBeGreaterThanOrEqual(first.changedAt.getTime())
@@ -319,13 +316,7 @@ describe.skipIf(skipWithoutPostgres)("topics", () => {
         defaultSubscribed: true,
       }),
     )
-    const row = requireRow(
-      await db
-        .select()
-        .from(subscriptionTable)
-        .where(eq(subscriptionTable.contactId, contact.id))
-        .limit(1),
-    )
+    const row = await getOnlySubscription(contact.id)
     expect(row).toMatchObject({ topicId: defaultOn.id, status: "unsubscribed" })
   })
 

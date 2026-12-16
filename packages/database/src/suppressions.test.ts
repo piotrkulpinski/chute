@@ -17,7 +17,16 @@ import { createSuppression, listSuppressions, removeSuppression } from "./suppre
 import { createTestDomain } from "./test-address-checks"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
+import { getOnlySubscription } from "./test-topics"
 import { createTestWorkspace } from "./test-workspace"
+
+async function getContactStatus(id: string) {
+  const rows = await db
+    .select({ status: contactTable.status })
+    .from(contactTable)
+    .where(eq(contactTable.id, id))
+  return requireRow(rows).status
+}
 
 /** A user to remove suppressions as, deleted when the test ends. */
 async function createTestUser() {
@@ -163,10 +172,7 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
     expect(
       await db.$count(suppressionRemovals, eq(suppressionRemovals.workspaceId, workspaceId)),
     ).toBe(1)
-    const stored = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, contact.id)).limit(1),
-    )
-    expect(stored.status).toBe("active")
+    expect(await getContactStatus(contact.id)).toBe("active")
   })
 
   test("keeps a complained contact complained, with its unsubscribed topics, after the removal", async () => {
@@ -206,14 +212,9 @@ describe.skipIf(skipWithoutPostgres)("removeSuppression", () => {
       userId: person.user.id,
     })
 
-    const row = requireRow(
-      await db.select().from(subscriptions).where(eq(subscriptions.contactId, contact.id)).limit(1),
-    )
+    const row = await getOnlySubscription(contact.id)
     expect(row).toMatchObject({ status: "unsubscribed", source: "complaint" })
-    const stored = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, contact.id)).limit(1),
-    )
-    expect(stored.status).toBe("complained")
+    expect(await getContactStatus(contact.id)).toBe("complained")
   })
 
   test("keeps the opt-out of a complaint when the address has no contact yet", async () => {
@@ -382,17 +383,8 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       reason: "complaint",
     })
 
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, other.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("active")
-    const row = requireRow(
-      await db
-        .select()
-        .from(subscriptions)
-        .where(eq(subscriptions.contactId, other.contact.id))
-        .limit(1),
-    )
+    expect(await getContactStatus(other.contact.id)).toBe("active")
+    const row = await getOnlySubscription(other.contact.id)
     expect(row.status).toBe("subscribed")
     expect(
       await db.$count(suppressionTable, eq(suppressionTable.workspaceId, other.workspace.id)),
@@ -416,10 +408,7 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     expect(await findSuppression(workspaceId, "reader@example.com")).toMatchObject({
       reason: "complaint",
     })
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("complained")
+    expect(await getContactStatus(fixture.contact.id)).toBe("complained")
   })
 
   test("raises a bounce to a complaint, keeps its event and applies the complaint's effects", async () => {
@@ -453,17 +442,8 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       note: "Legacy import",
       eventId: event.id,
     })
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("complained")
-    const row = requireRow(
-      await db
-        .select()
-        .from(subscriptions)
-        .where(eq(subscriptions.contactId, fixture.contact.id))
-        .limit(1),
-    )
+    expect(await getContactStatus(fixture.contact.id)).toBe("complained")
+    const row = await getOnlySubscription(fixture.contact.id)
     expect(row).toMatchObject({ status: "unsubscribed", source: "complaint" })
   })
 
@@ -494,10 +474,7 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
     })
 
     expect(suppression).toMatchObject({ reason: "bounce", workspaceId: null })
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("bounced")
+    expect(await getContactStatus(fixture.contact.id)).toBe("bounced")
   })
 
   test("keeps an unsubscribed contact unsubscribed on a bounce", async () => {
@@ -509,10 +486,7 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
       reason: "bounce",
     })
 
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("unsubscribed")
+    expect(await getContactStatus(fixture.contact.id)).toBe("unsubscribed")
   })
 
   test("stores one suppression when two creations of an address race", async () => {
@@ -542,17 +516,8 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
 
     expect(created).toBe(true)
     expect(suppression).toMatchObject({ email: "reader@example.com", reason: "bounce" })
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("bounced")
-    const row = requireRow(
-      await db
-        .select()
-        .from(subscriptions)
-        .where(eq(subscriptions.contactId, fixture.contact.id))
-        .limit(1),
-    )
+    expect(await getContactStatus(fixture.contact.id)).toBe("bounced")
+    const row = await getOnlySubscription(fixture.contact.id)
     expect(row.status).toBe("subscribed")
   })
 
@@ -568,10 +533,7 @@ describe.skipIf(skipWithoutPostgres)("createSuppression", () => {
 
     await createSuppression({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, fixture.contact.id)).limit(1),
-    )
-    expect(contact.status).toBe("complained")
+    expect(await getContactStatus(fixture.contact.id)).toBe("complained")
     const rows = await db
       .select()
       .from(subscriptions)

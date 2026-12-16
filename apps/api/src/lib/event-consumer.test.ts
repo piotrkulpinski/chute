@@ -12,6 +12,7 @@ import {
   topics,
 } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { createTestTopics } from "@chute/database/test-topics"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { and, eq } from "drizzle-orm"
 import { ingestQueueMessage, pollEventQueue, startEventConsumer } from "./event-consumer"
@@ -25,6 +26,10 @@ import {
 } from "./test-ses-events"
 
 const RECIPIENT = "reader@example.com"
+
+async function getMessageBySesId(id: string) {
+  return requireRow(await db.select().from(messageTable).where(eq(messageTable.sesMessageId, id)))
+}
 
 /** A sent message to the recipient, with an active contact, and the SES id it went out under. */
 async function createSentMessage(workspaceId: string, { isSesIdStored = true } = {}) {
@@ -69,19 +74,7 @@ async function createSubscribedTopics(workspaceId: string) {
       .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)))
       .limit(1),
   )
-  const optIn = requireRow(
-    await db
-      .insert(topics)
-      .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
-      .returning(),
-  )
-  await db.insert(topics).values({
-    workspaceId,
-    key: "weekly-report",
-    name: "Weekly report",
-    kind: "notification",
-    defaultSubscribed: true,
-  })
+  const { newsletter: optIn } = await createTestTopics(workspaceId)
   await db.insert(subscriptions).values({
     workspaceId,
     contactId: contact.id,
@@ -336,13 +329,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildSendEvent(mail))).toBe("recorded")
     expect(await ingest(buildDeliveryEvent(mail))).toBe("recorded")
 
-    const message = requireRow(
-      await db
-        .select()
-        .from(messageTable)
-        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
-        .limit(1),
-    )
+    const message = await getMessageBySesId(mail.sesMessageId)
     expect(message).toMatchObject({
       to: RECIPIENT,
       toName: "=?UTF-8?B?6JKL5bCP5piO?=",
@@ -360,13 +347,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
     expect(await ingest(buildSendEvent(mail))).toBe("duplicate")
 
-    const message = requireRow(
-      await db
-        .select()
-        .from(messageTable)
-        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
-        .limit(1),
-    )
+    const message = await getMessageBySesId(mail.sesMessageId)
     expect(message).toMatchObject({ workspaceId: fixture.workspace.id, status: "bounced" })
     expect(await db.select().from(eventTable).where(eq(eventTable.messageId, message.id))).toEqual([
       expect.objectContaining({ type: "bounce" }),
@@ -399,13 +380,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
 
     expect(await ingest(buildDeliveryEvent(mail), "marketing")).toBe("recorded")
 
-    const message = requireRow(
-      await db
-        .select()
-        .from(messageTable)
-        .where(eq(messageTable.sesMessageId, mail.sesMessageId))
-        .limit(1),
-    )
+    const message = await getMessageBySesId(mail.sesMessageId)
     expect(message.stream).toBe("marketing")
     expect(await db.select().from(eventTable).where(eq(eventTable.messageId, message.id))).toEqual([
       expect.objectContaining({ stream: "marketing" }),

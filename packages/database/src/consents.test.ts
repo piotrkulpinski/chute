@@ -554,6 +554,7 @@ describe.skipIf(skipWithoutPostgres)("deleteUnconfirmedContacts", () => {
         await db.select().from(consentTable).where(eq(consentTable.id, stale.consent.id)).limit(1),
       ),
     ).toMatchObject({
+      workspaceId,
       contactId: null,
       email: "stale@example.com",
       topicKeys: ["newsletter"],

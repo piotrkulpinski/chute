@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm"
+import { db, requireRow } from "./index"
+import { subscriptions } from "./schema"
 import { createTopic } from "./topics"
 
 /**
@@ -21,4 +24,11 @@ export async function createTestTopics(workspaceId: string) {
   })
 
   return { newsletter, weeklyReport }
+}
+
+/** A fixture with one subscription should never hide a second row. */
+export async function getOnlySubscription(contactId: string) {
+  const rows = await db.select().from(subscriptions).where(eq(subscriptions.contactId, contactId))
+  if (rows.length !== 1) throw new Error(`Expected one subscription, found ${rows.length}`)
+  return requireRow(rows)
 }
