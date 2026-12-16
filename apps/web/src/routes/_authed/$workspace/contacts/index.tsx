@@ -4,14 +4,14 @@ import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
-import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
+import { formatNumber } from "@underpin/utils"
 import { toast } from "sonner"
 import { ContactStatusBadge } from "~/components/contacts/contact-status-badge"
 import { ContactsToolbar } from "~/components/contacts/contacts-toolbar"
 import { ImportContactsButton } from "~/components/contacts/import-contacts-dialog"
 import { WorkspacePage } from "~/components/layout/workspace-page"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
 import { contactPropertiesQuery } from "~/lib/contact-properties"
 import {
@@ -24,6 +24,7 @@ import {
 } from "~/lib/contacts"
 import { downloadText } from "~/lib/download"
 import { ContactsIcon, DownloadIcon } from "~/lib/icons"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { type Workspace, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
@@ -55,8 +56,8 @@ const COLUMNS = column.columns([
   }),
   column.accessor("createdAt", {
     header: "Added",
-    meta: { width: figureColumn("10rem"), priority: "medium" },
-    cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.createdAt)}</TableDateCell>,
+    meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
+    cell: ({ row }) => <TableTimeCell linked date={row.original.createdAt} />,
   }),
 ])
 

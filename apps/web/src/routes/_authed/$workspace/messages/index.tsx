@@ -3,13 +3,13 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
-import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
+import { formatNumber } from "@underpin/utils"
 import { useState } from "react"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessagesToolbar } from "~/components/messages/messages-toolbar"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { MessagesIcon } from "~/lib/icons"
 import { formatRecipient } from "~/lib/mailboxes"
 import {
@@ -19,6 +19,7 @@ import {
   messagesQuery,
   messagesSearchSchema,
 } from "~/lib/messages"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Message>()
@@ -54,8 +55,8 @@ const COLUMNS = column.columns([
   }),
   column.accessor("createdAt", {
     header: "Created",
-    meta: { width: figureColumn("10rem"), priority: "medium" },
-    cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.createdAt)}</TableDateCell>,
+    meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
+    cell: ({ row }) => <TableTimeCell linked date={row.original.createdAt} />,
   }),
 ])
 

@@ -4,13 +4,13 @@ import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell } from "@underpin/ui/table"
-import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { TableBadgeCell, TableCell } from "@underpin/ui/table"
+import { formatNumber } from "@underpin/utils"
 import { useMemo, useState } from "react"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { RemoveSuppressionDialog } from "~/components/suppressions/remove-suppression-dialog"
 import { SuppressionsToolbar } from "~/components/suppressions/suppressions-toolbar"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { SuppressionsIcon } from "~/lib/icons"
 import {
   SUPPRESSION_REASONS,
@@ -19,6 +19,7 @@ import {
   suppressionsQuery,
   suppressionsSearchSchema,
 } from "~/lib/suppressions"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<Suppression>()
@@ -52,8 +53,8 @@ function getColumns(onRemove: (suppression: Suppression) => void) {
     }),
     column.accessor("createdAt", {
       header: "Suppressed",
-      meta: { width: figureColumn("10rem"), priority: "medium" },
-      cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.createdAt)}</TableDateCell>,
+      meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
+      cell: ({ row }) => <TableTimeCell date={row.original.createdAt} />,
     }),
     column.display({
       id: "remove",

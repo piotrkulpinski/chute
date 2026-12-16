@@ -10,14 +10,15 @@ import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { ActionsMenu, MenuItem } from "@underpin/ui/menu"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { Skeleton } from "@underpin/ui/skeleton"
-import { TableCell, TableDateCell, TableIdentityCell, TableNumberCell } from "@underpin/ui/table"
+import { TableCell, TableIdentityCell, TableNumberCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
 import { TableToolbar } from "@underpin/ui/table-toolbar"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { formatNumber } from "@underpin/utils"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { TableSearch } from "~/components/table-search"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
 import { SegmentsIcon } from "~/lib/icons"
 import {
@@ -29,6 +30,7 @@ import {
   SEGMENTS_TABLE,
   segmentsQuery,
 } from "~/lib/segments"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
@@ -82,8 +84,8 @@ function getColumns(onDelete: (segment: Segment) => void) {
     }),
     column.accessor("updatedAt", {
       header: "Updated",
-      meta: { width: figureColumn("10rem"), priority: "low" },
-      cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.updatedAt)}</TableDateCell>,
+      meta: { width: TABLE_TIME_WIDTH, priority: "low" },
+      cell: ({ row }) => <TableTimeCell linked date={row.original.updatedAt} />,
     }),
     createDataTableActionsColumn<Segment>(segment => (
       <ActionsMenu label={`Actions for ${segment.name}`}>

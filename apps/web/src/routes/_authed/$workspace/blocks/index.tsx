@@ -5,14 +5,14 @@ import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell } from "@underpin/ui/table"
-import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { TableBadgeCell, TableCell } from "@underpin/ui/table"
+import { formatNumber } from "@underpin/utils"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { BlocksToolbar } from "~/components/blocks/blocks-toolbar"
 import { NewBlockButton } from "~/components/blocks/new-block-button"
 import { WorkspacePage } from "~/components/layout/workspace-page"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
 import {
   BLOCK_ACTIONS,
@@ -24,6 +24,7 @@ import {
   invalidateBlocks,
 } from "~/lib/blocks"
 import { BlocksIcon } from "~/lib/icons"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { useWorkspaceTitle } from "~/lib/workspaces"
 
@@ -67,8 +68,8 @@ function getColumns(onRemove: (block: Block) => void) {
     }),
     column.accessor("createdAt", {
       header: "Added",
-      meta: { width: figureColumn("10rem"), priority: "medium" },
-      cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.createdAt)}</TableDateCell>,
+      meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
+      cell: ({ row }) => <TableTimeCell date={row.original.createdAt} />,
     }),
     column.display({
       id: "remove",

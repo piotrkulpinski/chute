@@ -5,12 +5,13 @@ import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { PlusIcon } from "@underpin/ui/icons"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
+import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { formatNumber } from "@underpin/utils"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
 import { BroadcastsToolbar } from "~/components/broadcasts/broadcasts-toolbar"
 import { WorkspacePage } from "~/components/layout/workspace-page"
+import { TableTimeCell } from "~/components/table-time-cell"
 import {
   type BroadcastSummary,
   BROADCAST_VIEW_STATUSES,
@@ -20,6 +21,7 @@ import {
   formatSendTime,
 } from "~/lib/broadcasts"
 import { BroadcastsIcon } from "~/lib/icons"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 const column = createDataTableColumnHelper<BroadcastSummary>()
@@ -50,8 +52,8 @@ const COLUMNS = column.columns([
   }),
   column.accessor("updatedAt", {
     header: "Updated",
-    meta: { width: figureColumn("10rem"), priority: "low" },
-    cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.updatedAt)}</TableDateCell>,
+    meta: { width: TABLE_TIME_WIDTH, priority: "low" },
+    cell: ({ row }) => <TableTimeCell linked date={row.original.updatedAt} />,
   }),
 ])
 
