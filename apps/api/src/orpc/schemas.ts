@@ -142,6 +142,7 @@ export const workspaceOutput = z.object({
     .string()
     .nullable()
     .describe("The uploaded icon’s hash. Null uses the sender’s favicon."),
+  faviconDomain: z.string().nullable().describe("The sender domain of the stored favicon, if any."),
   publicDomain: z.string().nullable(),
   marketingDomain: z.string().nullable(),
   confirmRedirectUrl: z.string().nullable(),

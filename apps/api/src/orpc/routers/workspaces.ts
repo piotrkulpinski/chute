@@ -1,4 +1,5 @@
 import {
+  findWorkspaceSenderDomain,
   formatWorkspaceSlug,
   isWorkspaceSlug,
   WORKSPACE_ICON_MAX_BYTES,
@@ -16,6 +17,7 @@ import { BROADCAST_LAYOUT_KEYS } from "@chute/layouts/broadcast-email"
 import { ORPCError } from "@orpc/server"
 import { findImageType } from "@underpin/favicon"
 import { z } from "zod"
+import { fillWorkspaceFavicon } from "../../jobs/fill-workspace-favicons"
 import { isPrivateHost } from "../../lib/public-host"
 import {
   adminProcedure,
@@ -202,7 +204,7 @@ export const workspacesRouter = {
       if (domainConflict) throw domainConflict
 
       try {
-        return await updateWorkspace({
+        const saved = await updateWorkspace({
           id: context.workspace.id,
           name: input.name,
           slug: input.slug,
@@ -213,6 +215,10 @@ export const workspacesRouter = {
           icon: input.icon,
           layoutKey: input.layoutKey,
         })
+        if (input.icon === null && context.workspace.iconHash) {
+          return await fillWorkspaceFavicon(saved)
+        }
+        return saved
       } catch (error) {
         if (!isUniqueViolation(error)) throw error
         const conflict = await findDomainConflict(context.workspace.id, input)
@@ -261,12 +267,16 @@ export const workspacesRouter = {
     .use(workspaceMiddleware)
     .output(workspaceOutput)
     .handler(async ({ input, context }) => {
-      return await updateWorkspace({
+      const saved = await updateWorkspace({
         id: context.workspace.id,
         transactionalFrom: input.transactionalFrom,
         transactionalReplyTo: input.transactionalReplyTo,
         marketingFrom: input.marketingFrom,
         marketingReplyTo: input.marketingReplyTo,
       })
+      if (findWorkspaceSenderDomain(saved) === findWorkspaceSenderDomain(context.workspace)) {
+        return saved
+      }
+      return await fillWorkspaceFavicon(saved)
     }),
 }

@@ -5,6 +5,7 @@ import "./jobs/send-broadcast"
 import "./jobs/sync-ses-accounts"
 import { app } from "./app"
 import { env } from "./env"
+import { enqueueWorkspaceFavicons } from "./jobs/fill-workspace-favicons"
 import { fillDisposableDomainsWhenEmpty } from "./jobs/refresh-disposable-domains"
 import { startEventConsumer } from "./lib/event-consumer"
 import { getEventQueues } from "./lib/event-queue"
@@ -12,6 +13,7 @@ import { startJobs, stopJobs } from "./lib/jobs"
 
 await startJobs()
 await fillDisposableDomainsWhenEmpty()
+await enqueueWorkspaceFavicons()
 const eventConsumer = startEventConsumer(getEventQueues())
 
 const server = Bun.serve({ port: env.API_PORT, fetch: app.fetch })

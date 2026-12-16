@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import {
+  findWorkspaceSenderDomain,
   formatWorkspaceSlug,
   isHttpsUrl,
   isPublicDomain,
@@ -164,6 +165,51 @@ export async function findWorkspaceTokenSecret(id: string) {
 export async function findWorkspaceIcon(id: string) {
   return await db.workspace.findUnique({
     where: { id },
-    select: { icon: true, iconHash: true, transactionalFrom: true, marketingFrom: true },
+    select: {
+      icon: true,
+      iconHash: true,
+      favicon: true,
+      faviconDomain: true,
+      transactionalFrom: true,
+      marketingFrom: true,
+    },
   })
+}
+
+interface WorkspaceFavicon {
+  domain: string
+  body: Uint8Array
+}
+
+/** A slow download must never replace a favicon saved for a newer sender. */
+export async function saveWorkspaceFavicon(
+  workspace: Awaited<ReturnType<typeof updateWorkspace>>,
+  image: WorkspaceFavicon | null,
+) {
+  async function write(source: typeof workspace) {
+    const { id, transactionalFrom, marketingFrom, faviconDomain } = source
+    const [saved] = await db.workspace.updateManyAndReturn({
+      where: { id, transactionalFrom, marketingFrom, faviconDomain },
+      data: {
+        favicon: image ? new Uint8Array(image.body) : null,
+        faviconDomain: image?.domain ?? null,
+      },
+    })
+    return saved
+  }
+
+  const saved = await write(workspace)
+  if (saved) return saved
+
+  // A display name or the other stream’s sender may have changed during the download.
+  const current = await findWorkspace(workspace.id)
+  if (!current) return workspace
+  if (
+    !image ||
+    current.faviconDomain === image.domain ||
+    findWorkspaceSenderDomain(current) !== image.domain
+  ) {
+    return current
+  }
+  return (await write(current)) ?? current
 }

@@ -11,7 +11,7 @@ function createClient() {
   // carries it by accident. Only the image route needs the icon bytes.
   return new PrismaClient({
     adapter,
-    omit: { workspace: { tokenSecret: true, icon: true } },
+    omit: { workspace: { tokenSecret: true, icon: true, favicon: true } },
   }).$extends(customIdExtension)
 }
 

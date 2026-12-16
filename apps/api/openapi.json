@@ -63,6 +63,17 @@
                             ],
                             "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                           },
+                          "faviconDomain": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The sender domain of the stored favicon, if any."
+                          },
                           "publicDomain": {
                             "anyOf": [
                               {
@@ -188,6 +199,7 @@
                           "name",
                           "slug",
                           "iconHash",
+                          "faviconDomain",
                           "publicDomain",
                           "marketingDomain",
                           "confirmRedirectUrl",
@@ -268,6 +280,17 @@
                       ],
                       "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                     },
+                    "faviconDomain": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The sender domain of the stored favicon, if any."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -393,6 +416,7 @@
                     "name",
                     "slug",
                     "iconHash",
+                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -456,6 +480,17 @@
                       ],
                       "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                     },
+                    "faviconDomain": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The sender domain of the stored favicon, if any."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -581,6 +616,7 @@
                     "name",
                     "slug",
                     "iconHash",
+                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -759,6 +795,17 @@
                       ],
                       "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                     },
+                    "faviconDomain": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The sender domain of the stored favicon, if any."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -884,6 +931,7 @@
                     "name",
                     "slug",
                     "iconHash",
+                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",
@@ -1004,6 +1052,17 @@
                       ],
                       "description": "The uploaded icon’s hash. Null uses the sender’s favicon."
                     },
+                    "faviconDomain": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The sender domain of the stored favicon, if any."
+                    },
                     "publicDomain": {
                       "anyOf": [
                         {
@@ -1129,6 +1188,7 @@
                     "name",
                     "slug",
                     "iconHash",
+                    "faviconDomain",
                     "publicDomain",
                     "marketingDomain",
                     "confirmRedirectUrl",

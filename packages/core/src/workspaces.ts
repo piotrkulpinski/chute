@@ -30,10 +30,14 @@ interface BrandedWorkspace {
   branding: unknown
 }
 
-interface WorkspaceIconSource {
-  iconHash: string | null
+interface WorkspaceSenders {
   transactionalFrom: string | null
   marketingFrom: string | null
+}
+
+interface WorkspaceIconSource extends WorkspaceSenders {
+  iconHash: string | null
+  faviconDomain: string | null
 }
 
 // Leaves room for base64 and the rest of the settings in a 64 KiB request.
@@ -194,11 +198,18 @@ export function getWorkspaceBranding(workspace: BrandedWorkspace): NamedWorkspac
   return { ...branding, name: branding.name ?? workspace.name }
 }
 
-/** Changing the upload or the sender domain gives the browser a new image URL. */
-export function findWorkspaceIconVersion(workspace: WorkspaceIconSource) {
-  if (workspace.iconHash) return workspace.iconHash
+export function findWorkspaceSenderDomain(workspace: WorkspaceSenders) {
   const sender = workspace.transactionalFrom ?? workspace.marketingFrom
   if (sender) return findMailboxDomain(sender)
+
+  return
+}
+
+/** A sender change invalidates the old favicon even while the next download is in flight. */
+export function findWorkspaceIconVersion(workspace: WorkspaceIconSource) {
+  if (workspace.iconHash) return workspace.iconHash
+  const domain = findWorkspaceSenderDomain(workspace)
+  if (domain === workspace.faviconDomain) return domain
 
   return
 }
