@@ -132,7 +132,7 @@ function AccountRows({ account }: AccountRowsProps) {
                 >
                   {stale && <Ping tone="warning" size="sm" label="Out of date" />}
                   <span>
-                    Checked <RelativeTime date={account.checkedAt} />
+                    Checked <RelativeTime date={account.checkedAt} agoStyle="narrow" />
                   </span>
                 </span>
                 <span className="text-ink-muted">Every {SES_ACCOUNT_SYNC_MINUTES} minutes</span>
