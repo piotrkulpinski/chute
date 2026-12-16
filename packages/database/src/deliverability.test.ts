@@ -36,7 +36,7 @@ describe.skipIf(skipWithoutPostgres)("listDailyCounts", () => {
     await createTestMessage(id, {
       status: "complained",
       createdAt: DAY_ONE,
-      events: [DELIVERY, COMPLAINT],
+      events: [DELIVERY, { ...COMPLAINT, occurredAt: WINDOW.until }],
     })
     // Two bounce events for one message still count as one hard bounce.
     await createTestMessage(id, {
@@ -100,8 +100,9 @@ describe.skipIf(skipWithoutPostgres)("listWorkspaceStreamCounts", () => {
     await using fixture = await createTestWorkspace()
     const id = fixture.workspace.id
 
-    await createTestMessage(id, { createdAt: DAY_ONE, events: [DELIVERY] })
+    await createTestMessage(id, { createdAt: DAY_ONE, events: [DELIVERY, DELIVERY] })
     await createTestMessage(id, { status: "bounced", createdAt: DAY_TWO, events: [HARD_BOUNCE] })
+    await createTestMessage(id, { status: "sent", createdAt: DAY_TWO })
 
     const totals = await listWorkspaceStreamCounts(WINDOW)
     expect(totals.filter(total => total.workspaceId === id)).toEqual([
@@ -109,7 +110,7 @@ describe.skipIf(skipWithoutPostgres)("listWorkspaceStreamCounts", () => {
         workspaceId: id,
         workspaceName: fixture.workspace.name,
         stream: "transactional",
-        sends: 2,
+        sends: 3,
         deliveries: 1,
         hardBounces: 1,
         complaints: 0,

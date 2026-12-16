@@ -1,5 +1,18 @@
 import type { DeliverabilityCounts } from "@chute/core/deliverability"
-import { and, count, desc, eq, exists, gte, inArray, isNull, lt, sql, type SQL } from "drizzle-orm"
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import type { EventType, RateMetric, Stream } from "./enums"
 import { db, requireRow } from "./index"
 import { events, messages, rateAlerts, sesAccountSnapshots, workspaces } from "./schema"
@@ -46,93 +59,84 @@ export function countMatchingMessages(filter: SQL) {
   return sql`count(*) filter (where ${filter})`.mapWith(Number)
 }
 
+function buildEventFilter(type: EventType) {
+  const match = eq(events.type, type)
+  return type === "bounce" ? and(match, eq(events.bounceType, "permanent")) : match
+}
+
 export function countMessagesWithEvent(type: EventType) {
   const match = db
     .select({ id: events.id })
     .from(events)
-    .where(
-      and(
-        eq(events.messageId, messages.id),
-        eq(events.type, type),
-        type === "bounce" ? eq(events.bounceType, "permanent") : undefined,
-      ),
-    )
+    .where(and(eq(events.messageId, messages.id), buildEventFilter(type)))
   return countMatchingMessages(exists(match))
 }
 
-export const DELIVERY_COUNTS = {
-  sends: count(),
-  deliveries: countMessagesWithEvent("delivery"),
-  hardBounces: countMessagesWithEvent("bounce"),
-  complaints: countMessagesWithEvent("complaint"),
+function getEventCounts(countEvent: (type: EventType) => SQL<number>) {
+  return {
+    deliveries: countEvent("delivery"),
+    hardBounces: countEvent("bounce"),
+    complaints: countEvent("complaint"),
+  }
 }
 
-/** One row per workspace, stream and UTC day, with the counts of that day's sends. */
-async function queryCounts({ since, until }: CountsWindow, workspaceId?: string) {
-  const day = sql<string>`to_char(${messages.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`
-  return await db
-    .select({
-      workspaceId: messages.workspaceId,
-      workspaceName: workspaces.name,
-      stream: messages.stream,
-      day,
-      ...DELIVERY_COUNTS,
-    })
-    .from(messages)
-    .innerJoin(workspaces, eq(workspaces.id, messages.workspaceId))
-    .where(
-      and(
-        gte(messages.createdAt, since),
-        lt(messages.createdAt, until),
-        SENT_FILTER,
-        workspaceId === undefined ? undefined : eq(messages.workspaceId, workspaceId),
-      ),
-    )
-    .groupBy(messages.workspaceId, workspaces.name, messages.stream, day)
-    .orderBy(day, messages.stream)
+export const DELIVERY_COUNTS = { sends: count(), ...getEventCounts(countMessagesWithEvent) }
+
+// Join the events once for the whole window. A message can have several events of the same
+// type, and a send with no events must still count toward the total.
+const REPORT_EVENTS = and(
+  eq(events.messageId, messages.id),
+  inArray(events.type, ["delivery", "bounce", "complaint"]),
+)
+
+function countJoinedMessages(type: EventType) {
+  return sql`${countDistinct(messages.id)} filter (where ${buildEventFilter(type)})`.mapWith(Number)
+}
+
+const REPORT_COUNTS = {
+  sends: countDistinct(messages.id),
+  ...getEventCounts(countJoinedMessages),
+}
+
+function buildSentFilter({ since, until }: CountsWindow) {
+  return and(gte(messages.createdAt, since), lt(messages.createdAt, until), SENT_FILTER)
 }
 
 /**
  * The workspace's sends per stream and UTC day in the window, oldest first. A day with no sends
  * has no row: the caller fills the gaps.
  */
-export async function listDailyCounts(workspaceId: string, window: CountsWindow) {
-  const rows = await queryCounts(window, workspaceId)
-
-  return rows.map((row): DailyCounts => ({
-    stream: row.stream,
-    day: new Date(`${row.day}T00:00:00Z`),
-    sends: row.sends,
-    deliveries: row.deliveries,
-    hardBounces: row.hardBounces,
-    complaints: row.complaints,
-  }))
+export async function listDailyCounts(
+  workspaceId: string,
+  window: CountsWindow,
+): Promise<DailyCounts[]> {
+  const day = sql`date_trunc('day', ${messages.createdAt}, 'UTC')`.mapWith(messages.createdAt)
+  return await db
+    .select({ stream: messages.stream, day, ...REPORT_COUNTS })
+    .from(messages)
+    .leftJoin(events, REPORT_EVENTS)
+    .where(and(eq(messages.workspaceId, workspaceId), buildSentFilter(window)))
+    .groupBy(day, messages.stream)
+    .orderBy(day, messages.stream)
 }
 
 /** Every workspace's sends per stream in the window, for the rate alerts. */
-export async function listWorkspaceStreamCounts(window: CountsWindow) {
-  const totals = new Map<string, WorkspaceStreamCounts>()
-
-  for (const row of await queryCounts(window)) {
-    const key = `${row.workspaceId}:${row.stream}`
-    const total = totals.get(key) ?? {
-      workspaceId: row.workspaceId,
-      workspaceName: row.workspaceName,
-      stream: row.stream,
-      sends: 0,
-      deliveries: 0,
-      hardBounces: 0,
-      complaints: 0,
-    }
-
-    total.sends += row.sends
-    total.deliveries += row.deliveries
-    total.hardBounces += row.hardBounces
-    total.complaints += row.complaints
-    totals.set(key, total)
-  }
-
-  return [...totals.values()]
+export async function listWorkspaceStreamCounts(
+  window: CountsWindow,
+): Promise<WorkspaceStreamCounts[]> {
+  return await db
+    .select({
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
+      stream: messages.stream,
+      ...REPORT_COUNTS,
+    })
+    .from(messages)
+    .innerJoin(workspaces, eq(workspaces.id, messages.workspaceId))
+    .leftJoin(events, REPORT_EVENTS)
+    .where(buildSentFilter(window))
+    .groupBy(workspaces.id, messages.stream)
+    .orderBy(sql`date_trunc('day', min(${messages.createdAt}), 'UTC')`, messages.stream)
 }
 
 /** Stores what SES answered about a stream's account. */
