@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { eq, inArray } from "drizzle-orm"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import { contacts, subscriptions as subscriptionTable, topics } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestTopics, getOnlySubscription } from "./test-topics"
 import { createTestWorkspace, expectUniqueViolation } from "./test-workspace"
 import {
@@ -21,9 +22,7 @@ async function createFixture() {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
     const { newsletter: optIn, weeklyReport: defaultOn } = await createTestTopics(workspaceId)
-    const contact = requireRow(
-      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
-    )
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
 
     return { fixture, workspaceId, optIn, defaultOn, contact }
   })
@@ -31,9 +30,7 @@ async function createFixture() {
 
 /** Each topic key with whether the contact counts as subscribed to it. */
 async function getSubscribedKeys(workspaceId: string, contactId: string) {
-  const contact = requireRow(
-    await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1),
-  )
+  const contact = await getTestRow(contacts, eq(contacts.id, contactId))
   const subscriptions = await listContactSubscriptions(workspaceId, contact)
 
   return Object.fromEntries(subscriptions.map(entry => [entry.topic.key, entry.isSubscribed]))
@@ -230,9 +227,7 @@ describe.skipIf(skipWithoutPostgres)("unsubscribeFromEveryTopic", () => {
       source: "api",
     })
 
-    const second = requireRow(
-      await db.insert(contacts).values({ workspaceId, email: "second@example.com" }).returning(),
-    )
+    const second = await insertTestRow(contacts, { workspaceId, email: "second@example.com" })
     await db.transaction(async transaction => {
       await unsubscribeFromEveryTopic(transaction, workspaceId, [contact.email, second.email])
     })
@@ -252,9 +247,7 @@ describe.skipIf(skipWithoutPostgres)("unsubscribeFromEveryTopic", () => {
     await using _ = fixture
     const other = await createFixture()
     await using _other = other.fixture
-    const neighbour = requireRow(
-      await db.insert(contacts).values({ workspaceId, email: "other@example.com" }).returning(),
-    )
+    const neighbour = await insertTestRow(contacts, { workspaceId, email: "other@example.com" })
 
     await db.transaction(async transaction => {
       await unsubscribeFromEveryTopic(transaction, workspaceId, [contact.email])
@@ -295,9 +288,7 @@ describe.skipIf(skipWithoutPostgres)("topics", () => {
       await updateTopic({ workspaceId: other.workspaceId, id: optIn.id, name: "Taken" }),
     ).toBeUndefined()
     expect(await deleteTopic({ workspaceId: other.workspaceId, id: optIn.id })).toBeUndefined()
-    expect(
-      requireRow(await db.select().from(topics).where(eq(topics.id, optIn.id)).limit(1)),
-    ).toMatchObject({
+    expect(await getTestRow(topics, eq(topics.id, optIn.id))).toMatchObject({
       name: "Newsletter",
     })
   })

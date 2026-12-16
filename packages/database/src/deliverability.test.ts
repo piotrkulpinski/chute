@@ -11,10 +11,11 @@ import {
   recordSesAccountSnapshot,
   resolveRateAlert,
 } from "./deliverability"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import { sesAccountSnapshots } from "./schema"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 const DAY_ONE = new Date("2026-11-02T09:00:00Z")
@@ -169,12 +170,11 @@ describe.skipIf(skipWithoutPostgres)("SES account snapshots", () => {
     // Ahead of any snapshot another run stored, so this test's rows are the latest.
     const later = new Date(Date.now() + DAY_MS)
     const older = await recordSesAccountSnapshot(status)
-    const newer = requireRow(
-      await db
-        .insert(sesAccountSnapshots)
-        .values({ ...status, enforcementStatus: "probation", checkedAt: later })
-        .returning(),
-    )
+    const newer = await insertTestRow(sesAccountSnapshots, {
+      ...status,
+      enforcementStatus: "probation",
+      checkedAt: later,
+    })
 
     try {
       const latest = await listLatestSesAccountSnapshots()

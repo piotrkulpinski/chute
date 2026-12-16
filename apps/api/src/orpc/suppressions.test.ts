@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { contacts, suppressionRemovals, suppressions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { eq } from "drizzle-orm"
 import { createTestKey, requestApp, requestRpc, signUpTestPerson } from "../test-api"
@@ -34,12 +35,11 @@ async function createFixture() {
     await db
       .insert(contacts)
       .values({ workspaceId, email: "reader@example.com", status: "bounced" })
-    const suppression = requireRow(
-      await db
-        .insert(suppressions)
-        .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
-        .returning(),
-    )
+    const suppression = await insertTestRow(suppressions, {
+      workspaceId,
+      email: "reader@example.com",
+      reason: "bounce",
+    })
 
     return { ...fixture, suppression }
   })

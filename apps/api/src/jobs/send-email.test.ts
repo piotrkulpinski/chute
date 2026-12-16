@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { createTransactionalMessage } from "@chute/database/messages"
 import { contacts, messages, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace, findRejection } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import type { EmailTransport } from "@underpin/email"
@@ -34,7 +35,7 @@ const QUEUE_TIMEOUT_MS = 15_000
 const FAST_RETRY = { retryLimit: 1, retryDelay: 0, retryBackoff: false, expireInSeconds: 60 }
 
 async function getMessage(id: string) {
-  return requireRow(await db.select().from(messages).where(eq(messages.id, id)).limit(1))
+  return await getTestRow(messages, eq(messages.id, id))
 }
 
 /**
@@ -225,17 +226,12 @@ describe.skipIf(skipWithoutPostgres)("sendMessage for a topic", () => {
 
     await sendMessage(id, RETRY, TRANSPORTS)
 
-    const contact = requireRow(
-      await db
-        .select()
-        .from(contacts)
-        .where(
-          and(
-            eq(contacts.workspaceId, client.workspaceId),
-            eq(contacts.email, "new-reader@example.com"),
-          ),
-        )
-        .limit(1),
+    const contact = await getTestRow(
+      contacts,
+      and(
+        eq(contacts.workspaceId, client.workspaceId),
+        eq(contacts.email, "new-reader@example.com"),
+      ),
     )
     expect(contact).toMatchObject({ status: "active", source: "send" })
     expect(await getMessage(id)).toMatchObject({ status: "sent", contactId: contact.id })

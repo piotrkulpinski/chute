@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { consents, contacts } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
 import { eq } from "drizzle-orm"
@@ -15,47 +16,31 @@ describe.skipIf(skipWithoutPostgres)("deletePendingContacts", () => {
     const eightDaysAgo = new Date(now.getTime() - 8 * DAY_MS)
     const sixDaysAgo = new Date(now.getTime() - 6 * DAY_MS)
 
-    const stale = requireRow(
-      await db
-        .insert(contacts)
-        .values({
-          workspaceId,
-          email: "stale@example.com",
-          status: "pending",
-          createdAt: eightDaysAgo,
-        })
-        .returning(),
-    )
-    const consent = requireRow(
-      await db
-        .insert(consents)
-        .values({
-          workspaceId,
-          contactId: stale.id,
-          email: stale.email,
-          method: "double_opt_in",
-          topicKeys: ["newsletter"],
-          requestedAt: eightDaysAgo,
-        })
-        .returning(),
-    )
-    const recent = requireRow(
-      await db
-        .insert(contacts)
-        .values({
-          workspaceId,
-          email: "recent@example.com",
-          status: "pending",
-          createdAt: sixDaysAgo,
-        })
-        .returning(),
-    )
-    const confirmed = requireRow(
-      await db
-        .insert(contacts)
-        .values({ workspaceId, email: "confirmed@example.com", createdAt: eightDaysAgo })
-        .returning(),
-    )
+    const stale = await insertTestRow(contacts, {
+      workspaceId,
+      email: "stale@example.com",
+      status: "pending",
+      createdAt: eightDaysAgo,
+    })
+    const consent = await insertTestRow(consents, {
+      workspaceId,
+      contactId: stale.id,
+      email: stale.email,
+      method: "double_opt_in",
+      topicKeys: ["newsletter"],
+      requestedAt: eightDaysAgo,
+    })
+    const recent = await insertTestRow(contacts, {
+      workspaceId,
+      email: "recent@example.com",
+      status: "pending",
+      createdAt: sixDaysAgo,
+    })
+    const confirmed = await insertTestRow(contacts, {
+      workspaceId,
+      email: "confirmed@example.com",
+      createdAt: eightDaysAgo,
+    })
 
     await deletePendingContacts(now)
 
@@ -66,9 +51,7 @@ describe.skipIf(skipWithoutPostgres)("deletePendingContacts", () => {
     expect(remaining.map(contact => contact.id).toSorted()).toEqual(
       [recent.id, confirmed.id].toSorted(),
     )
-    expect(
-      requireRow(await db.select().from(consents).where(eq(consents.id, consent.id)).limit(1)),
-    ).toMatchObject({
+    expect(await getTestRow(consents, eq(consents.id, consent.id))).toMatchObject({
       contactId: null,
       email: "stale@example.com",
     })

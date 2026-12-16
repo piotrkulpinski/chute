@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { getBroadcastResults } from "@chute/database/broadcast-results"
 import { UNCONFIRMED_SEND_REASON } from "@chute/database/broadcast-sends"
 import {
@@ -20,11 +20,12 @@ import {
   subscriptions,
   suppressions,
   topics,
-  users,
   workspaces,
 } from "@chute/database/schema"
 import { createTestBlock, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
+import { createTestUser } from "@chute/database/test-users"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import type { EmailSendResult, EmailTransport } from "@underpin/email"
@@ -93,27 +94,22 @@ async function createSendFixture(seeds: ContactSeed[]) {
         branding: { name: "Example News" },
       })
       .where(eq(workspaces.id, workspaceId))
-    const topic = requireRow(
-      await db
-        .insert(topics)
-        .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
-        .returning(),
-    )
+    const topic = await insertTestRow(topics, {
+      workspaceId,
+      key: "newsletter",
+      name: "Newsletter",
+      kind: "marketing",
+    })
 
     const contacts = new Map<string, string>()
     for (const [index, seed] of seeds.entries()) {
-      const contact = requireRow(
-        await db
-          .insert(contactTable)
-          .values({
-            workspaceId,
-            email: `${seed.name}@${domain}`,
-            status: seed.status ?? "active",
-            // Later seeds signed up later, so the default order sends them first.
-            createdAt: new Date(Date.UTC(2026, 0, 1) + index * MINUTE_MS),
-          })
-          .returning(),
-      )
+      const contact = await insertTestRow(contactTable, {
+        workspaceId,
+        email: `${seed.name}@${domain}`,
+        status: seed.status ?? "active",
+        // Later seeds signed up later, so the default order sends them first.
+        createdAt: new Date(Date.UTC(2026, 0, 1) + index * MINUTE_MS),
+      })
       contacts.set(seed.name, contact.id)
       await db.insert(subscriptions).values({
         workspaceId,
@@ -140,22 +136,17 @@ async function createSendFixture(seeds: ContactSeed[]) {
     const senders: AlertSender[] = [{ name: "Test", send: async text => void alerts.push(text) }]
 
     async function createBroadcast({ segmentId, warmupCap }: BroadcastSeed = {}) {
-      return requireRow(
-        await db
-          .insert(broadcasts)
-          .values({
-            workspaceId,
-            subject: "Issue 1",
-            preheader: "Three new tools",
-            body: "# Hello\n\n::button[Browse](https://example.com/list)",
-            topicId: topic.id,
-            segmentId,
-            warmupCap,
-            status: "approved",
-            approvedAt: new Date(),
-          })
-          .returning(),
-      )
+      return await insertTestRow(broadcasts, {
+        workspaceId,
+        subject: "Issue 1",
+        preheader: "Three new tools",
+        body: "# Hello\n\n::button[Browse](https://example.com/list)",
+        topicId: topic.id,
+        segmentId,
+        warmupCap,
+        status: "approved",
+        approvedAt: new Date(),
+      })
     }
 
     async function run(
@@ -184,9 +175,7 @@ async function createSendFixture(seeds: ContactSeed[]) {
     }
 
     async function getBroadcast(broadcastId: string) {
-      return requireRow(
-        await db.select().from(broadcasts).where(eq(broadcasts.id, broadcastId)).limit(1),
-      )
+      return await getTestRow(broadcasts, eq(broadcasts.id, broadcastId))
     }
 
     function getContactId(name: string) {
@@ -225,23 +214,6 @@ async function createSendFixture(seeds: ContactSeed[]) {
       [Symbol.asyncDispose]: () => fixture[Symbol.asyncDispose](),
     }
   })
-}
-
-/** A person who approves an extension, deleted at the end of the test. */
-async function createTestPerson() {
-  const user = requireRow(
-    await db
-      .insert(users)
-      .values({ email: `person-${crypto.randomUUID()}@example.com`, name: "Test person" })
-      .returning(),
-  )
-
-  return {
-    id: user.id,
-    [Symbol.asyncDispose]: async () => {
-      await db.delete(users).where(eq(users.id, user.id))
-    },
-  }
 }
 
 async function requestDomain(url: string, init: RequestInit = {}) {
@@ -298,19 +270,14 @@ describe.skipIf(skipWithoutPostgres)("startBroadcast", () => {
       { name: "e" },
     ])
     // The oldest signups first, three of them, then two after the cap.
-    const segment = requireRow(
-      await db
-        .insert(segments)
-        .values({
-          workspaceId: fixture.workspaceId,
-          name: "Oldest three",
-          filter: { match: "all", conditions: [] },
-          sortField: "signedUpAt",
-          sortDirection: "asc",
-          limit: 3,
-        })
-        .returning(),
-    )
+    const segment = await insertTestRow(segments, {
+      workspaceId: fixture.workspaceId,
+      name: "Oldest three",
+      filter: { match: "all", conditions: [] },
+      sortField: "signedUpAt",
+      sortDirection: "asc",
+      limit: 3,
+    })
     const broadcast = await fixture.createBroadcast({ segmentId: segment.id, warmupCap: 2 })
 
     await startBroadcast(fixture.workspaceId, broadcast.id)
@@ -652,7 +619,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's safety under faults", () => 
 describe.skipIf(skipWithoutPostgres)("a warm-up across cohorts", () => {
   test("extends a sent broadcast to its next cohort without a second copy for anyone", async () => {
     await using fixture = await createSendFixture([{ name: "a" }, { name: "b" }, { name: "c" }])
-    await using person = await createTestPerson()
+    await using person = await createTestUser()
     const broadcast = await fixture.createBroadcast({ warmupCap: 1 })
     const key = { workspaceId: fixture.workspaceId, id: broadcast.id }
     await startBroadcast(fixture.workspaceId, broadcast.id)
@@ -697,17 +664,12 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's links", () => {
       body: ONE_CLICK,
     })
 
-    const subscription = requireRow(
-      await db
-        .select()
-        .from(subscriptions)
-        .where(
-          and(
-            eq(subscriptions.contactId, fixture.getContactId("reader")),
-            eq(subscriptions.topicId, fixture.topic.id),
-          ),
-        )
-        .limit(1),
+    const subscription = await getTestRow(
+      subscriptions,
+      and(
+        eq(subscriptions.contactId, fixture.getContactId("reader")),
+        eq(subscriptions.topicId, fixture.topic.id),
+      ),
     )
     expect(page.status).toBe(200)
     expect(await page.text()).toContain(`/preferences/`)
@@ -783,9 +745,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast copy's tracked links", () => {
       .select()
       .from(eventTable)
       .where(and(eq(eventTable.contactId, contactId), eq(eventTable.type, "click")))
-    const contact = requireRow(
-      await db.select().from(contactTable).where(eq(contactTable.id, contactId)).limit(1),
-    )
+    const contact = await getTestRow(contactTable, eq(contactTable.id, contactId))
     expect(response.status).toBe(302)
     expect(response.headers.get("location")).toBe("https://example.com/list")
     expect(events).toHaveLength(2)
@@ -1099,7 +1059,7 @@ describe.skipIf(skipWithoutPostgres)("the safety stop", () => {
 
   test("extends to a later cohort with the link numbers the first cohort's copies carry", async () => {
     await using fixture = await createSendFixture([{ name: "first" }, { name: "second" }])
-    await using person = await createTestPerson()
+    await using person = await createTestUser()
     const broadcast = await fixture.createBroadcast({ warmupCap: 1 })
     await startBroadcast(fixture.workspaceId, broadcast.id)
     await fixture.run(broadcast.id)

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { sessions, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { eq } from "drizzle-orm"
 import { requestApp, signUpTestPerson } from "../test-api"
@@ -37,9 +38,7 @@ describe.skipIf(skipWithoutPostgres)("sign-in", () => {
     expect(person.user.id).toMatch(/^user_/)
     expect(person.cookie).toContain("better-auth.session_token=")
 
-    const session = requireRow(
-      await db.select().from(sessions).where(eq(sessions.userId, person.user.id)).limit(1),
-    )
+    const session = await getTestRow(sessions, eq(sessions.userId, person.user.id))
     expect(session.id).toMatch(/^sess_/)
   })
 

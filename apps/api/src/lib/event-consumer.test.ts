@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import type { Stream } from "@chute/database/enums"
 import { createTransactionalMessage, markMessageSent } from "@chute/database/messages"
 import {
@@ -12,6 +12,7 @@ import {
   topics,
 } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestTopics } from "@chute/database/test-topics"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { and, eq } from "drizzle-orm"
@@ -28,14 +29,12 @@ import {
 const RECIPIENT = "reader@example.com"
 
 async function getMessageBySesId(id: string) {
-  return requireRow(await db.select().from(messageTable).where(eq(messageTable.sesMessageId, id)))
+  return await getTestRow(messageTable, eq(messageTable.sesMessageId, id))
 }
 
 /** A sent message to the recipient, with an active contact, and the SES id it went out under. */
 async function createSentMessage(workspaceId: string, { isSesIdStored = true } = {}) {
-  const contact = requireRow(
-    await db.insert(contacts).values({ workspaceId, email: RECIPIENT }).returning(),
-  )
+  const contact = await insertTestRow(contacts, { workspaceId, email: RECIPIENT })
   const { message } = await createTransactionalMessage({
     workspaceId,
     to: RECIPIENT,
@@ -67,12 +66,9 @@ async function addSenderDomain(workspaceId: string, from = `app@${crypto.randomU
  * two ways a contact counts as subscribed.
  */
 async function createSubscribedTopics(workspaceId: string) {
-  const contact = requireRow(
-    await db
-      .select()
-      .from(contacts)
-      .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)))
-      .limit(1),
+  const contact = await getTestRow(
+    contacts,
+    and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)),
   )
   const { newsletter: optIn } = await createTestTopics(workspaceId)
   await db.insert(subscriptions).values({
@@ -111,13 +107,8 @@ async function ingest(event: unknown, stream: Stream = "transactional") {
 
 async function getState(workspaceId: string, messageId: string) {
   const [message, contact, events, suppressions] = await Promise.all([
-    db.select().from(messageTable).where(eq(messageTable.id, messageId)).limit(1).then(requireRow),
-    db
-      .select()
-      .from(contacts)
-      .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT)))
-      .limit(1)
-      .then(requireRow),
+    getTestRow(messageTable, eq(messageTable.id, messageId)),
+    getTestRow(contacts, and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, RECIPIENT))),
     db.select().from(eventTable).where(eq(eventTable.messageId, messageId)),
     db.select().from(suppressionTable).where(eq(suppressionTable.sourceWorkspaceId, workspaceId)),
   ])
@@ -222,9 +213,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await ingest(buildComplaintEvent(mail))).toBe("recorded")
 
     expect(await getSubscriptions(contact.id)).toEqual(UNSUBSCRIBED_BY_COMPLAINT)
-    const stored = requireRow(
-      await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1),
-    )
+    const stored = await getTestRow(contacts, eq(contacts.id, contact.id))
     expect(stored.status).toBe("complained")
     expect(
       await db
@@ -244,9 +233,7 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
 
     expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
 
-    const stored = requireRow(
-      await db.select().from(contacts).where(eq(contacts.id, contact.id)).limit(1),
-    )
+    const stored = await getTestRow(contacts, eq(contacts.id, contact.id))
     expect(stored.status).toBe("bounced")
     expect(
       await db
@@ -313,12 +300,10 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
   test("keeps another app's encoded recipient name as sent and links the contact by its address", async () => {
     await using fixture = await createTestWorkspace()
     const from = await addSenderDomain(fixture.workspace.id)
-    const contact = requireRow(
-      await db
-        .insert(contacts)
-        .values({ workspaceId: fixture.workspace.id, email: RECIPIENT })
-        .returning(),
-    )
+    const contact = await insertTestRow(contacts, {
+      workspaceId: fixture.workspace.id,
+      email: RECIPIENT,
+    })
     const mail = {
       sesMessageId: `ses-${crypto.randomUUID()}`,
       from,

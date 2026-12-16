@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import {
   consents,
   contacts,
@@ -11,7 +11,8 @@ import {
 } from "@chute/database/schema"
 import { createTestDisposableDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
-import { and, eq } from "drizzle-orm"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
+import { eq } from "drizzle-orm"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
 import { createTestKey, requestApp } from "../test-api"
 import { createSubscribeClient } from "../test-subscribe"
@@ -52,10 +53,7 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe", () => {
 
   test("refuses an unknown or deleted topic, and stores nothing", async () => {
     await using client = await createSubscribeClient()
-    await db
-      .update(topics)
-      .set({ deletedAt: new Date() })
-      .where(and(eq(topics.workspaceId, client.workspaceId), eq(topics.key, "weekly-report")))
+    await db.update(topics).set({ deletedAt: new Date() }).where(eq(topics.id, client.report.id))
 
     const unknown = await client.subscribe({ email: EMAIL, topics: ["newsletter", "missing"] })
     const deleted = await client.subscribe({ email: EMAIL, topics: ["weekly-report"] })
@@ -125,23 +123,11 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe", () => {
 
   test("sends no email to an active contact already subscribed to every topic", async () => {
     await using client = await createSubscribeClient()
-    const contact = requireRow(
-      await db
-        .insert(contacts)
-        .values({ workspaceId: client.workspaceId, email: EMAIL })
-        .returning(),
-    )
-    const newsletter = requireRow(
-      await db
-        .select()
-        .from(topics)
-        .where(and(eq(topics.workspaceId, client.workspaceId), eq(topics.key, "newsletter")))
-        .limit(1),
-    )
+    const contact = await insertTestRow(contacts, { workspaceId: client.workspaceId, email: EMAIL })
     await db.insert(subscriptions).values({
       workspaceId: client.workspaceId,
       contactId: contact.id,
-      topicId: newsletter.id,
+      topicId: client.newsletter.id,
       status: "subscribed",
       source: "api",
     })
@@ -175,13 +161,7 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe", () => {
       result: "pending_confirmation",
       contact: { email: EMAIL, status: "pending" },
     })
-    const message = requireRow(
-      await db
-        .select()
-        .from(messages)
-        .where(eq(messages.id, response.body.messageId ?? ""))
-        .limit(1),
-    )
+    const message = await getTestRow(messages, eq(messages.id, response.body.messageId ?? ""))
     expect(message).toMatchObject({
       to: EMAIL,
       from: "Example News <news@example.com>",
@@ -191,9 +171,7 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe", () => {
     })
     expect(message.html).toContain(`https://${client.publicDomain}/confirm/`)
     expect(message.html).toContain("#0f766e")
-    const consent = requireRow(
-      await db.select().from(consents).where(eq(consents.workspaceId, client.workspaceId)).limit(1),
-    )
+    const consent = await getTestRow(consents, eq(consents.workspaceId, client.workspaceId))
     expect(consent).toMatchObject({ topicKeys: ["newsletter"], ...EVIDENCE, confirmedAt: null })
   })
 
@@ -281,9 +259,7 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe without double op
     })
     const contactId = response.body.contact?.id ?? ""
     expect(await getTopicStatuses(contactId)).toEqual({ newsletter: "subscribed:api" })
-    const consent = requireRow(
-      await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1),
-    )
+    const consent = await getTestRow(consents, eq(consents.contactId, contactId))
     expect(consent).toMatchObject({
       method: "api",
       topicKeys: ["newsletter"],
@@ -392,23 +368,15 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe without double op
     "asks a %s contact that unsubscribed from a topic named to confirm",
     async status => {
       await using client = await createSubscribeClient()
-      const contact = requireRow(
-        await db
-          .insert(contacts)
-          .values({ workspaceId: client.workspaceId, email: EMAIL, status })
-          .returning(),
-      )
-      const newsletter = requireRow(
-        await db
-          .select()
-          .from(topics)
-          .where(and(eq(topics.workspaceId, client.workspaceId), eq(topics.key, "newsletter")))
-          .limit(1),
-      )
+      const contact = await insertTestRow(contacts, {
+        workspaceId: client.workspaceId,
+        email: EMAIL,
+        status,
+      })
       await db.insert(subscriptions).values({
         workspaceId: client.workspaceId,
         contactId: contact.id,
-        topicId: newsletter.id,
+        topicId: client.newsletter.id,
         status: "unsubscribed",
         source: "one_click",
       })

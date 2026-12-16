@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm"
 import type { BlockAction, BlockKind } from "./enums"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import { blocks, disposableDomains } from "./schema"
+import { insertTestRow } from "./test-rows"
 
 /**
  * Account-wide rows for one test: a block or an allow, a disposable domain and a unique domain to
@@ -21,7 +22,7 @@ export async function createTestBlock(
   value: string,
   action: BlockAction = "block",
 ) {
-  const block = requireRow(await db.insert(blocks).values({ action, kind, value }).returning())
+  const block = await insertTestRow(blocks, { action, kind, value })
 
   return {
     block,

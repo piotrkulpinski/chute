@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { createContactProperty, deleteContactProperty } from "@chute/database/contact-properties"
 import { broadcasts, contacts, segments, subscriptions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { createTopic } from "@chute/database/topics"
 import { eq } from "drizzle-orm"
@@ -61,12 +62,11 @@ async function createClient() {
       ["cat", "ok"],
       ["dan", "unknown"],
     ] as const) {
-      const contact = requireRow(
-        await db
-          .insert(contacts)
-          .values({ workspaceId, email: `${name}@example.com`, properties: { verification } })
-          .returning(),
-      )
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${name}@example.com`,
+        properties: { verification },
+      })
       await db.insert(subscriptions).values({
         workspaceId,
         contactId: contact.id,
@@ -185,18 +185,13 @@ describe.skipIf(skipWithoutPostgres)("segments", () => {
       filter: VERIFIED_READERS,
       limit: 2,
     })
-    const broadcast = requireRow(
-      await db
-        .insert(broadcasts)
-        .values({
-          workspaceId: client.workspaceId,
-          subject: "Issue 1",
-          body: "Hello",
-          segmentId: created.body.id,
-          status: "approved",
-        })
-        .returning(),
-    )
+    const broadcast = await insertTestRow(broadcasts, {
+      workspaceId: client.workspaceId,
+      subject: "Issue 1",
+      body: "Hello",
+      segmentId: created.body.id,
+      status: "approved",
+    })
 
     const limited = await client.send("PATCH", `/segments/${created.body.id}`, { limit: 5 })
     const deleted = await client.send("DELETE", `/segments/${created.body.id}`)

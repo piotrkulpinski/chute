@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { contacts, subscriptions, suppressions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
 import { eq } from "drizzle-orm"
@@ -44,9 +45,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
         await confirmSubscription({ workspaceId: client.workspaceId, token: tampered }),
       ).toEqual({ result: "invalid" })
     }
-    expect(
-      requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
-    ).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "pending",
     })
   })
@@ -72,9 +71,7 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
     })
 
     expect(result).toEqual({ result: "expired" })
-    expect(
-      requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
-    ).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "pending",
     })
   })
@@ -143,20 +140,10 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
 
     expect(first).toEqual({ result: "confirmed", contactId, topicKeys: ["newsletter"] })
     expect(second).toEqual({ result: "already_confirmed" })
-    expect(
-      requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
-    ).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
       status: "active",
     })
-    expect(
-      requireRow(
-        await db
-          .select()
-          .from(subscriptions)
-          .where(eq(subscriptions.contactId, contactId))
-          .limit(1),
-      ),
-    ).toMatchObject({
+    expect(await getTestRow(subscriptions, eq(subscriptions.contactId, contactId))).toMatchObject({
       status: "subscribed",
       source: "confirmation",
     })

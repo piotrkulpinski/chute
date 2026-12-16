@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import {
   consents,
   contacts,
@@ -10,6 +10,7 @@ import {
 } from "@chute/database/schema"
 import { createTestBlock, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { DAY_MS } from "@underpin/utils"
@@ -202,28 +203,20 @@ describe.skipIf(skipWithoutPostgres)("the host mapping", () => {
 })
 
 async function expectUnconfirmed(contactId: string) {
-  expect(
-    requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
-  ).toMatchObject({
+  expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
     status: "pending",
   })
-  expect(
-    requireRow(await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1)),
-  ).toMatchObject({
+  expect(await getTestRow(consents, eq(consents.contactId, contactId))).toMatchObject({
     confirmedAt: null,
   })
   expect(await db.$count(subscriptions, eq(subscriptions.contactId, contactId))).toBe(0)
 }
 
 async function expectConfirmed(contactId: string) {
-  expect(
-    requireRow(await db.select().from(contacts).where(eq(contacts.id, contactId)).limit(1)),
-  ).toMatchObject({
+  expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
     status: "active",
   })
-  const consent = requireRow(
-    await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1),
-  )
+  const consent = await getTestRow(consents, eq(consents.contactId, contactId))
   expect(consent.confirmedAt).toBeInstanceOf(Date)
   expect(
     await db.$count(
@@ -234,9 +227,7 @@ async function expectConfirmed(contactId: string) {
 }
 
 async function createExpiredToken(workspaceId: string, contactId: string) {
-  const consent = requireRow(
-    await db.select().from(consents).where(eq(consents.contactId, contactId)).limit(1),
-  )
+  const consent = await getTestRow(consents, eq(consents.contactId, contactId))
   const secret = (await findWorkspaceTokenSecret(workspaceId)) ?? ""
 
   return createConfirmToken(secret, {
@@ -938,18 +929,13 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
       method: "POST",
       form: [["action", "unsubscribe_all"]],
     })
-    const later = requireRow(
-      await db
-        .insert(topics)
-        .values({
-          workspaceId: client.workspaceId,
-          key: "alerts",
-          name: "Alerts",
-          kind: "notification",
-          defaultSubscribed: true,
-        })
-        .returning(),
-    )
+    const later = await insertTestRow(topics, {
+      workspaceId: client.workspaceId,
+      key: "alerts",
+      name: "Alerts",
+      kind: "notification",
+      defaultSubscribed: true,
+    })
     const page = await readPage(await client.requestPublic(`/preferences/${token}`))
 
     expect(response.headers.get("location")).toBe(`/preferences/${token}?notice=unsubscribed_all`)
@@ -959,11 +945,7 @@ describe.skipIf(skipWithoutPostgres)("POST /preferences/:token", () => {
         source: "preferences",
       })
     }
-    expect(
-      requireRow(
-        await db.select().from(contacts).where(eq(contacts.id, client.contact.id)).limit(1),
-      ),
-    ).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, client.contact.id))).toMatchObject({
       status: "unsubscribed",
     })
     expect(page).toContain("You unsubscribed from all email from Example News.")

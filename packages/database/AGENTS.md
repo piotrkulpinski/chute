@@ -15,6 +15,8 @@ The application uses Drizzle with the `pg` driver. Bun loads the root `.env` for
 - `src/segments.ts`: saved segments and the SQL a segment's tree compiles to. Its rules live in `@chute/core/segments`.
 - `src/test-address-checks.ts`: `createTestDomain` gives a unique domain under `.example`, and `createTestBlock` (a block, or an allow) and `createTestDisposableDomain` add rows a test deletes with `await using`. A test that blocks or lists a domain uses its own domain, since these rows affect every workspace.
 - `src/test-messages.ts`: `createTestMessage` writes a message and its events straight to the tables for a test of the log or the overview.
+- `src/test-rows.ts` provides typed inserts and lookups for tests that require a row. Keep queries that check for missing or duplicate rows explicit.
+- `src/test-users.ts` creates a disposable user for actions that record who approved them.
 - `src/test-topics.ts` creates a pair of topics with different subscription defaults. `getOnlySubscription` checks that the contact has exactly one subscription.
 
 ## Migrations

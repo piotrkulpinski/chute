@@ -1,9 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test"
 import { ALERT_MIN_SENDS } from "@chute/core/deliverability"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import { findOpenRateAlert } from "@chute/database/deliverability"
 import { events, messages as messageTable, workspaces } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
 import { and, eq, inArray } from "drizzle-orm"
@@ -39,20 +40,15 @@ async function addMessages(workspaceId: string, sends: number, bounces: number) 
 
   for (let index = 0; index < sends; index++) {
     const isBounce = index < bounces
-    const message = requireRow(
-      await db
-        .insert(messageTable)
-        .values({
-          workspaceId,
-          stream: "transactional",
-          status: isBounce ? "bounced" : "delivered",
-          to: `reader${index}@example.com`,
-          from: "Chute <hello@example.com>",
-          subject: "Hello",
-          createdAt,
-        })
-        .returning(),
-    )
+    const message = await insertTestRow(messageTable, {
+      workspaceId,
+      stream: "transactional",
+      status: isBounce ? "bounced" : "delivered",
+      to: `reader${index}@example.com`,
+      from: "Chute <hello@example.com>",
+      subject: "Hello",
+      createdAt,
+    })
 
     if (!isBounce) continue
 

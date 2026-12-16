@@ -1,6 +1,7 @@
 import type { BounceType, EventType, MessageStatus, Stream } from "./enums"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import { events as eventTable, messages } from "./schema"
+import { insertTestRow } from "./test-rows"
 
 interface TestEvent {
   type: EventType
@@ -32,22 +33,17 @@ export async function createTestMessage(
     events = [],
   }: TestMessageOptions = {},
 ) {
-  const message = requireRow(
-    await db
-      .insert(messages)
-      .values({
-        workspaceId,
-        stream,
-        status,
-        to,
-        from: "Chute <hello@example.com>",
-        subject,
-        html: "<p>Hello</p>",
-        createdAt,
-        sentAt: ["queued", "failed", "skipped"].includes(status) ? null : createdAt,
-      })
-      .returning(),
-  )
+  const message = await insertTestRow(messages, {
+    workspaceId,
+    stream,
+    status,
+    to,
+    from: "Chute <hello@example.com>",
+    subject,
+    html: "<p>Hello</p>",
+    createdAt,
+    sentAt: ["queued", "failed", "skipped"].includes(status) ? null : createdAt,
+  })
 
   if (events.length > 0) {
     await db.insert(eventTable).values(

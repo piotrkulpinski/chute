@@ -3,6 +3,16 @@ import { db, requireRow } from "./index"
 import { subscriptions } from "./schema"
 import { createTopic } from "./topics"
 
+export async function createWeeklyReportTopic(workspaceId: string, defaultSubscribed = true) {
+  return await createTopic({
+    workspaceId,
+    key: "weekly-report",
+    name: "Weekly report",
+    kind: "notification",
+    defaultSubscribed,
+  })
+}
+
 /**
  * The two kinds of topic a test of subscriptions needs, in a test workspace: an opt-in marketing
  * newsletter and a default-on notification topic.
@@ -15,13 +25,7 @@ export async function createTestTopics(workspaceId: string) {
     kind: "marketing",
     defaultSubscribed: false,
   })
-  const weeklyReport = await createTopic({
-    workspaceId,
-    key: "weekly-report",
-    name: "Weekly report",
-    kind: "notification",
-    defaultSubscribed: true,
-  })
+  const weeklyReport = await createWeeklyReportTopic(workspaceId)
 
   return { newsletter, weeklyReport }
 }

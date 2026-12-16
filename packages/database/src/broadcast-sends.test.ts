@@ -13,7 +13,7 @@ import {
   UNCONFIRMED_SEND_REASON,
 } from "./broadcast-sends"
 import type { ContactStatus } from "./enums"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import {
   broadcasts,
   contacts,
@@ -24,6 +24,7 @@ import {
 } from "./schema"
 import { createTestBlock, createTestDomain } from "./test-address-checks"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 interface RecipientSeed {
@@ -48,27 +49,22 @@ async function createAudience(seeds: RecipientSeed[]) {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
     const domain = createTestDomain()
-    const topic = requireRow(
-      await db
-        .insert(topics)
-        .values({ workspaceId, key: "newsletter", name: "Newsletter", kind: "marketing" })
-        .returning(),
-    )
+    const topic = await insertTestRow(topics, {
+      workspaceId,
+      key: "newsletter",
+      name: "Newsletter",
+      kind: "marketing",
+    })
 
     const ids = new Map<string, string>()
     const names = new Map<string, string>()
     for (const [index, seed] of seeds.entries()) {
-      const contact = requireRow(
-        await db
-          .insert(contacts)
-          .values({
-            workspaceId,
-            email: `${seed.name}@${domain}`,
-            status: seed.status ?? "active",
-            createdAt: new Date(START.getTime() + (seed.minute ?? index) * MINUTE_MS),
-          })
-          .returning(),
-      )
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${seed.name}@${domain}`,
+        status: seed.status ?? "active",
+        createdAt: new Date(START.getTime() + (seed.minute ?? index) * MINUTE_MS),
+      })
       ids.set(seed.name, contact.id)
       names.set(contact.id, seed.name)
 
@@ -93,19 +89,14 @@ async function createAudience(seeds: RecipientSeed[]) {
       status: "approved" | "scheduled" = "approved",
       scheduledAt?: Date,
     ) {
-      return requireRow(
-        await db
-          .insert(broadcasts)
-          .values({
-            workspaceId,
-            subject: "Issue 1",
-            body: "Hello",
-            topicId: topic.id,
-            status,
-            scheduledAt,
-          })
-          .returning(),
-      )
+      return await insertTestRow(broadcasts, {
+        workspaceId,
+        subject: "Issue 1",
+        body: "Hello",
+        topicId: topic.id,
+        status,
+        scheduledAt,
+      })
     }
 
     async function plan(
@@ -242,9 +233,7 @@ describe.skipIf(skipWithoutPostgres)("freezeBroadcast", () => {
     await db.update(broadcasts).set({ status: "approved" }).where(eq(broadcasts.id, broadcast.id))
     expect(await freezeBroadcast(options)).toBe(true)
 
-    const stored = requireRow(
-      await db.select().from(broadcasts).where(eq(broadcasts.id, broadcast.id)).limit(1),
-    )
+    const stored = await getTestRow(broadcasts, eq(broadcasts.id, broadcast.id))
     const messages = await db
       .select()
       .from(messageTable)
@@ -358,20 +347,8 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
 
     expect(await failStaleBroadcastAttempts(broadcast.id)).toBe(1)
 
-    const stale = requireRow(
-      await db
-        .select()
-        .from(messageTable)
-        .where(eq(messageTable.id, messageOf("stale")))
-        .limit(1),
-    )
-    const recent = requireRow(
-      await db
-        .select()
-        .from(messageTable)
-        .where(eq(messageTable.id, messageOf("recent")))
-        .limit(1),
-    )
+    const stale = await getTestRow(messageTable, eq(messageTable.id, messageOf("stale")))
+    const recent = await getTestRow(messageTable, eq(messageTable.id, messageOf("recent")))
     expect(stale).toMatchObject({ status: "failed", statusReason: UNCONFIRMED_SEND_REASON })
     expect(recent.status).toBe("queued")
   })
@@ -406,9 +383,7 @@ describe.skipIf(skipWithoutPostgres)("a broadcast's queue", () => {
     expect(await finishBroadcast(broadcast.id)).toBe(true)
     expect(await finishBroadcast(broadcast.id)).toBe(false)
 
-    const stored = requireRow(
-      await db.select().from(broadcasts).where(eq(broadcasts.id, broadcast.id)).limit(1),
-    )
+    const stored = await getTestRow(broadcasts, eq(broadcasts.id, broadcast.id))
     expect(stored.status).toBe("sent")
     expect(stored.sentAt).not.toBeNull()
   })

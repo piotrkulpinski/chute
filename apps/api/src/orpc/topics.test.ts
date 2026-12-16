@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import {
   contacts as contactTable,
   subscriptions,
@@ -8,6 +8,7 @@ import {
   workspaces,
 } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { eq } from "drizzle-orm"
 import { app } from "../app"
@@ -134,12 +135,10 @@ describe.skipIf(skipWithoutPostgres)("subscriptions", () => {
   test("answers 404 for a contact of another workspace", async () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
-    const contact = requireRow(
-      await db
-        .insert(contactTable)
-        .values({ workspaceId: other.workspace.id, email: "reader@example.com" })
-        .returning(),
-    )
+    const contact = await insertTestRow(contactTable, {
+      workspaceId: other.workspace.id,
+      email: "reader@example.com",
+    })
 
     const listed = await client.send("GET", `/contacts/${contact.id}/subscriptions`)
 

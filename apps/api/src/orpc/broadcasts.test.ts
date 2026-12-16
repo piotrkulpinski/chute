@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import {
   broadcasts,
   contacts,
@@ -11,6 +11,7 @@ import {
   workspaces,
 } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { and, eq } from "drizzle-orm"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
@@ -171,12 +172,12 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
     await using client = await createClient()
     await using other = await createTestWorkspace()
     const workspaceId = client.workspace.id
-    const topic = requireRow(
-      await db
-        .insert(topics)
-        .values({ workspaceId, key: "offers", name: "Seasonal offers", kind: "marketing" })
-        .returning(),
-    )
+    const topic = await insertTestRow(topics, {
+      workspaceId,
+      key: "offers",
+      name: "Seasonal offers",
+      kind: "marketing",
+    })
     const draft = { workspaceId, subject: "Summer offer_10%", body: DRAFT.body }
     await db
       .insert(broadcasts)
@@ -220,21 +221,16 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("counts the active contacts subscribed to the topic", async () => {
     await using client = await createClient()
     const { id: workspaceId } = client.workspace
-    const topic = requireRow(
-      await db
-        .select()
-        .from(topics)
-        .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
-        .limit(1),
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
     )
     for (const [email, status] of [
       ["a@example.com", "active"],
       ["b@example.com", "active"],
       ["c@example.com", "unsubscribed"],
     ] as const) {
-      const contact = requireRow(
-        await db.insert(contacts).values({ workspaceId, email, status }).returning(),
-      )
+      const contact = await insertTestRow(contacts, { workspaceId, email, status })
       await db.insert(subscriptions).values({
         workspaceId,
         contactId: contact.id,
@@ -500,12 +496,9 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
   test("dry-runs the whole send without writing anything or calling SES", async () => {
     await using client = await createClient()
     const workspaceId = client.workspace.id
-    const topic = requireRow(
-      await db
-        .select()
-        .from(topics)
-        .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
-        .limit(1),
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
     )
     const seeds = [
       { name: "a", status: "active" },
@@ -514,16 +507,11 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       { name: "left", status: "unsubscribed" },
     ] as const
     for (const seed of seeds) {
-      const contact = requireRow(
-        await db
-          .insert(contacts)
-          .values({
-            workspaceId,
-            email: `${seed.name}@${client.workspace.slug}.example.com`,
-            status: seed.status,
-          })
-          .returning(),
-      )
+      const contact = await insertTestRow(contacts, {
+        workspaceId,
+        email: `${seed.name}@${client.workspace.slug}.example.com`,
+        status: seed.status,
+      })
       await db.insert(subscriptions).values({
         workspaceId,
         contactId: contact.id,
@@ -642,17 +630,12 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
 
   test("refuses to extend a broadcast whose segment changed after its approval", async () => {
     await using client = await createClient()
-    const segment = requireRow(
-      await db
-        .insert(segments)
-        .values({
-          workspaceId: client.workspace.id,
-          name: "Readers",
-          filter: { match: "all", conditions: [] },
-          limit: 1000,
-        })
-        .returning(),
-    )
+    const segment = await insertTestRow(segments, {
+      workspaceId: client.workspace.id,
+      name: "Readers",
+      filter: { match: "all", conditions: [] },
+      limit: 1000,
+    })
     const created = await client.send("POST", "", {
       ...DRAFT,
       warmupCap: 1000,

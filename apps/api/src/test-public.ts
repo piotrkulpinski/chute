@@ -1,12 +1,11 @@
-import { db, requireRow } from "@chute/database"
-import { contacts, subscriptions, topics } from "@chute/database/schema"
+import { db } from "@chute/database"
+import { contacts, subscriptions } from "@chute/database/schema"
+import { insertTestRow } from "@chute/database/test-rows"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { and, eq } from "drizzle-orm"
 import { app } from "./app"
 import { createPreferencesToken, createUnsubscribeToken } from "./lib/link-tokens"
 import { createSubscribeClient } from "./test-subscribe"
-
-/** A workspace with a public domain, two topics and an active contact, for the public suites. */
 
 interface PublicRequestOptions {
   method?: string
@@ -26,25 +25,8 @@ const EMAIL = "reader@example.com"
  */
 export async function createPublicClient() {
   const client = await createSubscribeClient()
-  const { workspaceId, publicDomain } = client
-
-  const [newsletter, report] = await Promise.all([
-    db
-      .select()
-      .from(topics)
-      .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
-      .limit(1)
-      .then(requireRow),
-    db
-      .select()
-      .from(topics)
-      .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "weekly-report")))
-      .limit(1)
-      .then(requireRow),
-  ])
-  const contact = requireRow(
-    await db.insert(contacts).values({ workspaceId, email: EMAIL }).returning(),
-  )
+  const { workspaceId, publicDomain, newsletter } = client
+  const contact = await insertTestRow(contacts, { workspaceId, email: EMAIL })
   await db.insert(subscriptions).values({
     workspaceId,
     contactId: contact.id,
@@ -92,8 +74,6 @@ export async function createPublicClient() {
   return {
     ...client,
     contact,
-    newsletter,
-    report,
     signUnsubscribe,
     signPreferences,
     requestPublic,

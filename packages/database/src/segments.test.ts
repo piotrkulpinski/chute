@@ -4,7 +4,7 @@ import { DAY_MS } from "@underpin/utils"
 import { and, desc, eq, like } from "drizzle-orm"
 import { createContactProperty, deleteContactProperty } from "./contact-properties"
 import type { ContactStatus } from "./enums"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import {
   consents as consentTable,
   contactProperties,
@@ -24,6 +24,7 @@ import {
   updateSegment,
 } from "./segments"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestWorkspace, expectUniqueViolation } from "./test-workspace"
 import { createTopic, deleteTopic } from "./topics"
 
@@ -90,19 +91,14 @@ async function createSegmentWorkspace(contacts: ContactSeed[]) {
     const ids = new Map<string, string>()
     for (const seed of contacts) {
       const email = `${seed.name}@example.com`
-      const contact = requireRow(
-        await db
-          .insert(contactTable)
-          .values({
-            workspaceId,
-            email,
-            status: seed.status ?? "active",
-            properties: seed.properties ?? {},
-            createdAt: seed.createdAt ? new Date(seed.createdAt) : NOW,
-            lastClickedAt: seed.lastClickedAt ? new Date(seed.lastClickedAt) : null,
-          })
-          .returning(),
-      )
+      const contact = await insertTestRow(contactTable, {
+        workspaceId,
+        email,
+        status: seed.status ?? "active",
+        properties: seed.properties ?? {},
+        createdAt: seed.createdAt ? new Date(seed.createdAt) : NOW,
+        lastClickedAt: seed.lastClickedAt ? new Date(seed.lastClickedAt) : null,
+      })
       ids.set(contact.id, seed.name)
 
       const consents = [...(seed.confirmedAt ? [seed.confirmedAt] : []), ...(seed.consents ?? [])]
@@ -608,21 +604,13 @@ describe.skipIf(skipWithoutPostgres)("resolveWorkspaceSegmentFilter", () => {
   test("refuses a tree whose property or topic was deleted since it was saved", async () => {
     await using fixture = await createSegmentWorkspace([])
     const { workspaceId } = fixture
-    const topic = requireRow(
-      await db
-        .select()
-        .from(topics)
-        .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
-        .limit(1),
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
     )
-    const property = requireRow(
-      await db
-        .select()
-        .from(contactProperties)
-        .where(
-          and(eq(contactProperties.workspaceId, workspaceId), eq(contactProperties.name, "seats")),
-        )
-        .limit(1),
+    const property = await getTestRow(
+      contactProperties,
+      and(eq(contactProperties.workspaceId, workspaceId), eq(contactProperties.name, "seats")),
     )
     await deleteTopic({ workspaceId, id: topic.id })
     await deleteContactProperty({ workspaceId, id: property.id })
@@ -691,12 +679,9 @@ describe.skipIf(skipWithoutPostgres)("segment rows", () => {
     expect(result.query).toMatchObject({ workspaceId, sort: null, limit: 5 })
     expect(await listSegmentContactIds(result.query)).toHaveLength(1)
 
-    const topic = requireRow(
-      await db
-        .select()
-        .from(topics)
-        .where(and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")))
-        .limit(1),
+    const topic = await getTestRow(
+      topics,
+      and(eq(topics.workspaceId, workspaceId), eq(topics.key, "newsletter")),
     )
     await deleteTopic({ workspaceId, id: topic.id })
     expect(await findSegmentQuery({ workspaceId, id: segment.id })).toMatchObject({

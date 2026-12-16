@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { db, requireRow } from "@chute/database"
+import { db } from "@chute/database"
 import {
   contacts,
   domains,
@@ -16,6 +16,8 @@ import {
 } from "@chute/database/test-address-checks"
 import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
+import { createWeeklyReportTopic } from "@chute/database/test-topics"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { eq } from "drizzle-orm"
 import { startTestJobs, stopTestJobs } from "../lib/test-jobs"
@@ -66,21 +68,6 @@ async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER)
       [Symbol.asyncDispose]: fixture[Symbol.asyncDispose],
     }
   })
-}
-
-async function createWeeklyReportTopic(workspaceId: string) {
-  return requireRow(
-    await db
-      .insert(topics)
-      .values({
-        workspaceId,
-        key: "weekly-report",
-        name: "Weekly report",
-        kind: "notification",
-        defaultSubscribed: true,
-      })
-      .returning(),
-  )
 }
 
 async function postEmail(path: string, token: string, body: object) {
@@ -177,9 +164,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
     const workspaceId = sender.workspace.id
     const topic = await createWeeklyReportTopic(workspaceId)
-    const contact = requireRow(
-      await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
-    )
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
     await db.insert(subscriptions).values({
       workspaceId,
       contactId: contact.id,
@@ -489,12 +474,11 @@ describe.skipIf(skipWithoutPostgres)("GET /emails/:id", () => {
   test("answers 404 for a message of another workspace, as for a missing one", async () => {
     await using own = await createSender()
     await using other = await createSender()
-    const message = requireRow(
-      await db
-        .insert(messages)
-        .values({ ...EMAIL, workspaceId: other.workspace.id, stream: "transactional" })
-        .returning(),
-    )
+    const message = await insertTestRow(messages, {
+      ...EMAIL,
+      workspaceId: other.workspace.id,
+      stream: "transactional",
+    })
 
     expect((await requestApp(`${own.path}/${message.id}`, { token: own.token })).status).toBe(404)
     expect((await requestApp(`${own.path}/msg_missing`, { token: own.token })).status).toBe(404)

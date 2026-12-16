@@ -10,6 +10,7 @@ import {
 } from "@chute/database/schema"
 import { createTestDisposableDomain, createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow, getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { and, eq, inArray } from "drizzle-orm"
 import { createTestKey, requestJson } from "../test-api"
@@ -126,18 +127,15 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     function address(name: string) {
       return `${name}@${domain}`
     }
-    const stored = requireRow(
-      await db
-        .insert(contacts)
-        .values({ workspaceId: client.workspaceId, email: address("stored"), firstName: "Old" })
-        .returning(),
-    )
-    const storedBounced = requireRow(
-      await db
-        .insert(contacts)
-        .values({ workspaceId: client.workspaceId, email: address("stored-bounced") })
-        .returning(),
-    )
+    const stored = await insertTestRow(contacts, {
+      workspaceId: client.workspaceId,
+      email: address("stored"),
+      firstName: "Old",
+    })
+    const storedBounced = await insertTestRow(contacts, {
+      workspaceId: client.workspaceId,
+      email: address("stored-bounced"),
+    })
     const csv = [
       "email,first_name,signup_source,verification,subscribed_at,status",
       `${address("ada")},Ada,web,valid,2025-03-01T10:00:00Z,subscribed`,
@@ -174,14 +172,9 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     const run = await client.copy({ csv })
 
     expect(run.body).toEqual({ ...dryRun.body, dryRun: false })
-    const ada = requireRow(
-      await db
-        .select()
-        .from(contacts)
-        .where(
-          and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("ada"))),
-        )
-        .limit(1),
+    const ada = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("ada"))),
     )
     expect(ada).toMatchObject({
       status: "active",
@@ -203,14 +196,9 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
       { status: "subscribed", source: "api", topic: { key: "newsletter" } },
     ])
 
-    const gone = requireRow(
-      await db
-        .select()
-        .from(contacts)
-        .where(
-          and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("gone"))),
-        )
-        .limit(1),
+    const gone = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, address("gone"))),
     )
     // Leaving a list blocks its topics only, so a notification topic still reaches the contact.
     expect(gone.status).toBe("active")
@@ -220,15 +208,9 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     expect(await getNewsletterStatus(client.workspaceId, address("twice"))).toBe("unsubscribed")
 
     // A stored contact keeps every field: an unsubscribe opts it out, and a bounce suppresses it.
-    expect(
-      requireRow(await db.select().from(contacts).where(eq(contacts.id, stored.id)).limit(1)),
-    ).toEqual(stored)
+    expect(await getTestRow(contacts, eq(contacts.id, stored.id))).toEqual(stored)
     expect(await getNewsletterStatus(client.workspaceId, address("stored"))).toBe("unsubscribed")
-    expect(
-      requireRow(
-        await db.select().from(contacts).where(eq(contacts.id, storedBounced.id)).limit(1),
-      ),
-    ).toMatchObject({
+    expect(await getTestRow(contacts, eq(contacts.id, storedBounced.id))).toMatchObject({
       status: "bounced",
     })
     const suppressions = await db
@@ -308,12 +290,9 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/copy", () => {
     expect(unsubscribed.body).toMatchObject({ unsubscribed: 1, kept: 0 })
     expect(again.body).toMatchObject({ kept: 1, created: 0 })
     expect(await getNewsletterStatus(client.workspaceId, email)).toBe("unsubscribed")
-    const contact = requireRow(
-      await db
-        .select()
-        .from(contacts)
-        .where(and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, email)))
-        .limit(1),
+    const contact = await getTestRow(
+      contacts,
+      and(eq(contacts.workspaceId, client.workspaceId), eq(contacts.email, email)),
     )
     expect(contact.status).toBe("active")
   })

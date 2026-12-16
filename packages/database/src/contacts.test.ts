@@ -20,9 +20,10 @@ import {
   upsertContact,
   upsertContacts,
 } from "./contacts"
-import { db, requireRow } from "./index"
+import { db } from "./index"
 import { contactProperties, contacts as contactTable, messages, suppressions } from "./schema"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 /** A test workspace with a plan, a seat count, a renewal date and a company. */
@@ -464,19 +465,14 @@ describe.skipIf(skipWithoutPostgres)("deleteContact", () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
     const { contact } = await upsertOrThrow(workspaceId, { email: "jane@example.com" })
-    const message = requireRow(
-      await db
-        .insert(messages)
-        .values({
-          workspaceId,
-          contactId: contact.id,
-          stream: "transactional",
-          to: contact.email,
-          from: "hello@example.com",
-          subject: "Hi",
-        })
-        .returning(),
-    )
+    const message = await insertTestRow(messages, {
+      workspaceId,
+      contactId: contact.id,
+      stream: "transactional",
+      to: contact.email,
+      from: "hello@example.com",
+      subject: "Hi",
+    })
 
     expect(await deleteContact({ workspaceId, contact: "jane@example.com" })).toEqual(contact)
     expect(await findContact({ workspaceId, contact: contact.id })).toBeUndefined()
@@ -496,17 +492,12 @@ describe.skipIf(skipWithoutPostgres)("the property schema", () => {
       email: "jane@example.com",
       properties: { plan: "pro", seats: 3 },
     })
-    const plan = requireRow(
-      await db
-        .select()
-        .from(contactProperties)
-        .where(
-          and(
-            eq(contactProperties.workspaceId, fixture.workspaceId),
-            eq(contactProperties.name, "plan"),
-          ),
-        )
-        .limit(1),
+    const plan = await getTestRow(
+      contactProperties,
+      and(
+        eq(contactProperties.workspaceId, fixture.workspaceId),
+        eq(contactProperties.name, "plan"),
+      ),
     )
 
     await deleteContactProperty({ workspaceId: fixture.workspaceId, id: plan.id })
@@ -521,17 +512,12 @@ describe.skipIf(skipWithoutPostgres)("the property schema", () => {
       email: "jane@example.com",
       properties: { plan: "pro" },
     })
-    const plan = requireRow(
-      await db
-        .select()
-        .from(contactProperties)
-        .where(
-          and(
-            eq(contactProperties.workspaceId, fixture.workspaceId),
-            eq(contactProperties.name, "plan"),
-          ),
-        )
-        .limit(1),
+    const plan = await getTestRow(
+      contactProperties,
+      and(
+        eq(contactProperties.workspaceId, fixture.workspaceId),
+        eq(contactProperties.name, "plan"),
+      ),
     )
     const key = { workspaceId: fixture.workspaceId, id: plan.id }
 
