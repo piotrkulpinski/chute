@@ -220,7 +220,7 @@ describe.skipIf(skipWithoutPostgres)("setContactSubscriptions", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("unsubscribeFromEveryTopic", () => {
-  test("writes an unsubscribed row for every topic, a default-on and a subscribed one included", async () => {
+  test("unsubscribes every named contact from subscribed and default-on topics", async () => {
     const { fixture, workspaceId, optIn, contact } = await createFixture()
     await using _ = fixture
     await setContactSubscriptions({
@@ -231,7 +231,16 @@ describe.skipIf(skipWithoutPostgres)("unsubscribeFromEveryTopic", () => {
     })
 
     await db.transaction(async transaction => {
-      await unsubscribeFromEveryTopic(transaction, workspaceId, ["reader@example.com"])
+      const second = requireRow(
+        await transaction
+          .insert(contacts)
+          .values({ workspaceId, email: "second@example.com" })
+          .returning(),
+      )
+      await unsubscribeFromEveryTopic(transaction, workspaceId, [contact.email, second.email])
+      expect(
+        await transaction.$count(subscriptionTable, eq(subscriptionTable.contactId, second.id)),
+      ).toBe(2)
     })
 
     const rows = await db

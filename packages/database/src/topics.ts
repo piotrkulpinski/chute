@@ -1,5 +1,5 @@
 import { hasOptedOut, isSubscribed } from "@chute/core/topics"
-import { uniq } from "@underpin/utils"
+import { chunk, uniq } from "@underpin/utils"
 import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { getNewContactStatus } from "./contacts"
 import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./enums"
@@ -27,6 +27,15 @@ interface UpdateTopicOptions extends WorkspaceRecordKey {
 interface SubscriptionChange {
   topicId: string
   status: SubscriptionStatus
+}
+
+interface SubscriptionBatch {
+  workspaceId: string
+  contactIds: string[]
+  topicIds: string[]
+  status: SubscriptionStatus
+  source: SubscriptionSource
+  changedAt: Date
 }
 
 interface SetSubscriptionsOptions {
@@ -191,6 +200,27 @@ export async function listDefaultSubscriptions(workspaceId: string, email: strin
   }))
 }
 
+async function writeSubscriptionBatch(
+  transaction: Transaction,
+  { workspaceId, contactIds, topicIds, status, source, changedAt }: SubscriptionBatch,
+) {
+  const rows = contactIds.flatMap(contactId =>
+    topicIds.map(topicId => ({ workspaceId, contactId, topicId, status, source, changedAt })),
+  )
+
+  // Each recipient needs a row per topic. Bound the number of parameters in one statement.
+  for (const batch of chunk(rows, 1000)) {
+    await transaction
+      .insert(subscriptions)
+      .values(batch)
+      .onConflictDoUpdate({
+        target: [subscriptions.contactId, subscriptions.topicId],
+        set: { status, source, changedAt },
+        setWhere: and(eq(subscriptions.workspaceId, workspaceId), ne(subscriptions.status, status)),
+      })
+  }
+}
+
 /**
  * Writes the status of each subscription inside the caller's transaction. A row whose status
  * already matches keeps its source and its `changedAt`, so a repeated call changes nothing.
@@ -207,23 +237,14 @@ export async function writeSubscriptions(
       .map(change => change.topicId)
     if (topicIds.length === 0) continue
 
-    await transaction
-      .insert(subscriptions)
-      .values(
-        uniq(topicIds).map(topicId => ({
-          workspaceId,
-          contactId,
-          topicId,
-          status,
-          source,
-          changedAt: now,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [subscriptions.contactId, subscriptions.topicId],
-        set: { status, source, changedAt: now },
-        setWhere: and(eq(subscriptions.workspaceId, workspaceId), ne(subscriptions.status, status)),
-      })
+    await writeSubscriptionBatch(transaction, {
+      workspaceId,
+      contactIds: [contactId],
+      topicIds: uniq(topicIds),
+      status,
+      source,
+      changedAt: now,
+    })
   }
 }
 
@@ -287,15 +308,14 @@ export async function unsubscribeFromEveryTopic(
     .from(contacts)
     .where(and(eq(contacts.workspaceId, workspaceId), matchesAnyText(contacts.email, emails)))
 
-  const changes = getSubscriptionChanges(topicRows, "unsubscribed")
-  for (const contact of contactRows) {
-    await writeSubscriptions(transaction, {
-      workspaceId,
-      contactId: contact.id,
-      changes,
-      source: "complaint",
-    })
-  }
+  await writeSubscriptionBatch(transaction, {
+    workspaceId,
+    contactIds: contactRows.map(contact => contact.id),
+    topicIds: topicRows.map(topic => topic.id),
+    status: "unsubscribed",
+    source: "complaint",
+    changedAt: new Date(),
+  })
 }
 
 /**
