@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { Pool } from "pg"
-import { env } from "./env"
+import { env, getDatabaseUrl } from "./env"
 
 export interface WorkspaceRecordKey {
   workspaceId: string
@@ -25,7 +25,7 @@ declare global {
 export const pool =
   globalThis.chutePool ??
   new Pool({
-    connectionString: env.DATABASE_URL,
+    connectionString: getDatabaseUrl(),
     idleTimeoutMillis: 60_000,
   })
 if (env.NODE_ENV === "development") globalThis.chutePool = pool

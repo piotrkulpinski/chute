@@ -5,5 +5,5 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./src/schema.ts",
   out: "./drizzle",
-  dbCredentials: { url: env.DATABASE_URL },
+  dbCredentials: env.DATABASE_URL ? { url: env.DATABASE_URL } : undefined,
 })
