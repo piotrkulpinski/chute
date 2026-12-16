@@ -104,7 +104,10 @@ async function handleQueueMessage(queue: EventQueue, message: QueueMessage) {
   } catch (error) {
     // The message comes back after its visibility timeout. An event it held is stored by then,
     // so the redelivery counts as a duplicate.
-    console.error(`Event queue ${queue.name} could not delete message ${message.id}`, error)
+    console.error(
+      `Event queue ${queue.name} could not delete message ${message.id}`,
+      redactQueryError(error),
+    )
   }
 }
 
@@ -138,7 +141,9 @@ async function runEventQueue(queue: EventQueue, signal: AbortSignal) {
     } catch (error) {
       if (signal.aborted) return
 
-      console.error(`Event queue ${queue.name} receive failed: ${getErrorMessage(error)}`)
+      console.error(
+        `Event queue ${queue.name} receive failed: ${getErrorMessage(redactQueryError(error))}`,
+      )
       await wait(RECEIVE_ERROR_DELAY_MS, signal)
     }
   }
