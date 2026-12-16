@@ -1,4 +1,5 @@
 import { API_KEY_SCOPES } from "@chute/core/api-keys"
+import { CONTACT_PROPERTY_TYPES } from "@chute/core/contact-properties"
 import { RATE_LEVELS } from "@chute/core/deliverability"
 import { isMailbox } from "@chute/core/email"
 import {
@@ -18,7 +19,6 @@ import {
   BLOCK_ACTIONS,
   BLOCK_KINDS,
   BOUNCE_TYPES,
-  CONTACT_PROPERTY_TYPES,
   CONTACT_STATUSES,
   EVENT_TYPES,
   MESSAGE_STATUSES,

@@ -10,7 +10,6 @@ import { OPTED_OUT_CONTACT_STATUSES } from "@chute/core/topics"
 import { and, eq, notInArray, sql, type SQL } from "drizzle-orm"
 import { listContactProperties } from "./contact-properties"
 import { getPropertyConditionSql } from "./contacts"
-import type { SegmentSortDirection, SegmentSortField } from "./enums"
 import { db, matchesWorkspaceRecord, requireRow, type WorkspaceRecordKey } from "./index"
 import { consents, contacts, segments, subscriptions } from "./schema"
 import { COMPARISON_SQL, matchesAnyText } from "./search"
@@ -197,12 +196,12 @@ const SIGNED_UP_AT_SQL = sql`COALESCE((
   SELECT min(${consents.confirmedAt}) FROM ${consents} WHERE ${consents.contactId} = ${contacts.id}
 ), ${contacts.createdAt})`
 
-const DATE_FIELD_SQL: Record<SegmentSortField, SQL> = {
+const DATE_FIELD_SQL: Record<SegmentSort["field"], SQL> = {
   signedUpAt: SIGNED_UP_AT_SQL,
   lastClickedAt: sql`${contacts.lastClickedAt}`,
 }
 
-const DIRECTION_SQL: Record<SegmentSortDirection, SQL> = {
+const DIRECTION_SQL: Record<SegmentSort["direction"], SQL> = {
   asc: sql`ASC`,
   desc: sql`DESC`,
 }

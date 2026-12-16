@@ -10,3 +10,11 @@ node_modules
 !.env.example
 .claude
 docs
+bunfig.toml
+**/*.test.ts
+**/*.test.tsx
+apps/api/src/**/test-*.ts
+packages/database/src/test-*.ts
+packages/database/checks
+packages/database/drizzle.config.ts
+packages/database/drizzle/*/snapshot.json
