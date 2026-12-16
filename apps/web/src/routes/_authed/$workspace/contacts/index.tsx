@@ -119,6 +119,7 @@ function ContactsPage() {
   return (
     <WorkspacePage
       title="Contacts"
+      count={CONTACTS_TABLE.formatCountLabel(search, contacts)}
       description="The people this workspace sends to, newest first."
       actions={
         <>

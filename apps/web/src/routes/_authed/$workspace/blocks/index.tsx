@@ -126,6 +126,7 @@ function BlocksPage() {
   return (
     <WorkspacePage
       title="Blocks"
+      count={BLOCKS_TABLE.formatCountLabel(search, blocks)}
       description="Addresses and domains no workspace sends to, and ones the disposable domain check lets through."
       actions={<NewBlockButton />}
     >

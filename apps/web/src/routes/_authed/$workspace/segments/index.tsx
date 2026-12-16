@@ -137,6 +137,7 @@ function SegmentsPage() {
   return (
     <WorkspacePage
       title="Segments"
+      count={SEGMENTS_TABLE.formatCountLabel(search, segments)}
       description="Save filters to choose who receives a broadcast."
       actions={
         <Button

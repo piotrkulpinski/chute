@@ -102,6 +102,7 @@ function SuppressionsPage() {
   return (
     <WorkspacePage
       title="Suppressions"
+      count={SUPPRESSIONS_TABLE.formatCountLabel(search, suppressions)}
       description="Addresses this workspace never sends to. A hard bounce applies to every workspace."
     >
       <RouterPagedDataTable

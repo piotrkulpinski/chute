@@ -88,6 +88,7 @@ function BroadcastsPage() {
   return (
     <WorkspacePage
       title="Broadcasts"
+      count={BROADCASTS_TABLE.formatCountLabel(search, broadcasts)}
       description="Newsletters to a topic's subscribers. Each one sends only after a person approves it."
       actions={
         <Button

@@ -89,6 +89,7 @@ function MessagesPage() {
   return (
     <WorkspacePage
       title="Messages"
+      count={MESSAGES_TABLE.formatCountLabel(search, messages)}
       description="Every email this workspace sent or tried to send, newest first."
     >
       <RouterPagedDataTable
