@@ -29,10 +29,10 @@ import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { type Workspace, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Contact>()
+const COLUMN = createDataTableColumnHelper<Contact>()
 
-const COLUMNS = column.columns([
-  column.accessor("email", {
+const COLUMNS = COLUMN.columns([
+  COLUMN.accessor("email", {
     header: "Contact",
     cell: ({ row: { original: contact } }) => (
       <TableIdentityCell
@@ -41,7 +41,7 @@ const COLUMNS = column.columns([
       />
     ),
   }),
-  column.accessor("status", {
+  COLUMN.accessor("status", {
     header: "Status",
     meta: { width: "9rem" },
     cell: ({ row }) => (
@@ -50,12 +50,12 @@ const COLUMNS = column.columns([
       </TableBadgeCell>
     ),
   }),
-  column.accessor("source", {
+  COLUMN.accessor("source", {
     header: "Source",
     meta: { width: "10rem", priority: "low" },
     cell: ({ row }) => <TableCell>{row.original.source ?? "–"}</TableCell>,
   }),
-  column.accessor("createdAt", {
+  COLUMN.accessor("createdAt", {
     header: "Added",
     meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
     cell: ({ row }) => <TableTimeCell linked date={row.original.createdAt} />,

@@ -24,10 +24,10 @@ import { BroadcastsIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<BroadcastSummary>()
+const COLUMN = createDataTableColumnHelper<BroadcastSummary>()
 
-const COLUMNS = column.columns([
-  column.accessor("subject", {
+const COLUMNS = COLUMN.columns([
+  COLUMN.accessor("subject", {
     header: "Subject",
     cell: ({ row: { original: broadcast } }) => (
       <TableIdentityCell
@@ -36,7 +36,7 @@ const COLUMNS = column.columns([
       />
     ),
   }),
-  column.accessor("status", {
+  COLUMN.accessor("status", {
     header: "Status",
     meta: { width: "11rem" },
     cell: ({ row }) => (
@@ -45,12 +45,12 @@ const COLUMNS = column.columns([
       </TableBadgeCell>
     ),
   }),
-  column.accessor("scheduledAt", {
+  COLUMN.accessor("scheduledAt", {
     header: "Sends",
     meta: { width: figureColumn("10rem"), priority: "medium" },
     cell: ({ row }) => <TableCell>{formatSendTime(row.original)}</TableCell>,
   }),
-  column.accessor("updatedAt", {
+  COLUMN.accessor("updatedAt", {
     header: "Updated",
     meta: { width: TABLE_TIME_WIDTH, priority: "low" },
     cell: ({ row }) => <TableTimeCell linked date={row.original.updatedAt} />,

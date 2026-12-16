@@ -28,15 +28,15 @@ import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Block>()
+const COLUMN = createDataTableColumnHelper<Block>()
 
 function getColumns(onRemove: (block: Block) => void) {
-  return column.columns([
-    column.accessor("value", {
+  return COLUMN.columns([
+    COLUMN.accessor("value", {
       header: "Address or domain",
       cell: ({ row }) => <TableCell className="font-medium">{row.original.value}</TableCell>,
     }),
-    column.accessor("action", {
+    COLUMN.accessor("action", {
       header: "Action",
       meta: { width: "8rem" },
       cell: ({ row }) => (
@@ -47,7 +47,7 @@ function getColumns(onRemove: (block: Block) => void) {
         </TableBadgeCell>
       ),
     }),
-    column.accessor("kind", {
+    COLUMN.accessor("kind", {
       header: "Kind",
       meta: { width: "8rem" },
       cell: ({ row }) => (
@@ -58,19 +58,19 @@ function getColumns(onRemove: (block: Block) => void) {
         </TableBadgeCell>
       ),
     }),
-    column.accessor("note", {
+    COLUMN.accessor("note", {
       header: "Note",
       meta: { priority: "low" },
       cell: ({ row }) => (
         <TableCell className="text-muted-foreground">{row.original.note ?? ""}</TableCell>
       ),
     }),
-    column.accessor("createdAt", {
+    COLUMN.accessor("createdAt", {
       header: "Added",
       meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
       cell: ({ row }) => <TableTimeCell date={row.original.createdAt} />,
     }),
-    column.display({
+    COLUMN.display({
       id: "remove",
       header: () => <span className="sr-only">Actions</span>,
       meta: { width: "7rem", align: "end" },
