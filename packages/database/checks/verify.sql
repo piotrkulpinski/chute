@@ -8,10 +8,10 @@ BEGIN
   END IF;
 
   IF (SELECT count(*) FROM suppressions) <> 2
-     OR NOT EXISTS (SELECT FROM suppressions WHERE id = 'sup_a' AND workspace_id IS NULL AND source_workspace_id = 'ws_a' AND reason = 'bounce')
-     OR NOT EXISTS (SELECT FROM suppressions WHERE id = 'sup_c' AND workspace_id = 'ws_a' AND source_workspace_id = 'ws_a' AND reason = 'complaint')
-     OR (SELECT array_agg(status::text ORDER BY id) FROM contacts)
-        IS DISTINCT FROM ARRAY['unsubscribed', 'bounced', 'pending']
+     OR NOT EXISTS (SELECT FROM suppressions WHERE id = 'sup_a' AND email = 'reader@example.com' AND workspace_id IS NULL AND source_workspace_id = 'ws_a' AND reason = 'bounce')
+     OR NOT EXISTS (SELECT FROM suppressions WHERE id = 'sup_c' AND email = 'other@example.com' AND workspace_id = 'ws_a' AND source_workspace_id = 'ws_a' AND reason = 'complaint')
+     OR (SELECT array_agg(workspace_id || ':' || status ORDER BY id) FROM contacts)
+        IS DISTINCT FROM ARRAY['ws_a:unsubscribed', 'ws_b:bounced', 'ws_c:pending']
   THEN RAISE EXCEPTION 'The upgrade changed suppression or subscription behavior';
   END IF;
 END $$;

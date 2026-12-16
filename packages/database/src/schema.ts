@@ -260,7 +260,7 @@ export const domains = pgTable(
     mailFromDomain: text("mail_from_domain"),
     mailFromStatus: verificationStatus("mail_from_status").notNull().default("not_started"),
     // The records to publish, as `{ type, name, value }` objects.
-    dnsRecords: jsonb("dns_records").notNull().default([]),
+    dnsRecords: jsonb("dns_records").$type<Record<string, unknown>[]>().notNull().default([]),
     lastCheckedAt: instant("last_checked_at"),
     createdAt: instant("created_at").notNull().defaultNow(),
     updatedAt: instant("updated_at")
@@ -463,6 +463,8 @@ export const subscriptions = pgTable(
   ],
 )
 
+// Drizzle Kit omits the column list on SET NULL. The migration names only the
+// optional id so deleting a parent never clears the required workspace id.
 export const consents = pgTable(
   "consents",
   {
@@ -487,14 +489,14 @@ export const consents = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // Null once the contact is deleted, such as a pending contact that never confirmed.
-    contactId: text("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    contactId: text("contact_id"),
   },
   t => [
     foreignKey({
       name: "consents_contact_id_workspace_fk",
       columns: [t.workspaceId, t.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
-    }),
+    }).onDelete("set null"),
     index("consents_contact_id_requested_at_idx").on(t.contactId, t.requestedAt),
     index("consents_workspace_id_email_idx").on(t.workspaceId, t.email),
   ],
@@ -577,7 +579,7 @@ export const broadcasts = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     // The marketing topic whose subscribers get it. Required before it is scheduled.
-    topicId: text("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    topicId: text("topic_id"),
     // The person who approved it. Null until then, or once their account is deleted.
     approvedById: text("approved_by_id").references(() => users.id, { onDelete: "set null" }),
   },
@@ -587,7 +589,7 @@ export const broadcasts = pgTable(
       name: "broadcasts_topic_id_workspace_fk",
       columns: [t.workspaceId, t.topicId],
       foreignColumns: [topics.workspaceId, topics.id],
-    }),
+    }).onDelete("set null"),
     index("broadcasts_workspace_id_status_created_at_idx").on(t.workspaceId, t.status, t.createdAt),
     index("broadcasts_topic_id_idx").on(t.topicId),
     index("broadcasts_approved_by_id_idx").on(t.approvedById),
@@ -632,12 +634,12 @@ export const messages = pgTable(
     workspaceId: text("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    contactId: text("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    contactId: text("contact_id"),
     // The topic the send named. Null for a send without one.
-    topicId: text("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    topicId: text("topic_id"),
     // The broadcast this copy belongs to. Its bodies stay on the broadcast, so `html` and `text`
     // are null here.
-    broadcastId: text("broadcast_id").references(() => broadcasts.id, { onDelete: "set null" }),
+    broadcastId: text("broadcast_id"),
   },
   t => [
     unique("messages_workspace_id_id_key").on(t.workspaceId, t.id),
@@ -646,17 +648,17 @@ export const messages = pgTable(
       name: "messages_contact_id_workspace_fk",
       columns: [t.workspaceId, t.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
-    }),
+    }).onDelete("set null"),
     foreignKey({
       name: "messages_topic_id_workspace_fk",
       columns: [t.workspaceId, t.topicId],
       foreignColumns: [topics.workspaceId, topics.id],
-    }),
+    }).onDelete("set null"),
     foreignKey({
       name: "messages_broadcast_id_workspace_fk",
       columns: [t.workspaceId, t.broadcastId],
       foreignColumns: [broadcasts.workspaceId, broadcasts.id],
-    }),
+    }).onDelete("set null"),
     uniqueIndex("messages_workspace_id_dedupe_key_key").on(t.workspaceId, t.dedupeKey),
     index("messages_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
     index("messages_workspace_id_status_created_at_idx").on(t.workspaceId, t.status, t.createdAt),
@@ -683,14 +685,14 @@ export const events = pgTable(
     // The id the source gave the event, so a duplicate delivery of it is stored once.
     externalId: text("external_id").notNull(),
     // The event as received.
-    payload: jsonb("payload").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     occurredAt: instant("occurred_at").notNull(),
     createdAt: instant("created_at").notNull().defaultNow(),
     workspaceId: text("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     messageId: text("message_id").notNull(),
-    contactId: text("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    contactId: text("contact_id"),
   },
   t => [
     foreignKey({
@@ -702,7 +704,7 @@ export const events = pgTable(
       name: "events_contact_id_workspace_fk",
       columns: [t.workspaceId, t.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
-    }),
+    }).onDelete("set null"),
     uniqueIndex("events_workspace_id_external_id_key").on(t.workspaceId, t.externalId),
     index("events_message_id_idx").on(t.messageId),
     index("events_contact_id_idx").on(t.contactId),

@@ -1,5 +1,5 @@
 {
-  "id": "929d9371-1022-4113-be7b-637131d03723",
+  "id": "0e5a0e8b-4119-4d1b-9b2b-0da3fdaa726d",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -610,15 +610,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "broadcasts_topic_id_topics_id_fk": {
-          "name": "broadcasts_topic_id_topics_id_fk",
-          "tableFrom": "broadcasts",
-          "tableTo": "topics",
-          "columnsFrom": ["topic_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "broadcasts_approved_by_id_users_id_fk": {
           "name": "broadcasts_approved_by_id_users_id_fk",
           "tableFrom": "broadcasts",
@@ -634,7 +625,7 @@
           "tableTo": "topics",
           "columnsFrom": ["workspace_id", "topic_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -792,22 +783,13 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "consents_contact_id_contacts_id_fk": {
-          "name": "consents_contact_id_contacts_id_fk",
-          "tableFrom": "consents",
-          "tableTo": "contacts",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "consents_contact_id_workspace_fk": {
           "name": "consents_contact_id_workspace_fk",
           "tableFrom": "consents",
           "tableTo": "contacts",
           "columnsFrom": ["workspace_id", "contact_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1420,15 +1402,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "events_contact_id_contacts_id_fk": {
-          "name": "events_contact_id_contacts_id_fk",
-          "tableFrom": "events",
-          "tableTo": "contacts",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "events_message_id_workspace_fk": {
           "name": "events_message_id_workspace_fk",
           "tableFrom": "events",
@@ -1444,7 +1417,7 @@
           "tableTo": "contacts",
           "columnsFrom": ["workspace_id", "contact_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1885,40 +1858,13 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "messages_contact_id_contacts_id_fk": {
-          "name": "messages_contact_id_contacts_id_fk",
-          "tableFrom": "messages",
-          "tableTo": "contacts",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "messages_topic_id_topics_id_fk": {
-          "name": "messages_topic_id_topics_id_fk",
-          "tableFrom": "messages",
-          "tableTo": "topics",
-          "columnsFrom": ["topic_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "messages_broadcast_id_broadcasts_id_fk": {
-          "name": "messages_broadcast_id_broadcasts_id_fk",
-          "tableFrom": "messages",
-          "tableTo": "broadcasts",
-          "columnsFrom": ["broadcast_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "messages_contact_id_workspace_fk": {
           "name": "messages_contact_id_workspace_fk",
           "tableFrom": "messages",
           "tableTo": "contacts",
           "columnsFrom": ["workspace_id", "contact_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "messages_topic_id_workspace_fk": {
@@ -1927,7 +1873,7 @@
           "tableTo": "topics",
           "columnsFrom": ["workspace_id", "topic_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "messages_broadcast_id_workspace_fk": {
@@ -1936,7 +1882,7 @@
           "tableTo": "broadcasts",
           "columnsFrom": ["workspace_id", "broadcast_id"],
           "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

@@ -51,7 +51,7 @@ The tests need the local Postgres. CI runs the same set against a Postgres servi
 
 ## Database upgrades
 
-The first Drizzle migration creates an empty database schema or upgrades an existing one in place. Before upgrading, finish all migrations from the previous release, including `20261216115552_simplify_workspace_icons`. Back up the database and stop every process running the old code. The upgrade renames tables and columns, treats existing timestamps as UTC and checks that related rows belong to the same workspace. Allow time for PostgreSQL to lock the tables and validate constraints.
+The first Drizzle migration creates an empty database schema or upgrades an existing one in place. Before upgrading, finish all migrations from the previous release, including `20261216115552_simplify_workspace_icons`. Run the read-only checks in `packages/database/checks/preflight.sql` against the old database. Resolve any rows they report before upgrading. Back up the database and stop every process running the old code. The upgrade renames tables and columns, treats existing timestamps as UTC and checks that related rows belong to the same workspace. Allow downtime for PostgreSQL to rewrite timestamps and validate constraints. Test the upgrade on a backup to measure how long the tables stay locked.
 
 Run `bun run db:deploy` once. The container runs the same command at startup. A failed migration rolls back. After a successful upgrade, running the previous application requires restoring the backup. Use a separate database for checkouts that still use the old schema.
 
@@ -111,4 +111,4 @@ docker build -f apps/api/Dockerfile -t chute .
 
 The build installs the dependencies, builds the web app and checks that every module the API imports resolves against the production install. On a machine that cannot pull `oven/bun:1.4.5-slim`, pass a local image with Bun 1.4.5 on glibc as `--build-arg BUN_IMAGE=<tag>`, or set `BUN_IMAGE` for the compose build.
 
-Each deploy recreates the `chute` container. The old one stops before the new one applies migrations and starts, so a deploy has a gap of a few seconds. Sending apps cover it with their retries.
+Each deploy recreates the `chute` container. The old one stops before the new one applies migrations and starts, so requests can fail during the upgrade. Sending apps retry those requests.
