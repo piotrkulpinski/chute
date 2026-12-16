@@ -1,5 +1,6 @@
 import {
   type ContactProperties,
+  type ContactPropertiesPatch,
   type ContactPropertyDefinition,
   type ContactPropertyIssue,
   mergeContactProperties,
@@ -7,15 +8,15 @@ import {
   validateContactProperties,
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
-import { getPagination } from "@underpin/utils"
+import { getPagination, uniq } from "@underpin/utils"
 import { and, desc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-orm"
 import { listContactProperties } from "./contact-properties"
 import type { ContactStatus, SuppressionReason } from "./enums"
 import { isUniqueViolation } from "./errors"
-import { db, requireRow, type Transaction } from "./index"
+import { db, requireRow, type DatabaseClient, type Transaction } from "./index"
 import type { PageOptions } from "./pagination"
 import { contacts } from "./schema"
-import { escapeLikePattern, matchesAnyText } from "./search"
+import { escapeLikePattern, COMPARISON_SQL, matchesAnyText } from "./search"
 import { findSuppression } from "./suppression-checks"
 
 /** The queries for contacts. Every write checks `properties` against the workspace's schema. */
@@ -83,7 +84,7 @@ export async function findContact(key: ContactKey) {
 
 /** The workspace's contacts for these addresses, in the order asked. Unknown addresses are left out. */
 export async function getContactsByEmails(workspaceId: string, emails: readonly string[]) {
-  const normalized = [...new Set(emails.map(normalizeEmail))]
+  const normalized = uniq(emails.map(normalizeEmail))
   const rows = await db
     .select()
     .from(contacts)
@@ -125,7 +126,7 @@ const SUPPRESSED_STATUSES: Partial<Record<SuppressionReason, ContactStatus>> = {
 export async function getNewContactStatus(
   workspaceId: string,
   email: string,
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ): Promise<ContactStatus> {
   const suppression = await findSuppression(workspaceId, email, client)
   if (!suppression) return "active"
@@ -150,6 +151,23 @@ export async function lockContactByEmail(
   return contact
 }
 
+/** The fields of a contact a request creates, from the input and its checked properties. */
+export function getNewContactData(
+  workspaceId: string,
+  email: string,
+  input: ContactInput,
+  properties: ContactPropertiesPatch,
+) {
+  return {
+    workspaceId,
+    email,
+    firstName: input.firstName ?? null,
+    lastName: input.lastName ?? null,
+    properties: mergeContactProperties({}, properties),
+    source: input.source,
+  }
+}
+
 /**
  * Creates the contact, or applies the input to the stored one, inside a transaction that holds
  * the row, so two writes to one contact merge their properties one after the other.
@@ -158,7 +176,7 @@ async function writeContact(
   transaction: Transaction,
   workspaceId: string,
   input: ContactInput,
-  patch: Record<string, string | number | boolean | null>,
+  patch: ContactPropertiesPatch,
   allowUpdate: boolean,
 ): Promise<WriteResult> {
   const email = normalizeEmail(input.email)
@@ -170,12 +188,7 @@ async function writeContact(
       await transaction
         .insert(contacts)
         .values({
-          workspaceId,
-          email,
-          firstName: input.firstName ?? null,
-          lastName: input.lastName ?? null,
-          properties: mergeContactProperties({}, patch),
-          source: input.source,
+          ...getNewContactData(workspaceId, email, input, patch),
           status: await getNewContactStatus(workspaceId, email, transaction),
         })
         .returning(),
@@ -202,6 +215,17 @@ async function writeContact(
  * Runs one write. Two creates of one new address can race past the row lock, since there is no
  * row to hold yet: the loser hits the unique index and runs again, finding the winner's row.
  */
+export async function runContactWrite<Result>(
+  write: (transaction: Transaction) => Promise<Result>,
+) {
+  try {
+    return await db.transaction(write)
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error
+    return await db.transaction(write)
+  }
+}
+
 async function runWrite(
   workspaceId: string,
   input: ContactInput,
@@ -214,18 +238,9 @@ async function runWrite(
   )
   if (issues.length > 0) return { issues }
 
-  function attempt() {
-    return db.transaction(transaction =>
-      writeContact(transaction, workspaceId, input, patch, allowUpdate),
-    )
-  }
-
-  try {
-    return await attempt()
-  } catch (error) {
-    if (!isUniqueViolation(error)) throw error
-    return await attempt()
-  }
+  return await runContactWrite(transaction =>
+    writeContact(transaction, workspaceId, input, patch, allowUpdate),
+  )
 }
 
 /**
@@ -312,13 +327,6 @@ interface ContactFilter {
   /** Checked against the schema already, by `resolveContactPropertyConditions`. */
   conditions?: ResolvedContactPropertyCondition[]
 }
-
-const COMPARISON_SQL = {
-  gt: sql`>`,
-  gte: sql`>=`,
-  lt: sql`<`,
-  lte: sql`<=`,
-} as const
 
 /**
  * One property condition as SQL. Each reads the value only when it has the property's JSON type,

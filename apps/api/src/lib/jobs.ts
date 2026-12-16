@@ -64,7 +64,7 @@ interface RegisteredJob {
   policy?: QueuePolicy
 }
 
-export interface StartJobsOptions {
+interface StartJobsOptions {
   /** Postgres schema for pg-boss's own tables. Defaults to `pgboss`. Tests use a throwaway. */
   schema?: string
   /** Whether scheduled jobs run on their cron. Tests turn it off and call the handlers. */

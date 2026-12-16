@@ -1,6 +1,7 @@
 import { API_KEY_PREFIX, generateApiKey, hashApiKey, isApiKeyScope } from "@chute/core/api-keys"
+import { uniq } from "@underpin/utils"
 import { eq, and, desc, isNull } from "drizzle-orm"
-import { db, requireRow, type WorkspaceRecordKey } from "./index"
+import { db, matchesWorkspaceRecord, requireRow, type WorkspaceRecordKey } from "./index"
 import { apiKeys } from "./schema"
 
 interface CreateApiKeyOptions {
@@ -35,7 +36,7 @@ export async function createApiKey({
   createdById,
 }: CreateApiKeyOptions) {
   const trimmedName = name.trim()
-  const uniqueScopes = [...new Set(scopes)]
+  const uniqueScopes = uniq(scopes)
 
   if (!trimmedName) throw new Error("An API key needs a name")
   if (uniqueScopes.length === 0) throw new Error("An API key needs at least one scope")
@@ -70,12 +71,11 @@ export async function listApiKeys(workspaceId: string) {
     .orderBy(desc(apiKeys.createdAt))
 }
 
-function buildKeyCondition({ workspaceId, id }: WorkspaceRecordKey) {
-  return and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, workspaceId))
-}
-
 export async function findApiKey(key: WorkspaceRecordKey) {
-  const [apiKey] = await db.select(API_KEY_SELECT).from(apiKeys).where(buildKeyCondition(key))
+  const [apiKey] = await db
+    .select(API_KEY_SELECT)
+    .from(apiKeys)
+    .where(matchesWorkspaceRecord(apiKeys, key))
   return apiKey
 }
 
@@ -84,7 +84,7 @@ export async function revokeApiKey(key: WorkspaceRecordKey) {
   await db
     .update(apiKeys)
     .set({ revokedAt: new Date() })
-    .where(and(buildKeyCondition(key), isNull(apiKeys.revokedAt)))
+    .where(and(matchesWorkspaceRecord(apiKeys, key), isNull(apiKeys.revokedAt)))
   return await findApiKey(key)
 }
 

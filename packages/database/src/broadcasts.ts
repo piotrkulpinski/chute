@@ -10,7 +10,13 @@ import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm"
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core"
 import { getBroadcastSafetyCounts } from "./broadcast-results"
 import type { BroadcastStatus } from "./enums"
-import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
+import {
+  db,
+  requireRow,
+  type DatabaseClient,
+  type Transaction,
+  type WorkspaceRecordKey,
+} from "./index"
 import { CANCELLED_COPY_REASON } from "./messages"
 import type { PageOptions } from "./pagination"
 import { broadcasts, contacts, messages, subscriptions, topics } from "./schema"
@@ -97,7 +103,7 @@ const BROADCAST_SUMMARY_SELECT = {
 
 const BROADCAST_SELECT = { ...BROADCAST_SUMMARY_SELECT, body: broadcasts.body }
 
-function selectBroadcasts(client: Transaction) {
+function selectBroadcasts(client: DatabaseClient) {
   return client
     .select(BROADCAST_SELECT)
     .from(broadcasts)
@@ -116,7 +122,7 @@ export async function createBroadcast(options: CreateBroadcastOptions) {
 /** A broadcast of the workspace with its body, or undefined. */
 export async function findBroadcast(
   { workspaceId, id }: WorkspaceRecordKey,
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ) {
   const [broadcast] = await selectBroadcasts(client).where(
     and(eq(broadcasts.id, id), eq(broadcasts.workspaceId, workspaceId)),
@@ -175,7 +181,7 @@ async function moveBroadcast(
   from: readonly BroadcastStatus[],
   data: PgUpdateSetSource<typeof broadcasts>,
   updatedAt?: Date,
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ): Promise<BroadcastMove<NonNullable<Awaited<ReturnType<typeof findBroadcast>>>>> {
   const { rowCount } = await client
     .update(broadcasts)
@@ -184,7 +190,7 @@ async function moveBroadcast(
       and(
         eq(broadcasts.id, id),
         eq(broadcasts.workspaceId, workspaceId),
-        inArray(broadcasts.status, [...from]),
+        inArray(broadcasts.status, from),
         updatedAt ? eq(broadcasts.updatedAt, updatedAt) : undefined,
       ),
     )
@@ -353,7 +359,7 @@ export async function listSegmentHoldingBroadcasts(workspaceId: string, segmentI
       and(
         eq(broadcasts.workspaceId, workspaceId),
         eq(broadcasts.segmentId, segmentId),
-        inArray(broadcasts.status, [...SEGMENT_HOLDING_BROADCAST_STATUSES]),
+        inArray(broadcasts.status, SEGMENT_HOLDING_BROADCAST_STATUSES),
       ),
     )
 }

@@ -3,7 +3,7 @@ import { findEmailDomain, normalizeEmail } from "@chute/core/email"
 import { getPagination, getParentDomains } from "@underpin/utils"
 import { and, desc, eq, inArray, like, or } from "drizzle-orm"
 import type { BlockAction, BlockKind } from "./enums"
-import { db, requireRow, type Transaction } from "./index"
+import { db, requireRow, type DatabaseClient } from "./index"
 import type { PageOptions } from "./pagination"
 import { blocks } from "./schema"
 import { escapeLikePattern, matchesAnyText } from "./search"
@@ -58,7 +58,7 @@ function buildMatchWhere(action: BlockAction, emails: readonly string[]) {
 export async function getMatchedEmails(
   action: BlockAction,
   emails: readonly string[],
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ) {
   if (emails.length === 0) return new Set<string>()
 
@@ -82,7 +82,7 @@ export async function getMatchedEmails(
 }
 
 /** Whether a block covers the address. */
-export async function isBlocked(email: string, client: Transaction = db) {
+export async function isBlocked(email: string, client: DatabaseClient = db) {
   const normalized = normalizeEmail(email)
   return (await getMatchedEmails("block", [normalized], client)).has(normalized)
 }

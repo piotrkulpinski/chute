@@ -1,5 +1,6 @@
 import { findMailboxDomain, normalizeEmail, parseMailbox } from "@chute/core/email"
 import { getStatusesBefore } from "@chute/core/message-status"
+import { uniq } from "@underpin/utils"
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { BounceType, EventType, Stream } from "./enums"
 import { db } from "./index"
@@ -192,7 +193,7 @@ export async function recordSesEvent(input: SesEventInput): Promise<SesEventOutc
   const { workspaceId } = message
   const { messageStatus, suppression } = getEventEffect(input)
   const listed = input.recipients.map(normalizeEmail)
-  const recipients = [...new Set(listed.length > 0 ? listed : [message.to])]
+  const recipients = uniq(listed.length > 0 ? listed : [message.to])
 
   return await db.transaction(async transaction => {
     let contactId = message.contactId

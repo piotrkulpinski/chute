@@ -12,6 +12,7 @@ import type { PageOptions } from "./pagination"
 import { broadcasts, contacts, events, messages, subscriptions, topics } from "./schema"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
+import type { SubscriptionTopic } from "./topics"
 
 interface CreateTransactionalMessageOptions {
   workspaceId: string
@@ -24,7 +25,7 @@ interface CreateTransactionalMessageOptions {
   templateKey?: string
   dedupeKey?: string
   /** The topic the send names. The message is skipped unless the contact is subscribed to it. */
-  topic?: SendTopic
+  topic?: SubscriptionTopic
   /**
    * Why the address checks refused the recipient. The message is then stored `failed` with the
    * reason and never queued, so the refusal stays on record.
@@ -35,13 +36,6 @@ interface CreateTransactionalMessageOptions {
    * queued without a job, and a job never points at a message that was rolled back.
    */
   enqueue: (transaction: Transaction, messageId: string) => Promise<unknown>
-}
-
-/** What a send needs of the topic it names. */
-interface SendTopic {
-  id: string
-  key: string
-  defaultSubscribed: boolean
 }
 
 /** The template key of a broadcast's test copy, which tells it apart from a copy sent to a list. */
@@ -138,7 +132,7 @@ const MARKETING_CONTACT_STATUSES = new Set(["active", "pending"])
 async function getRecipientCheck(
   workspaceId: string,
   to: string,
-  topic: SendTopic | undefined,
+  topic: SubscriptionTopic | undefined,
   stream: Stream,
   { requireActive = false }: { requireActive?: boolean } = {},
 ) {

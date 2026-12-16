@@ -1,5 +1,11 @@
 import { and, eq, sql, inArray } from "drizzle-orm"
-import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
+import {
+  db,
+  matchesWorkspaceRecord,
+  requireRow,
+  type Transaction,
+  type WorkspaceRecordKey,
+} from "./index"
 import { contactProperties, contacts } from "./schema"
 
 /** The queries for a workspace's contact property schema. */
@@ -26,16 +32,6 @@ export async function listContactProperties(workspaceId: string) {
     .from(contactProperties)
     .where(eq(contactProperties.workspaceId, workspaceId))
     .orderBy(contactProperties.createdAt, contactProperties.name)
-}
-
-function buildPropertyWhere({ workspaceId, id }: WorkspaceRecordKey) {
-  return and(eq(contactProperties.workspaceId, workspaceId), eq(contactProperties.id, id))
-}
-
-/** A property of the workspace, or undefined. */
-export async function findContactProperty(key: WorkspaceRecordKey) {
-  const [property] = await db.select().from(contactProperties).where(buildPropertyWhere(key))
-  return property
 }
 
 /**
@@ -88,7 +84,7 @@ export async function updateContactProperty({
   | undefined
 > {
   return await db.transaction(async transaction => {
-    const where = buildPropertyWhere({ workspaceId, id })
+    const where = matchesWorkspaceRecord(contactProperties, { workspaceId, id })
     const [property] = await transaction.select().from(contactProperties).where(where).for("update")
     if (!property) return
 
@@ -116,7 +112,7 @@ export async function deleteContactProperty({ workspaceId, id }: WorkspaceRecord
   return await db.transaction(async transaction => {
     const [property] = await transaction
       .delete(contactProperties)
-      .where(buildPropertyWhere({ workspaceId, id }))
+      .where(matchesWorkspaceRecord(contactProperties, { workspaceId, id }))
       .returning()
     if (!property) return
 

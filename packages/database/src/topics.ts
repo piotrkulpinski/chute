@@ -1,4 +1,5 @@
 import { hasOptedOut, isSubscribed } from "@chute/core/topics"
+import { uniq } from "@underpin/utils"
 import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { getNewContactStatus } from "./contacts"
 import type { SubscriptionSource, SubscriptionStatus, TopicKind } from "./enums"
@@ -7,6 +8,8 @@ import { topics, subscriptions, contacts } from "./schema"
 import { matchesAnyText } from "./search"
 
 /** The queries for a workspace's topics and its contacts' subscriptions to them. */
+
+export type SubscriptionTopic = Pick<typeof topics.$inferSelect, "id" | "key" | "defaultSubscribed">
 
 interface CreateTopicOptions {
   workspaceId: string
@@ -101,7 +104,7 @@ export async function getTopicsByKeys(workspaceId: string, keys: readonly string
   return await db
     .select(TOPIC_SELECT)
     .from(topics)
-    .where(and(buildVisibleTopics(workspaceId), inArray(topics.key, [...keys])))
+    .where(and(buildVisibleTopics(workspaceId), inArray(topics.key, keys)))
 }
 
 /**
@@ -211,7 +214,7 @@ export async function writeSubscriptions(
     await transaction
       .insert(subscriptions)
       .values(
-        [...new Set(topicIds)].map(topicId => ({
+        uniq(topicIds).map(topicId => ({
           workspaceId,
           contactId,
           topicId,

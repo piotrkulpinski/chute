@@ -1,7 +1,6 @@
 import {
   type ContactPropertiesPatch,
   type ContactPropertyIssue,
-  mergeContactProperties,
   validateContactProperties,
 } from "@chute/core/contact-properties"
 import { normalizeEmail } from "@chute/core/email"
@@ -14,15 +13,16 @@ import {
   type Contact,
   type ContactInput,
   lockContactByEmail,
+  getNewContactData,
+  runContactWrite,
   type StoredContact,
   toContact,
 } from "./contacts"
 import type { ContactStatus } from "./enums"
-import { isUniqueViolation } from "./errors"
-import { db, requireRow, type Transaction } from "./index"
+import { db, requireRow, type DatabaseClient, type Transaction } from "./index"
 import { consents, contacts, subscriptions, topics as topicTable } from "./schema"
 import { findSuppression } from "./suppression-checks"
-import { getSubscriptionChanges, writeSubscriptions } from "./topics"
+import { type SubscriptionTopic, getSubscriptionChanges, writeSubscriptions } from "./topics"
 
 /**
  * The queries for consent and double opt-in. A request through an app's form stores a `Consent`
@@ -31,24 +31,17 @@ import { getSubscriptionChanges, writeSubscriptions } from "./topics"
  */
 
 /** What the app reported about where the request came from. */
-export interface ConsentEvidence {
+interface ConsentEvidence {
   ipAddress?: string
   userAgent?: string
   pageUrl?: string
-}
-
-/** A topic a request names, checked to exist and not to be deleted. */
-interface RequestedTopic {
-  id: string
-  key: string
-  defaultSubscribed: boolean
 }
 
 interface RequestSubscriptionOptions {
   workspaceId: string
   /** The contact's fields, applied only when the request creates the contact. */
   contact: ContactInput
-  topics: RequestedTopic[]
+  topics: SubscriptionTopic[]
   evidence: ConsentEvidence
   /**
    * False subscribes the contact at once with consent method `api`, when nothing it chose
@@ -72,13 +65,13 @@ interface ConfirmConsentOptions {
  * `pending_confirmation`: a consent row waits for its link. Its `emailedAt` is null when the
  * address is over its email limit, and then no email goes out.
  */
-export type SubscriptionRequest =
+type SubscriptionRequest =
   | { result: "suppressed" }
   | { result: "already_subscribed" | "subscribed"; contact: Contact }
   | {
       result: "pending_confirmation"
       contact: Contact
-      consent: { id: string; requestedAt: Date; emailedAt: Date | null }
+      consent: Pick<typeof consents.$inferSelect, "id" | "requestedAt" | "emailedAt">
     }
   | { result: "refused"; issues: ContactPropertyIssue[] }
 
@@ -94,7 +87,7 @@ type ConsentRefusal =
  * address is the one the request was made for. Every other result is what `confirmConsent`
  * would answer.
  */
-export type ConsentCheck = { result: "pending"; email: string } | ConsentRefusal
+type ConsentCheck = { result: "pending"; email: string } | ConsentRefusal
 
 /** A request that may be confirmed, with its contact as it stands. */
 interface PendingConsent {
@@ -110,7 +103,7 @@ interface PendingConsent {
  * `expired`: the link is past its expiry. `suppressed`: the address was suppressed after the
  * request, and nothing changed.
  */
-export type ConsentConfirmation =
+type ConsentConfirmation =
   | { result: "confirmed"; contact: Contact; topicKeys: string[] }
   | ConsentRefusal
 
@@ -156,16 +149,16 @@ async function isUnderEmailLimit(
  * Whether the workspace may not mail the address: a suppression of the workspace or an
  * account-wide one, or a block on the address or its domain.
  */
-async function isSuppressed(transaction: Transaction, workspaceId: string, email: string) {
-  const suppression = await findSuppression(workspaceId, email, transaction)
-  return suppression !== undefined || (await isBlocked(email, transaction))
+async function isSuppressed(client: DatabaseClient, workspaceId: string, email: string) {
+  const suppression = await findSuppression(workspaceId, email, client)
+  return suppression !== undefined || (await isBlocked(email, client))
 }
 
 /** Whether an active contact already counts as subscribed to every topic named. */
 async function isSubscribedToEvery(
   transaction: Transaction,
   contact: { id: string; status: ContactStatus },
-  topics: RequestedTopic[],
+  topics: SubscriptionTopic[],
 ) {
   if (contact.status !== "active") return false
 
@@ -192,23 +185,6 @@ async function isSubscribedToEvery(
   )
 }
 
-/** The fields of a contact a request creates, from the input and its checked properties. */
-function getNewContactData(
-  workspaceId: string,
-  email: string,
-  input: ContactInput,
-  properties: ContactPropertiesPatch,
-) {
-  return {
-    workspaceId,
-    email,
-    firstName: input.firstName ?? null,
-    lastName: input.lastName ?? null,
-    properties: mergeContactProperties({}, properties),
-    source: input.source,
-  }
-}
-
 /**
  * Whether a request without double opt-in may subscribe the contact at once: the address has no
  * contact, or a `pending` or `active` one that never unsubscribed from a topic named. A contact
@@ -218,7 +194,7 @@ function getNewContactData(
 async function canSubscribeAtOnce(
   transaction: Transaction,
   contact: { id: string; status: ContactStatus } | undefined,
-  topics: RequestedTopic[],
+  topics: SubscriptionTopic[],
 ) {
   if (!contact) return true
   if (contact.status !== "active" && contact.status !== "pending") return false
@@ -367,18 +343,7 @@ export async function requestSubscription(
   )
   if (issues.length > 0) return { result: "refused", issues }
 
-  function attempt() {
-    return db.transaction(transaction => writeRequest(transaction, options, properties))
-  }
-
-  // Two requests for one new address can race past the row lock, since there is no row to hold
-  // yet: the loser hits the unique index and runs again, finding the winner's contact.
-  try {
-    return await attempt()
-  } catch (error) {
-    if (!isUniqueViolation(error)) throw error
-    return await attempt()
-  }
+  return await runContactWrite(transaction => writeRequest(transaction, options, properties))
 }
 
 /**
@@ -387,11 +352,11 @@ export async function requestSubscription(
  * the consent's and the contact's rows for update.
  */
 async function checkPendingConsent(
-  transaction: Transaction,
+  client: DatabaseClient,
   { workspaceId, consentId, isExpired }: ConfirmConsentOptions,
   lock: boolean,
 ): Promise<PendingConsent | ConsentRefusal> {
-  const consentQuery = transaction
+  const consentQuery = client
     .select({
       contactId: consents.contactId,
       email: consents.email,
@@ -413,7 +378,7 @@ async function checkPendingConsent(
   if (isExpired) return { result: "expired" }
   if (!consent.contactId) return { result: "not_found" }
 
-  const contactQuery = transaction
+  const contactQuery = client
     .select({ email: contacts.email, status: contacts.status })
     .from(contacts)
     .where(and(eq(contacts.id, consent.contactId), eq(contacts.workspaceId, workspaceId)))
@@ -421,7 +386,7 @@ async function checkPendingConsent(
   // A contact whose address changed since the request is not the one the link was sent to.
   if (contact?.email !== consent.email) return { result: "not_found" }
 
-  if (await isSuppressed(transaction, workspaceId, contact.email)) return { result: "suppressed" }
+  if (await isSuppressed(client, workspaceId, contact.email)) return { result: "suppressed" }
 
   return {
     result: "pending",

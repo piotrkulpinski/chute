@@ -1,24 +1,12 @@
 import { isSubscribed } from "@chute/core/topics"
 import { chunk, MINUTE_MS } from "@underpin/utils"
-import {
-  and,
-  count,
-  eq,
-  exists,
-  gt,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  notExists,
-  or,
-  sql,
-} from "drizzle-orm"
+import { and, eq, exists, gt, isNotNull, isNull, lt, lte, notExists, or, sql } from "drizzle-orm"
 import { getMatchedEmails } from "./blocks"
 import { db } from "./index"
 import { broadcasts, contacts, messages, subscriptions, suppressions } from "./schema"
 import { matchesAnyText } from "./search"
 import { getSegmentOrderSql } from "./segments"
+import { buildVisibleWhere } from "./suppression-checks"
 
 /**
  * The queries behind a broadcast's send: who it reaches, the frozen list of one message per
@@ -28,10 +16,10 @@ import { getSegmentOrderSql } from "./segments"
  */
 
 /** Why a contact the topic or the segment selects gets no copy. */
-export type RecipientExclusion = "notActive" | "notSubscribed" | "suppressed" | "blocked"
+type RecipientExclusion = "notActive" | "notSubscribed" | "suppressed" | "blocked"
 
 /** One frozen recipient. */
-export interface BroadcastRecipient {
+interface BroadcastRecipient {
   contactId: string
   email: string
 }
@@ -94,7 +82,7 @@ export const BROADCAST_MESSAGE_MAX_ATTEMPTS = 7
 const RETRY_DELAY_MS = MINUTE_MS
 
 /** How long a claimed copy may wait for SES before the sender counts its run as crashed. */
-export const BROADCAST_STALE_ATTEMPT_MS = 5 * MINUTE_MS
+const BROADCAST_STALE_ATTEMPT_MS = 5 * MINUTE_MS
 
 /** What a copy that SES may or may not have taken records. It is never sent again. */
 export const UNCONFIRMED_SEND_REASON =
@@ -107,7 +95,7 @@ const BLOCK_CHUNK_SIZE = 1000
 const INSERT_CHUNK_SIZE = 1000
 
 /** The dedupe key of a recipient's copy of a broadcast. */
-export function getBroadcastDedupeKey(broadcastId: string, contactId: string) {
+function getBroadcastDedupeKey(broadcastId: string, contactId: string) {
   return `broadcast:${broadcastId}:${contactId}`
 }
 
@@ -132,12 +120,7 @@ async function listAudience({
         db
           .select({ id: suppressions.id })
           .from(suppressions)
-          .where(
-            and(
-              eq(suppressions.email, contacts.email),
-              or(eq(suppressions.workspaceId, workspaceId), isNull(suppressions.workspaceId)),
-            ),
-          ),
+          .where(and(eq(suppressions.email, contacts.email), buildVisibleWhere(workspaceId))),
       ).mapWith(Boolean),
       frozen: exists(
         db
@@ -328,11 +311,6 @@ export async function freezeBroadcast({
   })
 }
 
-/** The wait before a copy's next attempt, after `attempts` tries: a minute, doubling. */
-export function getBroadcastRetryDelay(attempts: number) {
-  return RETRY_DELAY_MS * 2 ** Math.max(0, attempts - 1)
-}
-
 function buildQueuedCopiesFilter(broadcastId: string) {
   return and(eq(messages.broadcastId, broadcastId), eq(messages.status, "queued"))
 }
@@ -428,15 +406,4 @@ export async function finishBroadcast(broadcastId: string, now = new Date()) {
       ),
     )
   return rowCount === 1
-}
-
-/** How many of a broadcast's copies stand in each status. */
-export async function countBroadcastMessages(broadcastId: string) {
-  const rows = await db
-    .select({ status: messages.status, total: count() })
-    .from(messages)
-    .where(eq(messages.broadcastId, broadcastId))
-    .groupBy(messages.status)
-
-  return Object.fromEntries(rows.map(row => [row.status, row.total]))
 }

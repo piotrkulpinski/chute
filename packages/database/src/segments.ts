@@ -11,9 +11,9 @@ import { and, eq, notInArray, sql, type SQL } from "drizzle-orm"
 import { listContactProperties } from "./contact-properties"
 import { getPropertyConditionSql } from "./contacts"
 import type { SegmentSortDirection, SegmentSortField } from "./enums"
-import { db, requireRow, type WorkspaceRecordKey } from "./index"
+import { db, matchesWorkspaceRecord, requireRow, type WorkspaceRecordKey } from "./index"
 import { consents, contacts, segments, subscriptions } from "./schema"
-import { matchesAnyText } from "./search"
+import { COMPARISON_SQL, matchesAnyText } from "./search"
 import { listTopics } from "./topics"
 
 /**
@@ -38,7 +38,7 @@ interface CreateSegmentOptions extends SegmentFields {
 }
 
 /** What a count or a resolve runs: a checked tree, with the order and the limit to apply. */
-export interface SegmentQuery {
+interface SegmentQuery {
   workspaceId: string
   filter: ResolvedSegmentGroup
   sort?: SegmentSort | null
@@ -95,13 +95,9 @@ export async function listSegments(workspaceId: string) {
   return rows.map(toSegment)
 }
 
-function buildSegmentWhere({ workspaceId, id }: WorkspaceRecordKey) {
-  return and(eq(segments.workspaceId, workspaceId), eq(segments.id, id))
-}
-
 /** A segment of the workspace, or undefined. */
 export async function findSegment(key: WorkspaceRecordKey) {
-  const [row] = await db.select().from(segments).where(buildSegmentWhere(key))
+  const [row] = await db.select().from(segments).where(matchesWorkspaceRecord(segments, key))
   return row ? toSegment(row) : undefined
 }
 
@@ -142,14 +138,14 @@ export async function updateSegment({
   const [row] = await db
     .update(segments)
     .set(data)
-    .where(buildSegmentWhere({ workspaceId, id }))
+    .where(matchesWorkspaceRecord(segments, { workspaceId, id }))
     .returning()
   return row ? toSegment(row) : undefined
 }
 
 /** Deletes a segment of the workspace. Undefined when it is gone. */
 export async function deleteSegment(key: WorkspaceRecordKey) {
-  const [row] = await db.delete(segments).where(buildSegmentWhere(key)).returning()
+  const [row] = await db.delete(segments).where(matchesWorkspaceRecord(segments, key)).returning()
   return row ? toSegment(row) : undefined
 }
 
@@ -208,14 +204,6 @@ const DATE_FIELD_SQL: Record<SegmentSortField, SQL> = {
   signedUpAt: SIGNED_UP_AT_SQL,
   lastClickedAt: sql`${contacts.lastClickedAt}`,
 }
-
-const COMPARISON_SQL = {
-  eq: sql`=`,
-  gt: sql`>`,
-  gte: sql`>=`,
-  lt: sql`<`,
-  lte: sql`<=`,
-} as const
 
 const DIRECTION_SQL: Record<SegmentSortDirection, SQL> = {
   asc: sql`ASC`,

@@ -32,7 +32,7 @@ import { broadcasts, contacts, events, messages, subscriptions } from "./schema"
  */
 
 /** A broadcast's results. */
-export interface BroadcastResults {
+interface BroadcastResults {
   /** Copies frozen, one per recipient. */
   recipients: number
   /** Copies SES accepted. */

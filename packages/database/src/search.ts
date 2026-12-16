@@ -1,6 +1,14 @@
 import { sql, type SQL } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 
+export const COMPARISON_SQL = {
+  eq: sql`=`,
+  gt: sql`>`,
+  gte: sql`>=`,
+  lt: sql`<`,
+  lte: sql`<=`,
+} as const
+
 /** Escapes the characters `LIKE` reads as wildcards, so `a_b%` matches only itself. */
 export function escapeLikePattern(term: string) {
   return term.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")

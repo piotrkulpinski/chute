@@ -101,4 +101,4 @@ Run these before calling any work done. CI runs the same set, with a Postgres se
 
 ## Naming
 
-**The tenant is a `Workspace`, and it has no other name.** One per sending app. `Workspace` in Postgres, `workspaceId` in TypeScript, "workspace" in the UI. Never `organization`, `org`, `team` or `project`. Every table has a `workspaceId` but `users` and the account-level ones: `Block`, `DisposableDomain`, `MailHostCheck`, and a `Suppression` or `SuppressionRemoval` row for a hard bounce, which covers every workspace.
+**The tenant is a `Workspace`, and it has no other name.** One per sending app. `workspaces` in Postgres, `workspaceId` in TypeScript, "workspace" in the UI. Never `organization`, `org`, `team` or `project`. Every table has a `workspaceId` but `users` and the account-level ones: `Block`, `DisposableDomain`, `MailHostCheck`, and a `Suppression` or `SuppressionRemoval` row for a hard bounce, which covers every workspace.

@@ -1,5 +1,10 @@
-import type { ContactProperties } from "@chute/core/contact-properties"
-import type { SegmentFilter } from "@chute/core/segments"
+import { BROADCAST_STATUSES } from "@chute/core/broadcasts"
+import { CONTACT_PROPERTY_TYPES, type ContactProperties } from "@chute/core/contact-properties"
+import {
+  SEGMENT_DATE_FIELDS,
+  SEGMENT_SORT_DIRECTIONS,
+  type SegmentFilter,
+} from "@chute/core/segments"
 import type { WorkspaceBranding } from "@chute/core/workspaces"
 import { sql } from "drizzle-orm"
 import {
@@ -38,16 +43,7 @@ function instant(name: string) {
 
 export const blockKind = pgEnum("block_kind", ["address", "domain"])
 export const blockAction = pgEnum("block_action", ["block", "allow"])
-export const broadcastStatus = pgEnum("broadcast_status", [
-  "draft",
-  "awaiting_approval",
-  "approved",
-  "scheduled",
-  "sending",
-  "paused",
-  "sent",
-  "cancelled",
-])
+export const broadcastStatus = pgEnum("broadcast_status", BROADCAST_STATUSES)
 export const consentMethod = pgEnum("consent_method", ["double_opt_in", "import", "api"])
 export const contactStatus = pgEnum("contact_status", [
   "pending",
@@ -56,13 +52,7 @@ export const contactStatus = pgEnum("contact_status", [
   "bounced",
   "complained",
 ])
-export const contactPropertyType = pgEnum("contact_property_type", [
-  "string",
-  "number",
-  "boolean",
-  "date",
-  "enum",
-])
+export const contactPropertyType = pgEnum("contact_property_type", CONTACT_PROPERTY_TYPES)
 export const sesEnforcementStatus = pgEnum("ses_enforcement_status", [
   "healthy",
   "probation",
@@ -95,8 +85,8 @@ export const rejectReason = pgEnum("reject_reason", [
   "disposable",
   "blocked",
 ])
-export const segmentSortField = pgEnum("segment_sort_field", ["signedUpAt", "lastClickedAt"])
-export const segmentSortDirection = pgEnum("segment_sort_direction", ["asc", "desc"])
+export const segmentSortField = pgEnum("segment_sort_field", SEGMENT_DATE_FIELDS)
+export const segmentSortDirection = pgEnum("segment_sort_direction", SEGMENT_SORT_DIRECTIONS)
 export const suppressionReason = pgEnum("suppression_reason", ["bounce", "complaint", "manual"])
 export const topicKind = pgEnum("topic_kind", ["marketing", "notification"])
 export const subscriptionStatus = pgEnum("subscription_status", ["subscribed", "unsubscribed"])
@@ -125,7 +115,7 @@ export const users = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  t => [uniqueIndex("users_email_key").on(t.email)],
+  table => [uniqueIndex("users_email_key").on(table.email)],
 )
 
 export const accounts = pgTable(
@@ -149,7 +139,7 @@ export const accounts = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  t => [index("accounts_user_id_idx").on(t.userId)],
+  table => [index("accounts_user_id_idx").on(table.userId)],
 )
 
 export const sessions = pgTable(
@@ -168,7 +158,10 @@ export const sessions = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  t => [uniqueIndex("sessions_token_key").on(t.token), index("sessions_user_id_idx").on(t.userId)],
+  table => [
+    uniqueIndex("sessions_token_key").on(table.token),
+    index("sessions_user_id_idx").on(table.userId),
+  ],
 )
 
 export const twoFactors = pgTable(
@@ -184,7 +177,7 @@ export const twoFactors = pgTable(
     failedVerificationCount: integer("failed_verification_count").default(0),
     lockedUntil: instant("locked_until"),
   },
-  t => [uniqueIndex("two_factors_user_id_key").on(t.userId)],
+  table => [uniqueIndex("two_factors_user_id_key").on(table.userId)],
 )
 
 export const verifications = pgTable(
@@ -199,7 +192,7 @@ export const verifications = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  t => [index("verifications_identifier_idx").on(t.identifier)],
+  table => [index("verifications_identifier_idx").on(table.identifier)],
 )
 
 export const workspaces = pgTable(
@@ -223,7 +216,7 @@ export const workspaces = pgTable(
     transactionalReplyTo: text("transactional_reply_to"),
     marketingFrom: text("marketing_from"),
     marketingReplyTo: text("marketing_reply_to"),
-    // The switcher prefers the uploaded icon over the sender’s favicon.
+    // The switcher prefers the uploaded icon over the sender's favicon.
     icon: bytes("icon"),
     favicon: bytes("favicon"),
     // The name, logo, accent color and footer address the workspace's email layout shows, read
@@ -241,10 +234,10 @@ export const workspaces = pgTable(
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  t => [
-    uniqueIndex("workspaces_slug_key").on(t.slug),
-    uniqueIndex("workspaces_public_domain_key").on(t.publicDomain),
-    uniqueIndex("workspaces_marketing_domain_key").on(t.marketingDomain),
+  table => [
+    uniqueIndex("workspaces_slug_key").on(table.slug),
+    uniqueIndex("workspaces_public_domain_key").on(table.publicDomain),
+    uniqueIndex("workspaces_marketing_domain_key").on(table.marketingDomain),
   ],
 )
 
@@ -270,7 +263,13 @@ export const domains = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [uniqueIndex("domains_workspace_id_name_stream_key").on(t.workspaceId, t.name, t.stream)],
+  table => [
+    uniqueIndex("domains_workspace_id_name_stream_key").on(
+      table.workspaceId,
+      table.name,
+      table.stream,
+    ),
+  ],
 )
 
 export const apiKeys = pgTable(
@@ -295,9 +294,9 @@ export const apiKeys = pgTable(
     // belongs to the workspace and keeps working either way.
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
   },
-  t => [
-    uniqueIndex("api_keys_key_hash_key").on(t.keyHash),
-    index("api_keys_workspace_id_idx").on(t.workspaceId),
+  table => [
+    uniqueIndex("api_keys_key_hash_key").on(table.keyHash),
+    index("api_keys_workspace_id_idx").on(table.workspaceId),
   ],
 )
 
@@ -315,10 +314,10 @@ export const blocks = pgTable(
     // The person who added it. Null for an API key, or once that account is deleted.
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
   },
-  t => [
-    uniqueIndex("blocks_action_kind_value_key").on(t.action, t.kind, t.value),
-    index("blocks_created_at_idx").on(t.createdAt),
-    index("blocks_created_by_id_idx").on(t.createdById),
+  table => [
+    uniqueIndex("blocks_action_kind_value_key").on(table.action, table.kind, table.value),
+    index("blocks_created_at_idx").on(table.createdAt),
+    index("blocks_created_by_id_idx").on(table.createdById),
   ],
 )
 
@@ -330,7 +329,7 @@ export const disposableDomains = pgTable(
     domain: text("domain").notNull(),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
-  t => [uniqueIndex("disposable_domains_domain_key").on(t.domain)],
+  table => [uniqueIndex("disposable_domains_domain_key").on(table.domain)],
 )
 
 export const mailHostChecks = pgTable(
@@ -343,7 +342,7 @@ export const mailHostChecks = pgTable(
     hasMailHost: boolean("has_mail_host").notNull(),
     checkedAt: instant("checked_at").notNull(),
   },
-  t => [uniqueIndex("mail_host_checks_domain_key").on(t.domain)],
+  table => [uniqueIndex("mail_host_checks_domain_key").on(table.domain)],
 )
 
 export const contacts = pgTable(
@@ -370,12 +369,16 @@ export const contacts = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [
-    unique("contacts_workspace_id_id_key").on(t.workspaceId, t.id),
-    uniqueIndex("contacts_workspace_id_email_key").on(t.workspaceId, t.email),
-    index("contacts_email_idx").on(t.email),
-    index("contacts_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
-    index("contacts_workspace_id_status_created_at_idx").on(t.workspaceId, t.status, t.createdAt),
+  table => [
+    unique("contacts_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("contacts_workspace_id_email_key").on(table.workspaceId, table.email),
+    index("contacts_email_idx").on(table.email),
+    index("contacts_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
+    index("contacts_workspace_id_status_created_at_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+    ),
   ],
 )
 
@@ -399,7 +402,9 @@ export const contactProperties = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [uniqueIndex("contact_properties_workspace_id_name_key").on(t.workspaceId, t.name)],
+  table => [
+    uniqueIndex("contact_properties_workspace_id_name_key").on(table.workspaceId, table.name),
+  ],
 )
 
 export const topics = pgTable(
@@ -425,9 +430,9 @@ export const topics = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [
-    unique("topics_workspace_id_id_key").on(t.workspaceId, t.id),
-    uniqueIndex("topics_workspace_id_key_key").on(t.workspaceId, t.key),
+  table => [
+    unique("topics_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("topics_workspace_id_key_key").on(table.workspaceId, table.key),
   ],
 )
 
@@ -446,20 +451,20 @@ export const subscriptions = pgTable(
     contactId: text("contact_id").notNull(),
     topicId: text("topic_id").notNull(),
   },
-  t => [
+  table => [
     foreignKey({
       name: "subscriptions_contact_id_workspace_fk",
-      columns: [t.workspaceId, t.contactId],
+      columns: [table.workspaceId, table.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "subscriptions_topic_id_workspace_fk",
-      columns: [t.workspaceId, t.topicId],
+      columns: [table.workspaceId, table.topicId],
       foreignColumns: [topics.workspaceId, topics.id],
     }).onDelete("cascade"),
-    uniqueIndex("subscriptions_contact_id_topic_id_key").on(t.contactId, t.topicId),
-    index("subscriptions_topic_id_status_idx").on(t.topicId, t.status),
-    index("subscriptions_workspace_id_idx").on(t.workspaceId),
+    uniqueIndex("subscriptions_contact_id_topic_id_key").on(table.contactId, table.topicId),
+    index("subscriptions_topic_id_status_idx").on(table.topicId, table.status),
+    index("subscriptions_workspace_id_idx").on(table.workspaceId),
   ],
 )
 
@@ -491,14 +496,14 @@ export const consents = pgTable(
     // Null once the contact is deleted, such as a pending contact that never confirmed.
     contactId: text("contact_id"),
   },
-  t => [
+  table => [
     foreignKey({
       name: "consents_contact_id_workspace_fk",
-      columns: [t.workspaceId, t.contactId],
+      columns: [table.workspaceId, table.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
     }).onDelete("set null"),
-    index("consents_contact_id_requested_at_idx").on(t.contactId, t.requestedAt),
-    index("consents_workspace_id_email_idx").on(t.workspaceId, t.email),
+    index("consents_contact_id_requested_at_idx").on(table.contactId, table.requestedAt),
+    index("consents_workspace_id_email_idx").on(table.workspaceId, table.email),
   ],
 )
 
@@ -525,9 +530,9 @@ export const segments = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [
-    uniqueIndex("segments_workspace_id_name_key").on(t.workspaceId, t.name),
-    check("segments_limit_check", sql`${t.limit} > 0`),
+  table => [
+    uniqueIndex("segments_workspace_id_name_key").on(table.workspaceId, table.name),
+    check("segments_limit_check", sql`${table.limit} > 0`),
   ],
 )
 
@@ -583,19 +588,23 @@ export const broadcasts = pgTable(
     // The person who approved it. Null until then, or once their account is deleted.
     approvedById: text("approved_by_id").references(() => users.id, { onDelete: "set null" }),
   },
-  t => [
-    unique("broadcasts_workspace_id_id_key").on(t.workspaceId, t.id),
+  table => [
+    unique("broadcasts_workspace_id_id_key").on(table.workspaceId, table.id),
     foreignKey({
       name: "broadcasts_topic_id_workspace_fk",
-      columns: [t.workspaceId, t.topicId],
+      columns: [table.workspaceId, table.topicId],
       foreignColumns: [topics.workspaceId, topics.id],
     }).onDelete("set null"),
-    index("broadcasts_workspace_id_status_created_at_idx").on(t.workspaceId, t.status, t.createdAt),
-    index("broadcasts_topic_id_idx").on(t.topicId),
-    index("broadcasts_approved_by_id_idx").on(t.approvedById),
-    index("broadcasts_status_scheduled_at_idx").on(t.status, t.scheduledAt),
-    check("broadcasts_warmup_cap_check", sql`${t.warmupCap} > 0`),
-    check("broadcasts_recipient_count_check", sql`${t.recipientCount} >= 0`),
+    index("broadcasts_workspace_id_status_created_at_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+    ),
+    index("broadcasts_topic_id_idx").on(table.topicId),
+    index("broadcasts_approved_by_id_idx").on(table.approvedById),
+    index("broadcasts_status_scheduled_at_idx").on(table.status, table.scheduledAt),
+    check("broadcasts_warmup_cap_check", sql`${table.warmupCap} > 0`),
+    check("broadcasts_recipient_count_check", sql`${table.recipientCount} >= 0`),
   ],
 )
 
@@ -641,34 +650,42 @@ export const messages = pgTable(
     // are null here.
     broadcastId: text("broadcast_id"),
   },
-  t => [
-    unique("messages_workspace_id_id_key").on(t.workspaceId, t.id),
-    uniqueIndex("messages_ses_message_id_key").on(t.sesMessageId),
+  table => [
+    unique("messages_workspace_id_id_key").on(table.workspaceId, table.id),
+    uniqueIndex("messages_ses_message_id_key").on(table.sesMessageId),
     foreignKey({
       name: "messages_contact_id_workspace_fk",
-      columns: [t.workspaceId, t.contactId],
+      columns: [table.workspaceId, table.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
     }).onDelete("set null"),
     foreignKey({
       name: "messages_topic_id_workspace_fk",
-      columns: [t.workspaceId, t.topicId],
+      columns: [table.workspaceId, table.topicId],
       foreignColumns: [topics.workspaceId, topics.id],
     }).onDelete("set null"),
     foreignKey({
       name: "messages_broadcast_id_workspace_fk",
-      columns: [t.workspaceId, t.broadcastId],
+      columns: [table.workspaceId, table.broadcastId],
       foreignColumns: [broadcasts.workspaceId, broadcasts.id],
     }).onDelete("set null"),
-    uniqueIndex("messages_workspace_id_dedupe_key_key").on(t.workspaceId, t.dedupeKey),
-    index("messages_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
-    index("messages_workspace_id_status_created_at_idx").on(t.workspaceId, t.status, t.createdAt),
-    index("messages_workspace_id_stream_created_at_idx").on(t.workspaceId, t.stream, t.createdAt),
-    index("messages_workspace_id_to_status_idx").on(t.workspaceId, t.to, t.status),
-    index("messages_contact_id_idx").on(t.contactId),
-    index("messages_topic_id_idx").on(t.topicId),
-    index("messages_broadcast_id_status_id_idx").on(t.broadcastId, t.status, t.id),
-    index("messages_created_at_idx").on(t.createdAt),
-    check("messages_attempts_check", sql`${t.attempts} >= 0`),
+    uniqueIndex("messages_workspace_id_dedupe_key_key").on(table.workspaceId, table.dedupeKey),
+    index("messages_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
+    index("messages_workspace_id_status_created_at_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+    ),
+    index("messages_workspace_id_stream_created_at_idx").on(
+      table.workspaceId,
+      table.stream,
+      table.createdAt,
+    ),
+    index("messages_workspace_id_to_status_idx").on(table.workspaceId, table.to, table.status),
+    index("messages_contact_id_idx").on(table.contactId),
+    index("messages_topic_id_idx").on(table.topicId),
+    index("messages_broadcast_id_status_id_idx").on(table.broadcastId, table.status, table.id),
+    index("messages_created_at_idx").on(table.createdAt),
+    check("messages_attempts_check", sql`${table.attempts} >= 0`),
   ],
 )
 
@@ -694,20 +711,20 @@ export const events = pgTable(
     messageId: text("message_id").notNull(),
     contactId: text("contact_id"),
   },
-  t => [
+  table => [
     foreignKey({
       name: "events_message_id_workspace_fk",
-      columns: [t.workspaceId, t.messageId],
+      columns: [table.workspaceId, table.messageId],
       foreignColumns: [messages.workspaceId, messages.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "events_contact_id_workspace_fk",
-      columns: [t.workspaceId, t.contactId],
+      columns: [table.workspaceId, table.contactId],
       foreignColumns: [contacts.workspaceId, contacts.id],
     }).onDelete("set null"),
-    uniqueIndex("events_workspace_id_external_id_key").on(t.workspaceId, t.externalId),
-    index("events_message_id_idx").on(t.messageId),
-    index("events_contact_id_idx").on(t.contactId),
+    uniqueIndex("events_workspace_id_external_id_key").on(table.workspaceId, table.externalId),
+    index("events_message_id_idx").on(table.messageId),
+    index("events_contact_id_idx").on(table.contactId),
   ],
 )
 
@@ -733,15 +750,15 @@ export const suppressions = pgTable(
     // The SES bounce or complaint that added or last raised it. Null for a manual or API one.
     eventId: text("event_id").references(() => events.id, { onDelete: "set null" }),
   },
-  t => [
-    uniqueIndex("suppressions_workspace_id_email_key").on(t.workspaceId, t.email),
-    index("suppressions_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
-    index("suppressions_event_id_idx").on(t.eventId),
-    index("suppressions_source_workspace_id_idx").on(t.sourceWorkspaceId),
-    index("suppressions_email_idx").on(t.email),
+  table => [
+    uniqueIndex("suppressions_workspace_id_email_key").on(table.workspaceId, table.email),
+    index("suppressions_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt),
+    index("suppressions_event_id_idx").on(table.eventId),
+    index("suppressions_source_workspace_id_idx").on(table.sourceWorkspaceId),
+    index("suppressions_email_idx").on(table.email),
     uniqueIndex("suppressions_account_email_key")
-      .on(t.email)
-      .where(sql`${t.workspaceId} is null`),
+      .on(table.email)
+      .where(sql`${table.workspaceId} is null`),
   ],
 )
 
@@ -762,9 +779,12 @@ export const suppressionRemovals = pgTable(
     // The person who removed it. Null once that account is deleted.
     removedById: text("removed_by_id").references(() => users.id, { onDelete: "set null" }),
   },
-  t => [
-    index("suppression_removals_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
-    index("suppression_removals_removed_by_id_idx").on(t.removedById),
+  table => [
+    index("suppression_removals_workspace_id_created_at_idx").on(
+      table.workspaceId,
+      table.createdAt,
+    ),
+    index("suppression_removals_removed_by_id_idx").on(table.removedById),
   ],
 )
 
@@ -785,7 +805,7 @@ export const sesAccountSnapshots = pgTable(
     sentLast24Hours: doublePrecision("sent_last24_hours").notNull(),
     checkedAt: instant("checked_at").notNull().defaultNow(),
   },
-  t => [index("ses_account_snapshots_stream_checked_at_idx").on(t.stream, t.checkedAt)],
+  table => [index("ses_account_snapshots_stream_checked_at_idx").on(table.stream, table.checkedAt)],
 )
 
 export const rateAlerts = pgTable(
@@ -805,15 +825,15 @@ export const rateAlerts = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  t => [
+  table => [
     index("rate_alerts_workspace_id_stream_metric_resolved_at_idx").on(
-      t.workspaceId,
-      t.stream,
-      t.metric,
-      t.resolvedAt,
+      table.workspaceId,
+      table.stream,
+      table.metric,
+      table.resolvedAt,
     ),
     uniqueIndex("rate_alerts_open_key")
-      .on(t.workspaceId, t.stream, t.metric)
-      .where(sql`${t.resolvedAt} is null`),
+      .on(table.workspaceId, table.stream, table.metric)
+      .where(sql`${table.resolvedAt} is null`),
   ],
 )

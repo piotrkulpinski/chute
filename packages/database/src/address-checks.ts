@@ -14,7 +14,7 @@ import { matchesAnyText } from "./search"
 const BATCH_SIZE = 5000
 
 /** How long a mail host answer is trusted before DNS is asked again. */
-export const MAIL_HOST_CHECK_TTL_MS = DAY_MS
+const MAIL_HOST_CHECK_TTL_MS = DAY_MS
 
 /**
  * The domains among these that hand out throwaway addresses: listed themselves, or under a listed

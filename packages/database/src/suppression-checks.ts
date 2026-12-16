@@ -1,7 +1,7 @@
 import { normalizeEmail } from "@chute/core/email"
 import { and, eq, isNull, or } from "drizzle-orm"
 import type { SuppressionReason } from "./enums"
-import { db, type Transaction } from "./index"
+import { db, type DatabaseClient } from "./index"
 import { suppressions } from "./schema"
 import { matchesAnyText } from "./search"
 
@@ -36,7 +36,7 @@ export function findSuppressionWorkspaceId(reason: SuppressionReason, workspaceI
 export async function findSuppression(
   workspaceId: string,
   email: string,
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ) {
   const rows = await client
     .select({

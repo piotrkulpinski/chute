@@ -73,7 +73,7 @@ type CopyOutcome =
    */
   | { kind: "paused"; reason: string }
 
-export interface SendBroadcastOptions {
+interface SendBroadcastOptions {
   /** The marketing stream's transport. Null when the stream is off. */
   transport?: EmailTransport | null
   limiter?: RateLimiter
@@ -87,7 +87,7 @@ export interface SendBroadcastOptions {
 }
 
 /** How a send run ended. */
-export type SendRunResult = "idle" | "sent" | "paused" | "continued"
+type SendRunResult = "idle" | "sent" | "paused" | "continued"
 
 const SEND_BROADCAST_INPUT = z.object({ workspaceId: z.string(), broadcastId: z.string() })
 

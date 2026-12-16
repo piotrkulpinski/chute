@@ -12,7 +12,7 @@ import { createClickToken, verifyClickToken } from "./link-tokens"
  */
 
 /** A copy's link placeholders, and the URLs they stand for. */
-export interface LinkTracker {
+interface LinkTracker {
   /** The URLs in the order the placeholders number them. */
   links: string[]
   /** The placeholder of a URL, numbering a URL the first time it is seen. */

@@ -6,7 +6,6 @@ import {
   findNextBroadcastRetryAt,
   finishBroadcast,
   freezeBroadcast,
-  getBroadcastDedupeKey,
   listDueBroadcastMessageIds,
   listDueBroadcasts,
   planBroadcastRecipients,
@@ -254,7 +253,7 @@ describe.skipIf(skipWithoutPostgres)("freezeBroadcast", () => {
     expect(messages).toHaveLength(2)
     expect(messages.map(message => message.dedupeKey).toSorted(compareKeys)).toEqual(
       ["a", "b"]
-        .map(name => getBroadcastDedupeKey(broadcast.id, audience.getId(name)))
+        .map(name => `broadcast:${broadcast.id}:${audience.getId(name)}`)
         .toSorted(compareKeys),
     )
     expect(messages.every(message => message.status === "queued" && message.html === null)).toBe(
