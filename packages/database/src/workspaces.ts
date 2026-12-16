@@ -122,17 +122,20 @@ interface ListWorkspacesOptions {
   onlyId?: string
 }
 
-/** Lists workspaces by name, optionally limited to one id, with icon availability but no image bytes. */
+type ListedWorkspace = Awaited<ReturnType<typeof createWorkspace>> & { hasIcon: boolean }
+
+/** Raw SQL bypasses Prisma's omit settings, so list only the public fields. */
 export async function listWorkspaces({ onlyId }: ListWorkspacesOptions = {}) {
-  const [workspaces, withIcons] = await Promise.all([
-    db.workspace.findMany({ where: { id: onlyId }, orderBy: { name: "asc" } }),
-    db.workspace.findMany({
-      where: { id: onlyId, OR: [{ icon: { not: null } }, { favicon: { not: null } }] },
-      select: { id: true },
-    }),
-  ])
-  const iconIds = new Set(withIcons.map(workspace => workspace.id))
-  return workspaces.map(workspace => ({ ...workspace, hasIcon: iconIds.has(workspace.id) }))
+  const filter = onlyId === undefined ? Prisma.empty : Prisma.sql`WHERE id = ${onlyId}`
+
+  return await db.$queryRaw<ListedWorkspace[]>`
+    SELECT id, name, slug, "publicDomain", "marketingDomain", "confirmRedirectUrl",
+           "transactionalFrom", "transactionalReplyTo", "marketingFrom", "marketingReplyTo",
+           branding, "layoutKey", "createdAt", "updatedAt",
+           (icon IS NOT NULL OR favicon IS NOT NULL) AS "hasIcon"
+    FROM "Workspace"
+    ${filter}
+    ORDER BY name`
 }
 
 /** The workspace a reference names, by id or by slug, or undefined. */

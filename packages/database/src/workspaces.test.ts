@@ -54,13 +54,18 @@ describe.skipIf(skipWithoutPostgres)("workspaces", () => {
     await using first = await createTestWorkspace()
     await using second = await createTestWorkspace()
 
+    const updated = await updateWorkspace({
+      id: first.workspace.id,
+      name: "Another workspace",
+      branding: { name: "Example" },
+      icon: new Uint8Array([1]),
+    })
     const ids = (await listWorkspaces()).map(workspace => workspace.id)
+    expect(ids).toContain(updated.id)
+    expect(ids.indexOf(second.workspace.id)).toBeGreaterThan(ids.indexOf(updated.id))
 
-    expect(ids).toContain(first.workspace.id)
-    expect(ids).toContain(second.workspace.id)
-
-    const limited = await listWorkspaces({ onlyId: first.workspace.id })
-    expect(limited.map(workspace => workspace.id)).toEqual([first.workspace.id])
+    const limited = await listWorkspaces({ onlyId: updated.id })
+    expect(limited).toStrictEqual([{ ...updated, hasIcon: true }])
   })
 
   test("renames a workspace and changes its slug", async () => {
