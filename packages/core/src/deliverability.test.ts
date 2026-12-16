@@ -6,6 +6,7 @@ import {
   formatRate,
   getRate,
   getRateLevel,
+  getSesAccountStaleAt,
   isAlertRate,
   isResolvedRate,
   RATE_THRESHOLDS,
@@ -165,5 +166,12 @@ describe("findSafetyStopReason", () => {
         complaints: 0,
       }),
     ).toContain("hard bounce rate")
+  })
+})
+
+describe("getSesAccountStaleAt", () => {
+  test("allows two missing reads before the snapshot goes stale", () => {
+    const checkedAt = new Date("2026-12-16T12:00:00Z")
+    expect(getSesAccountStaleAt(checkedAt)).toBe(Date.parse("2026-12-16T12:30:00Z"))
   })
 })

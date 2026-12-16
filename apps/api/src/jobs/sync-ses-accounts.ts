@@ -1,3 +1,4 @@
+import { SES_ACCOUNT_SYNC_MINUTES } from "@chute/core/deliverability"
 import { recordSesAccountSnapshot } from "@chute/database/deliverability"
 import { z } from "zod"
 import { defineJob } from "../lib/jobs"
@@ -5,8 +6,9 @@ import { getSesAccounts, type SesAccount } from "../lib/ses-account"
 
 /**
  * Reads each stream's SES account (sending status, enforcement status and quota) through the SES
- * v2 API every 15 minutes, and stores a snapshot for the overview. Without an SES region no
- * account is configured and the job does nothing, so local dev and the tests never reach AWS.
+ * v2 API every `SES_ACCOUNT_SYNC_MINUTES` minutes, and stores a snapshot for the overview. Without
+ * an SES region no account is configured and the job does nothing, so local dev and the tests
+ * never reach AWS.
  */
 
 const SES_ACCOUNTS = getSesAccounts()
@@ -33,11 +35,11 @@ export async function syncSesAccounts(accounts: SesAccount[] = SES_ACCOUNTS) {
   }
 }
 
-// Two retries a minute apart: the next tick comes 15 minutes later in any case.
+// Two retries a minute apart: the next scheduled read follows soon after in any case.
 defineJob({
   name: "ses.sync-accounts",
   input: z.object({}),
   retry: { retryLimit: 2, retryDelay: 60, retryBackoff: false, expireInSeconds: 120 },
-  schedule: "*/15 * * * *",
+  schedule: `*/${SES_ACCOUNT_SYNC_MINUTES} * * * *`,
   handler: () => syncSesAccounts(),
 })

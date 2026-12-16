@@ -1,47 +1,75 @@
+import { getSesAccountStaleAt, SES_ACCOUNT_SYNC_MINUTES } from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { DetailRow } from "@underpin/ui/detail-row"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Heading } from "@underpin/ui/heading"
-import type { IconComponent } from "@underpin/ui/icon"
-import { InfoIcon, KeyIcon, RefreshIcon } from "@underpin/ui/icons"
+import { InfoIcon } from "@underpin/ui/icons"
 import { InlineAction } from "@underpin/ui/inline-action"
+import { Ping } from "@underpin/ui/ping"
 import { Popover, PopoverContent, PopoverTrigger } from "@underpin/ui/popover"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { Skeleton } from "@underpin/ui/skeleton"
 import { Stack } from "@underpin/ui/stack"
+import type { Tone } from "@underpin/ui/tone"
+import { cn } from "@underpin/ui/variants"
 import { formatNumber } from "@underpin/utils"
-import { type ReactNode, useState } from "react"
-import { ClockIcon, PaperPlaneIcon, RegionIcon, ReputationIcon } from "~/lib/icons"
+import { type ReactNode, useEffect, useState } from "react"
 import { MESSAGE_STREAMS, STREAM_OPTIONS } from "~/lib/messages"
 import { ENFORCEMENT_STATUSES, type SesAccount } from "~/lib/overview"
 
 interface AccountDetailProps {
-  icon?: IconComponent
-  label: string
+  label: ReactNode
   children: ReactNode
 }
 
-function AccountDetail({ icon: Icon, label, children }: AccountDetailProps) {
+function AccountDetail({ label, children }: AccountDetailProps) {
   return (
     <DetailRow
       density="compact"
       className="flex-wrap items-center gap-x-2 gap-y-1 py-0"
-      label={
-        Icon ? (
-          <span className="flex items-center gap-1.5">
-            <Icon className="size-3.5" />
-            {label}
-          </span>
-        ) : (
-          label
-        )
-      }
+      label={label}
       valueClassName="ms-auto text-end whitespace-normal wrap-anywhere"
     >
       {children}
     </DetailRow>
   )
+}
+
+interface AccountStatusProps {
+  tone: Tone
+  label: string
+  children: ReactNode
+}
+
+function AccountStatus({ tone, label, children }: AccountStatusProps) {
+  return (
+    <AccountDetail
+      label={
+        <span className="flex items-center gap-2">
+          <Ping tone={tone} size="sm" />
+          {label}
+        </span>
+      }
+    >
+      <span className="text-ink">{children}</span>
+    </AccountDetail>
+  )
+}
+
+/** Whether the snapshot is out of date, switching on its own when the cutoff passes. */
+function useIsStale(checkedAt: Date) {
+  const staleAt = getSesAccountStaleAt(checkedAt)
+  const [now, setNow] = useState(Date.now)
+  const stale = now >= staleAt
+
+  useEffect(() => {
+    if (stale) return
+    const timer = setTimeout(() => setNow(Date.now()), staleAt - Date.now())
+    return () => clearTimeout(timer)
+  }, [stale, staleAt])
+
+  return stale
 }
 
 interface AccountRowsProps {
@@ -50,24 +78,10 @@ interface AccountRowsProps {
 
 function AccountRows({ account }: AccountRowsProps) {
   const [open, setOpen] = useState(false)
+  const stale = useIsStale(account.checkedAt)
   const name = MESSAGE_STREAMS[account.stream]
   const details = `${name} account details`
   const enforcement = ENFORCEMENT_STATUSES[account.enforcementStatus]
-  const sending = (
-    <Badge tone={account.sendingEnabled ? "success" : "danger"} size="sm" dot>
-      {account.sendingEnabled ? "Enabled" : "Paused"}
-    </Badge>
-  )
-  const reputation = (
-    <Badge tone={enforcement.tone} size="sm">
-      {enforcement.label}
-    </Badge>
-  )
-  const sandbox = (
-    <Badge tone="warning" size="sm">
-      Sandbox
-    </Badge>
-  )
 
   return (
     <CardPanel className="py-4">
@@ -88,36 +102,63 @@ function AccountRows({ account }: AccountRowsProps) {
             >
               <InfoIcon className="size-4" />
             </PopoverTrigger>
-            <PopoverContent aria-label={details} initialFocus={false} className="p-3 text-xs">
-              <dl className="grid gap-1.5">
-                <AccountDetail icon={PaperPlaneIcon} label="Sending">
-                  {sending}
-                </AccountDetail>
-                <AccountDetail icon={ReputationIcon} label="Reputation">
-                  {reputation}
-                </AccountDetail>
-                <AccountDetail icon={KeyIcon} label="Access">
-                  {account.productionAccessEnabled ? "Production" : sandbox}
-                </AccountDetail>
-              </dl>
+            <PopoverContent aria-label={details} initialFocus={false} className="w-64 p-3 text-xs">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-medium text-ink">{name}</span>
+                <span className="text-ink-muted">{account.region}</span>
+              </div>
               <dl className="mt-2 grid gap-1.5 border-t pt-2">
-                <AccountDetail icon={RegionIcon} label="Region">
-                  {account.region}
-                </AccountDetail>
-                <AccountDetail icon={ClockIcon} label="Last check">
-                  <RelativeTime date={account.checkedAt} />
-                </AccountDetail>
-                <AccountDetail icon={RefreshIcon} label="Frequency">
-                  Every 15 minutes
-                </AccountDetail>
+                <AccountStatus tone={account.sendingEnabled ? "success" : "danger"} label="Sending">
+                  {account.sendingEnabled ? "Enabled" : "Paused"}
+                </AccountStatus>
+                <AccountStatus tone={enforcement.tone} label="Reputation">
+                  {enforcement.label}
+                </AccountStatus>
+                <AccountStatus
+                  tone={account.productionAccessEnabled ? "success" : "warning"}
+                  label="Access"
+                >
+                  {account.productionAccessEnabled ? "Production" : "Sandbox"}
+                </AccountStatus>
               </dl>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2">
+                <span
+                  className={cn(
+                    "flex items-center gap-2",
+                    stale ? "text-warning" : "text-ink-muted",
+                  )}
+                >
+                  {stale && <Ping tone="warning" size="sm" label="Out of date" />}
+                  <span>
+                    Checked <RelativeTime date={account.checkedAt} />
+                  </span>
+                </span>
+                <span className="text-ink-muted">Every {SES_ACCOUNT_SYNC_MINUTES} minutes</span>
+              </div>
             </PopoverContent>
           </Popover>
         </Stack>
         <Stack className="gap-1.5 empty:hidden">
-          {!account.sendingEnabled && sending}
-          {account.enforcementStatus !== "healthy" && reputation}
-          {!account.productionAccessEnabled && sandbox}
+          {stale && (
+            <Badge tone="warning" size="sm">
+              Out of date
+            </Badge>
+          )}
+          {!account.sendingEnabled && (
+            <Badge tone="danger" size="sm" dot>
+              Paused
+            </Badge>
+          )}
+          {account.enforcementStatus !== "healthy" && (
+            <Badge tone={enforcement.tone} size="sm">
+              {enforcement.label}
+            </Badge>
+          )}
+          {!account.productionAccessEnabled && (
+            <Badge tone="warning" size="sm">
+              Sandbox
+            </Badge>
+          )}
         </Stack>
       </Stack>
 
@@ -160,7 +201,7 @@ export function AccountsCard({ accounts }: AccountsCardProps) {
           className="border-t"
           size="sm"
           title="Not checked yet"
-          description="The first check runs within 15 minutes of the API starting with an SES region set."
+          description={`The first check runs within ${SES_ACCOUNT_SYNC_MINUTES} minutes of the API starting with an SES region set.`}
         />
       )}
       {accounts?.map(account => (

@@ -1,4 +1,4 @@
-import { formatNumber } from "@underpin/utils"
+import { formatNumber, MINUTE_MS } from "@underpin/utils"
 
 /**
  * The rates that decide whether SES keeps sending for an account, and the lines they are judged
@@ -47,6 +47,17 @@ export const OVERVIEW_PERIODS = [7, 30, 90] as const
 export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number]
 
 export const DEFAULT_OVERVIEW_PERIOD: OverviewPeriod = 30
+
+/** How often the API reads each SES account's status and quota, in minutes. */
+export const SES_ACCOUNT_SYNC_MINUTES = 15
+
+/**
+ * When an account snapshot stops being current: once two scheduled reads in a row are missing.
+ * One missing read is normal while its retries run.
+ */
+export function getSesAccountStaleAt(checkedAt: Date) {
+  return checkedAt.getTime() + 2 * SES_ACCOUNT_SYNC_MINUTES * MINUTE_MS
+}
 
 /**
  * What a period's messages came to. `sends` counts the messages SES accepted, and each other
