@@ -11,11 +11,10 @@ import { Form } from "@underpin/ui/form"
 import { DeleteIcon, KeyIcon, PlusIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
 import { RowAction } from "@underpin/ui/row-action"
-import { SettingsListRow } from "@underpin/ui/settings-list"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FormDialogButton } from "~/components/form-dialog-button"
-import { SettingsList } from "~/components/settings-list"
+import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
 import {
   type ApiKey,

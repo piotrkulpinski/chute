@@ -1,6 +1,11 @@
 import type { UseQueryResult } from "@tanstack/react-query"
 import { ErrorState } from "@underpin/ui/error-state"
-import { SettingsList as SharedSettingsList } from "@underpin/ui/settings-list"
+import {
+  SettingsList as SharedSettingsList,
+  SettingsListRow as SharedSettingsListRow,
+  type SettingsListRowProps,
+} from "@underpin/ui/settings-list"
+import { cn } from "@underpin/ui/variants"
 import type { ReactNode } from "react"
 
 interface SettingsListProps<T> {
@@ -18,5 +23,15 @@ export function SettingsList<T>({ query, empty, children }: SettingsListProps<T>
     >
       {query.data?.map(children)}
     </SharedSettingsList>
+  )
+}
+
+// The name and its badges use different font sizes, so a shared baseline puts badges too low.
+export function SettingsListRow({ className, ...props }: SettingsListRowProps) {
+  return (
+    <SharedSettingsListRow
+      {...props}
+      className={cn("[&_.items-baseline]:items-center", className)}
+    />
   )
 }

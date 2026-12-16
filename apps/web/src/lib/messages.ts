@@ -19,13 +19,10 @@ export type MessageStream = Message["stream"]
 
 type MessageEvent = MessageDetail["events"][number]
 
-/**
- * Each status as a badge shows it: a delivery green, a bounce, complaint or failure red, and a
- * skip amber, since it was the suppression list doing its job.
- */
+// Sending succeeds when SES accepts the message. Delivery is a separate event.
 export const MESSAGE_STATUSES = {
   queued: { label: "Queued", tone: "neutral" },
-  sent: { label: "Sent", tone: "neutral" },
+  sent: { label: "Sent", tone: "success" },
   delivered: { label: "Delivered", tone: "success" },
   bounced: { label: "Bounced", tone: "danger" },
   complained: { label: "Complained", tone: "danger" },
@@ -174,7 +171,12 @@ export function getTimeline(message: MessageDetail): TimelineEntry[] {
   }
 
   if (message.sentAt) {
-    entries.push({ id: "sent", label: "Accepted by SES", tone: "neutral", date: message.sentAt })
+    entries.push({
+      id: "sent",
+      label: "Accepted by SES",
+      tone: MESSAGE_STATUSES.sent.tone,
+      date: message.sentAt,
+    })
   }
 
   for (const event of message.events) {
