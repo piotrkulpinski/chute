@@ -3,6 +3,7 @@ import {
   type ContactPropertyOperator,
   type ContactPropertyValue,
 } from "@chute/core/contact-properties"
+import { CONTACT_SOURCE_MAX_LENGTH } from "@chute/core/contacts"
 import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { formatDate } from "@underpin/utils"
 import { z } from "zod"
@@ -78,6 +79,7 @@ export type ContactCondition = z.infer<typeof conditionSchema>
 
 interface ContactFilterSearch {
   status?: ContactStatus[]
+  source?: string[]
   where?: ContactCondition[]
 }
 
@@ -99,13 +101,13 @@ export function parseConditions(values: readonly string[] | undefined) {
 }
 
 /**
- * The table's search params: the page and its size, the search, the status filter, and the
- * property conditions in `where`. The conditions ride in the table's filters too, so "Clear
- * filters" drops them and an empty result reads as filtered.
+ * Keep property conditions in the table's filters so "Clear filters" drops them with status
+ * and source, and an empty result reads as filtered.
  */
 export const CONTACTS_TABLE = createPagedTableSearch({
-  readFilters: ({ status, where }: ContactFilterSearch) => ({
+  readFilters: ({ status, source, where }: ContactFilterSearch) => ({
     status: status ?? [],
+    source: source ?? [],
     where: (where ?? []).map(formatCondition),
   }),
   writeFilters: filters => {
@@ -113,14 +115,21 @@ export const CONTACTS_TABLE = createPagedTableSearch({
     const conditions = parseConditions(filters.where)
     return {
       status: statuses.length > 0 ? statuses : undefined,
+      source: filters.source?.length ? filters.source : undefined,
       where: conditions.length > 0 ? conditions : undefined,
     }
   },
 })
 
-/** The route's search schema. A stale or edited value is dropped rather than failing the page. */
+const CONTACT_SOURCE = z.string().trim().min(1).max(CONTACT_SOURCE_MAX_LENGTH)
+
+/** The route drops invalid parameters so an edited link still opens. */
 export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
   status: getEnumListParam(STATUS_VALUES),
+  source: z
+    .union([z.array(CONTACT_SOURCE), CONTACT_SOURCE.transform(value => [value])])
+    .optional()
+    .catch(undefined),
   where: z.array(conditionSchema).max(20).optional().catch(undefined),
 })
 
@@ -132,6 +141,7 @@ function getFilterInput(workspace: string, search: ContactsSearch) {
     workspace,
     query: CONTACTS_TABLE.read(search).search,
     status: search.status,
+    source: search.source,
     where: search.where,
   }
 }
@@ -149,6 +159,13 @@ export function contactsQuery(workspace: string, search: ContactsSearch) {
     input,
     placeholderData: keepPreviousData,
     select: ({ data, total }) => ({ items: data, total }),
+  })
+}
+
+export function contactSourcesQuery(workspace: string) {
+  return orpc.contacts.sources.queryOptions({
+    input: { workspace },
+    select: ({ data }) => data,
   })
 }
 

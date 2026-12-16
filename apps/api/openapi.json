@@ -2701,7 +2701,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List a workspace's contacts",
-        "description": "Newest first, one page at a time, with how many match across every page. Filter by status and by property conditions, or search by address or name. Needs the `contacts` scope.",
+        "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. Needs the `contacts` scope.",
         "parameters": [
           {
             "name": "workspace",
@@ -2758,6 +2758,30 @@
             },
             "style": "deepObject",
             "explode": true,
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              ],
+              "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
+            },
             "allowEmptyValue": true,
             "allowReserved": true
           },
@@ -3577,6 +3601,48 @@
         }
       }
     },
+    "/workspaces/{workspace}/contacts/sources": {
+      "get": {
+        "operationId": "listContactSources",
+        "summary": "List a workspace's contact sources",
+        "description": "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The workspace's id or slug."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace}/contacts/export": {
       "get": {
         "operationId": "exportContacts",
@@ -3638,6 +3704,30 @@
             },
             "style": "deepObject",
             "explode": true,
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              ],
+              "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
+            },
             "allowEmptyValue": true,
             "allowReserved": true
           },

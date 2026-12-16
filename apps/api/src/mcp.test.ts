@@ -43,6 +43,7 @@ describe("getMcpTools", () => {
       "listMessages",
       "getMessage",
       "listContacts",
+      "listContactSources",
       "exportContacts",
       "searchContacts",
       "getContact",

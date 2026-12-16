@@ -313,11 +313,21 @@ export async function deleteContact(key: ContactKey) {
   return count > 0 ? contact : undefined
 }
 
+export async function listContactSources(workspaceId: string) {
+  const rows = await db.$queryRaw<{ source: string }[]>`
+    SELECT DISTINCT "source" FROM "Contact"
+    WHERE "workspaceId" = ${workspaceId} AND "source" IS NOT NULL
+    ORDER BY "source"`
+
+  return rows.map(row => row.source)
+}
+
 interface ContactFilter {
   workspaceId: string
   /** Part of the address or the name. */
   query?: string
   statuses?: ContactStatus[]
+  sources?: string[]
   /** Checked against the schema already, by `resolveContactPropertyConditions`. */
   conditions?: ResolvedContactPropertyCondition[]
 }
@@ -375,7 +385,7 @@ export function getPropertyConditionSql({
   }
 }
 
-function getFilterSql({ workspaceId, query, statuses, conditions }: ContactFilter) {
+function getFilterSql({ workspaceId, query, statuses, sources, conditions }: ContactFilter) {
   const clauses = [Prisma.sql`"workspaceId" = ${workspaceId}`]
 
   const term = query?.trim()
@@ -388,6 +398,10 @@ function getFilterSql({ workspaceId, query, statuses, conditions }: ContactFilte
 
   if (statuses && statuses.length > 0) {
     clauses.push(Prisma.sql`"status"::text = ANY(${statuses})`)
+  }
+
+  if (sources && sources.length > 0) {
+    clauses.push(Prisma.sql`"source" = ANY(${sources})`)
   }
 
   for (const condition of conditions ?? []) clauses.push(getPropertyConditionSql(condition))
@@ -410,8 +424,7 @@ interface ListContactsOptions extends ContactFilter, PageOptions {}
 
 /**
  * The workspace's contacts, newest first, one page at a time, with how many match across every
- * page. Filters by part of the address or name, by status and by property conditions. Raw SQL,
- * since Prisma's JSON filters cannot say "has no value" or compare a date.
+ * page. Raw SQL lets property filters check for a missing value or compare a date.
  */
 export async function listContacts({ page, perPage, ...filter }: ListContactsOptions) {
   const { skip, take } = getPagination({ page, perPage })

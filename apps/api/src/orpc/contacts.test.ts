@@ -199,6 +199,57 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
     expect(body.data[0]?.email).toBe("pro@example.com")
   })
 
+  test("lists each source once across the workspace, skipping contacts without one", async () => {
+    await using client = await createContactsClient()
+    await using other = await createTestWorkspace()
+    const workspaceId = client.workspace.id
+    await db.contact.createMany({
+      data: [
+        { workspaceId, email: "ann@example.com", source: "hero" },
+        { workspaceId, email: "ben@example.com", source: "hero" },
+        { workspaceId, email: "cam@example.com", source: "footer", status: "pending" },
+        { workspaceId, email: "dan@example.com" },
+        { workspaceId: other.workspace.id, email: "eve@example.com", source: "import" },
+      ],
+    })
+
+    const sources = await client.send("GET", "/sources")
+    expect(sources.body).toEqual({ data: ["footer", "hero"] })
+  })
+
+  test("matches any selected source and applies status to both the list and export", async () => {
+    await using client = await createContactsClient()
+    const workspaceId = client.workspace.id
+    await db.contact.createMany({
+      data: [
+        { workspaceId, email: "ann@example.com", source: "hero" },
+        { workspaceId, email: "ben@example.com", source: "footer" },
+        { workspaceId, email: "cam@example.com", source: "hero", status: "pending" },
+        { workspaceId, email: "dan@example.com", source: "hero-banner" },
+        { workspaceId, email: "eve@example.com" },
+      ],
+    })
+
+    const single = await client.send<{ data: ContactBody[] }>("GET", "?source=hero")
+    expect(single.body.data.map(contact => contact.email).sort()).toEqual([
+      "ann@example.com",
+      "cam@example.com",
+    ])
+
+    const filter = "?source[]=hero&source[]=footer&status=active"
+    const page = await client.send<{ data: ContactBody[]; total: number }>(
+      "GET",
+      `${filter}&perPage=1`,
+    )
+    expect(page.body.total).toBe(2)
+    expect(page.body.data).toHaveLength(1)
+
+    const exported = await client.send<{ csv: string; count: number }>("GET", `/export${filter}`)
+    expect(exported.body.count).toBe(2)
+    expect(exported.body.csv).toContain("ann@example.com")
+    expect(exported.body.csv).toContain("ben@example.com")
+  })
+
   test("refuses a condition on an unknown property or with the wrong operator", async () => {
     await using client = await createContactsClient()
 

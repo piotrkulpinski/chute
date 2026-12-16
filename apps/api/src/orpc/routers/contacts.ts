@@ -31,6 +31,7 @@ import {
   getContactsByEmails,
   listAllContacts,
   listContacts,
+  listContactSources,
   upsertContact,
   type RejectedContact,
   upsertContacts,
@@ -74,6 +75,8 @@ const readProcedure = contactsProcedure.meta({ readOnly: true })
 
 const name = z.string().trim().min(1).max(CONTACT_NAME_MAX_LENGTH).nullable().optional()
 
+const CONTACT_SOURCE = z.string().trim().min(1).max(CONTACT_SOURCE_MAX_LENGTH)
+
 const contactInput = z.object({
   email: z.email().describe("The contact's address. Stored lowercased."),
   firstName: name.describe("Null clears it. Left out, it stays as it is."),
@@ -84,13 +87,9 @@ const contactInput = z.object({
     .describe(
       "Values keyed by property name, each of the property's type. A null removes the property, and one left out stays as it is.",
     ),
-  source: z
-    .string()
-    .trim()
-    .min(1)
-    .max(CONTACT_SOURCE_MAX_LENGTH)
-    .optional()
-    .describe("Where the contact came from, such as `signup-form`. Kept only on create."),
+  source: CONTACT_SOURCE.optional().describe(
+    "Where the contact came from, such as `signup-form`. Kept only on create.",
+  ),
 })
 
 const conditionInput = z.object({
@@ -110,6 +109,12 @@ const filterInput = workspaceInput.extend({
     .optional()
     .describe("Part of the address or the name, or an id."),
   status: getEnumFilter(contactStatus).describe("Only contacts in one of these statuses."),
+  source: z
+    .union([z.array(CONTACT_SOURCE), CONTACT_SOURCE.transform(value => [value])])
+    .optional()
+    .describe(
+      "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`.",
+    ),
   where: z
     .array(conditionInput)
     .max(20)
@@ -146,7 +151,13 @@ async function getFilter(workspaceId: string, input: FilterInput) {
   const { conditions, issues } = resolveContactPropertyConditions(definitions, input.where ?? [])
   if (issues.length > 0) throw getIssuesError(issues)
 
-  return { workspaceId, query: input.query, statuses: input.status, conditions }
+  return {
+    workspaceId,
+    query: input.query,
+    statuses: input.status,
+    sources: input.source,
+    conditions,
+  }
 }
 
 /**
@@ -267,7 +278,7 @@ export const contactsRouter = {
       summary: "List a workspace's contacts",
       description: [
         "Newest first, one page at a time, with how many match across every page.",
-        "Filter by status and by property conditions, or search by address or name.",
+        "Filter by status, source or properties, or search by address or name.",
         "Needs the `contacts` scope.",
       ].join(" "),
     })
@@ -278,6 +289,21 @@ export const contactsRouter = {
       const filter = await getFilter(context.workspace.id, input)
       return await listContacts({ ...filter, page: input.page, perPage: input.perPage })
     }),
+
+  sources: readProcedure
+    .route({
+      method: "GET",
+      path: "/workspaces/{workspace}/contacts/sources",
+      operationId: "listContactSources",
+      summary: "List a workspace's contact sources",
+      description: "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
+    })
+    .input(workspaceInput)
+    .use(workspaceMiddleware)
+    .output(z.object({ data: z.array(z.string()) }))
+    .handler(async ({ context }) => ({
+      data: await listContactSources(context.workspace.id),
+    })),
 
   export: readProcedure
     .route({
