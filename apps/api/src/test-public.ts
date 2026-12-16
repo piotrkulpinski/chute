@@ -80,7 +80,6 @@ export async function createPublicClient() {
     })
   }
 
-  /** The contact's row for a topic, or null. */
   async function findSubscription(topicId: string) {
     const [subscription] = await db
       .select()

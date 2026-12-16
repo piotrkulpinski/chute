@@ -25,15 +25,9 @@ import {
 import { db, requireRow } from "./index"
 import { broadcasts, contacts, events, messages, subscriptions } from "./schema"
 
-/**
- * What a broadcast's copies came to: the counts its page, the API and the safety stop read, and
- * the clicks its redirect records. Each count but `clicked` and `unsubscribed` counts copies, and
- * a broadcast holds one copy per contact, so every figure is also a count of contacts.
- */
-
-/** A broadcast's results. */
+/** Each recipient gets one copy, so these counts also measure distinct contacts. */
 interface BroadcastResults {
-  /** Copies frozen, one per recipient. */
+  /** Counts frozen copies, including those still queued. */
   recipients: number
   /** Copies SES accepted. */
   sent: number
@@ -51,7 +45,6 @@ interface BroadcastResults {
   unsubscribed: number
   /** Copies SES refused, or that could not go out. */
   failed: number
-  /** Copies still waiting for an attempt. */
   queued: number
 }
 
@@ -97,7 +90,6 @@ const UNSUBSCRIBED = exists(
     ),
 )
 
-/** A broadcast's results, counted from its copies and their events. */
 export async function getBroadcastResults(broadcastId: string): Promise<BroadcastResults> {
   return requireRow(
     await db
@@ -169,7 +161,6 @@ export async function findBroadcastClick({ workspaceId, messageId, linkIndex }: 
   return { workspaceId, linkIndex, url, message }
 }
 
-/** A click a token named, as `findBroadcastClick` answers it. */
 type BroadcastClick = NonNullable<Awaited<ReturnType<typeof findBroadcastClick>>>
 
 /**

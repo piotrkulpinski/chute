@@ -54,7 +54,6 @@ interface MenuSelectProps {
   value: string
   groups: MenuGroup[]
   onChange: (value: string) => void
-  /** What the menu shows before a value is picked. */
   placeholder?: string
   className?: string
 }
@@ -67,7 +66,6 @@ const STATUS_OPERATOR_ITEMS = { in: "is", notIn: "is not" }
 
 const BOOLEAN_ITEMS = { true: "Yes", false: "No" }
 
-/** A compact menu for one part of a condition row, named for a screen reader by `label`. */
 function MenuSelect({ label, value, groups, onChange, placeholder, className }: MenuSelectProps) {
   const labels = Object.assign({}, ...groups.map(group => group.items)) as Record<string, string>
 
@@ -106,7 +104,6 @@ interface StatusSelectProps {
   onChange: (values: ContactStatus[]) => void
 }
 
-/** The statuses a status condition names, several at once. */
 function StatusSelect({ values, onChange }: StatusSelectProps) {
   const labels = Object.fromEntries(
     Object.entries(CONTACT_STATUSES).map(([status, copy]) => [status, copy.label]),
@@ -140,7 +137,6 @@ interface ConditionValueProps {
   onChange: (condition: SegmentCondition) => void
 }
 
-/** The value part of a condition row, in the control its subject and operator take. */
 function ConditionValue({ condition, properties, onChange }: ConditionValueProps) {
   if (condition.field === "topic") return
 
@@ -228,7 +224,6 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
   )
 }
 
-/** The operators a condition's subject takes, each with its label. */
 function getOperatorItems(
   condition: SegmentCondition,
   properties: readonly ContactProperty[],
@@ -264,7 +259,6 @@ interface ConditionRowProps {
   onRemove: () => void
 }
 
-/** One condition: what it filters by, how it compares, the value, and its remove button. */
 function ConditionRow({
   condition,
   properties,
@@ -305,7 +299,7 @@ function ConditionRow({
 
   let operatorItems = getOperatorItems(condition, properties)
 
-  // An operator its property's type no longer takes still shows, so the row says what it held.
+  // Keep obsolete operators visible so people can see what the saved filter specified.
   if (!(condition.operator in operatorItems)) {
     operatorItems = { ...operatorItems, [condition.operator]: condition.operator }
   }
@@ -370,7 +364,6 @@ interface MatchLineProps {
   onChange: (match: SegmentMatch) => void
 }
 
-/** "Contacts that match all of these", with the word that decides it as a menu. */
 function MatchLine({ match, lead, onChange }: MatchLineProps) {
   return (
     <div className="flex items-center gap-2 text-sm">
@@ -387,7 +380,6 @@ function MatchLine({ match, lead, onChange }: MatchLineProps) {
   )
 }
 
-/** The issues the API found, keyed by the path of the item they belong to. */
 function groupIssues(issues: readonly SegmentIssue[]) {
   const byPath = new Map<string, string[]>()
   for (const issue of issues) {
@@ -397,12 +389,10 @@ function groupIssues(issues: readonly SegmentIssue[]) {
   return byPath
 }
 
-/** Every item but the one at `index`. */
 function removeAt<T>(items: readonly T[], index: number) {
   return items.filter((_, position) => position !== index)
 }
 
-/** The items with the one at `index` replaced. */
 function replaceAt<T>(items: readonly T[], index: number, item: T) {
   return items.map((current, position) => (position === index ? item : current))
 }
@@ -411,7 +401,6 @@ interface SegmentBuilderProps {
   value: SegmentFilter
   properties: readonly ContactProperty[]
   topics: readonly Topic[]
-  /** What the API refused in the tree, each at its path. */
   issues: readonly SegmentIssue[]
   onChange: (value: SegmentFilter) => void
 }

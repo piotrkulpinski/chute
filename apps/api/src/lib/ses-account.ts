@@ -4,7 +4,6 @@ import { type Stream, STREAMS } from "@chute/database/enums"
 import { isKeyInObject } from "@underpin/utils"
 import { env, findReaderKeyPair } from "../env"
 
-/** What one stream's SES account answers about itself, before it is stored. */
 type SesAccountStatus = Omit<SesAccountSnapshotInput, "stream" | "region">
 
 /**
@@ -56,7 +55,6 @@ interface SesAccountOptions {
   client: SesV2Sender
 }
 
-/** An account read through the SES v2 `GetAccount` call. */
 export function createSesAccount({ stream, region, client }: SesAccountOptions): SesAccount {
   return {
     stream,

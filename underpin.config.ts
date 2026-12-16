@@ -1,6 +1,5 @@
 import type { UnderpinConfig } from "@underpin/checks"
 
-/** Settings for the Underpin tools. `checks` holds the checks `bun run lint:checks` runs. */
 export default {
   checks: {
     comments: {

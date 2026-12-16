@@ -36,7 +36,6 @@ interface McpTool {
   detailed: boolean
 }
 
-/** What a tool call needs from the request it came in on. */
 interface McpCaller {
   token: string
   apiKey: ApiKey
@@ -102,7 +101,6 @@ export function getMcpTools(): McpTool[] {
     const { route, meta, inputSchema } = procedure["~orpc"]
     if (!route.operationId || meta.mcp === false || !isAgentCallable(meta)) return []
 
-    // A procedure without input takes no arguments.
     const schema = inputSchema
       ? SCHEMA_CONVERTER.convert(inputSchema, { strategy: "input" })[1]
       : { properties: {} }
@@ -192,7 +190,6 @@ const handler = createMcpHandler(
   },
 )
 
-/** A refusal in the JSON-RPC shape an MCP client reads. */
 function getUnauthorizedResponse(message: string) {
   return Response.json(
     { jsonrpc: "2.0", error: { code: -32_000, message }, id: null },

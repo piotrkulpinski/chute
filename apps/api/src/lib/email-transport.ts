@@ -9,7 +9,6 @@ import { createFakeSesTransport } from "./fake-ses"
  */
 export type StreamTransports = Record<Stream, EmailTransport | undefined>
 
-/** Why a send on a stream that is off fails, for a person reading the message. */
 export const STREAM_OFF_REASONS: Record<Stream, string> = {
   transactional: "The transactional stream is off: set TRANSACTIONAL_SES_REGION.",
   marketing:

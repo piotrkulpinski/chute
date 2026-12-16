@@ -26,7 +26,6 @@ interface CreateCopiedContactOptions {
   contact: Omit<CopiedContact, "row" | "status"> & { status: "subscribed" | "unsubscribed" }
   /** The topics a subscribed address joins and an unsubscribed one opts out of. */
   topics: CopyTopic[]
-  /** The contact's `source`. */
   source: string
 }
 

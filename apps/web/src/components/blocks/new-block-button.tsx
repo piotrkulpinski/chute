@@ -14,7 +14,6 @@ interface NewBlockFormProps {
   onDone: () => void
 }
 
-/** The dialog's body: block or allow, an address or a domain, and why. */
 function NewBlockForm({ onDone }: NewBlockFormProps) {
   const queryClient = useQueryClient()
   const create = useMutation(
@@ -82,7 +81,6 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
   )
 }
 
-/** The page header's Add button and the dialog it opens. */
 export function NewBlockButton() {
   return (
     <FormDialogButton trigger={<Button prefix={<PlusIcon />}>Add…</Button>}>

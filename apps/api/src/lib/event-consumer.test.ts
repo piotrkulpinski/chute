@@ -86,7 +86,6 @@ async function createSubscribedTopics(workspaceId: string) {
   return contact
 }
 
-/** The recipient's contact's subscription rows, each topic key with its status and source. */
 async function getSubscriptions(contactId: string) {
   return await db
     .select({

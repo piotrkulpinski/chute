@@ -27,7 +27,6 @@ function useUpdateSenders() {
   )
 }
 
-/** "Transactional email" in a workspace's sending settings: the sender of its app's email. */
 export function TransactionalSection({ workspace }: SendingSectionProps) {
   const update = useUpdateSenders()
 

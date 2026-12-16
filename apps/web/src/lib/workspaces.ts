@@ -19,7 +19,6 @@ import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 import { useDocumentTitle } from "~/lib/title"
 
-/** One workspace as the API answers it. */
 export type Workspace = AppOutputs["workspaces"]["get"]
 
 const workspaceName = z
@@ -34,7 +33,6 @@ export const newWorkspaceSchema = z.object({
   slug: z.string().refine(slug => slug === "" || isWorkspaceSlug(slug), WORKSPACE_SLUG_RULE),
 })
 
-/** The workspace's details form in its settings. */
 export const workspaceDetailsSchema = z.object({
   name: workspaceName,
   slug: z.string().refine(isWorkspaceSlug, WORKSPACE_SLUG_RULE),
@@ -48,7 +46,6 @@ const optionalDomain = z
   .refine(domain => domain === "" || isPublicDomain(domain), PUBLIC_DOMAIN_RULE)
   .transform(domain => domain || null)
 
-/** The public pages form in a workspace's settings. An empty field parses to null. */
 export const publicPagesSchema = z.object({
   publicDomain: optionalDomain,
   confirmRedirectUrl: z
@@ -67,13 +64,11 @@ const optionalMailbox = z
   .refine(value => value === "" || isMailbox(value), MAILBOX_RULE)
   .transform(value => value || null)
 
-/** The transactional sender form in a workspace's settings. */
 export const transactionalSenderSchema = z.object({
   transactionalFrom: optionalMailbox,
   transactionalReplyTo: optionalMailbox,
 })
 
-/** The marketing form in a workspace's settings: its sender and its domain. */
 export const marketingSchema = z.object({
   marketingFrom: optionalMailbox,
   marketingReplyTo: optionalMailbox,
@@ -111,7 +106,6 @@ export function useWorkspace() {
   return useSuspenseQuery(workspaceQuery(workspace)).data
 }
 
-/** Names the browser tab after a page of the current workspace: "Blocks · Acme". */
 export function useWorkspaceTitle(page: string) {
   const workspace = useWorkspace()
   useDocumentTitle(`${page} · ${workspace.name}`)
@@ -126,7 +120,6 @@ export function useCurrentWorkspace() {
   return workspaces?.find(workspace => workspace.slug === slug)
 }
 
-/** A create, a rename or a new slug stales the list and every single workspace read. */
 export async function invalidateWorkspaces(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.workspaces.key() })
 }

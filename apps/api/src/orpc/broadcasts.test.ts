@@ -78,7 +78,6 @@ async function createClient() {
       return await requestJson<T>(`${path}${suffix}`, { method, token: sendToken, body })
     }
 
-    /** A call on `/rpc` as the signed-in person. */
     async function sendAsPerson<T = BroadcastBody>(procedure: string, input: object) {
       const response = await requestRpc(`broadcasts/${procedure}`, person.cookie, {
         workspace: id,

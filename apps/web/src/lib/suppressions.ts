@@ -5,12 +5,10 @@ import type { AppInputs, AppOutputs } from "~/lib/api-contract"
 import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
 import { getEnumValues, isOneOf } from "~/lib/enums"
 
-/** One suppressed address as the list shows it. */
 export type Suppression = AppOutputs["suppressions"]["list"]["data"][number]
 
 type SuppressionReason = Suppression["reason"]
 
-/** Each reason as the list and its filter name it. */
 export const SUPPRESSION_REASONS = {
   bounce: "Hard bounce",
   complaint: "Spam complaint",
@@ -24,7 +22,6 @@ export const REASON_OPTIONS = REASON_VALUES.map(value => ({
   label: SUPPRESSION_REASONS[value],
 }))
 
-/** The list's search params: the page and its size, the search, and the reason filter. */
 export const SUPPRESSIONS_TABLE = createPagedTableSearch({
   readFilters: ({ reason }: { reason?: SuppressionReason[] }) => ({ reason: reason ?? [] }),
   writeFilters: filters => {
@@ -33,17 +30,12 @@ export const SUPPRESSIONS_TABLE = createPagedTableSearch({
   },
 })
 
-/** The route's search schema: the table's params and the reason filter, a stale value dropped. */
 export const suppressionsSearchSchema = SUPPRESSIONS_TABLE.schema.extend({
   reason: getEnumListParam(REASON_VALUES),
 })
 
 type SuppressionsSearch = z.infer<typeof suppressionsSearchSchema>
 
-/**
- * The page of suppressions the list's URL names. The last page stays on screen while the next
- * loads.
- */
 export function suppressionsQuery(workspace: string, search: SuppressionsSearch) {
   const state = SUPPRESSIONS_TABLE.read(search)
   const input: AppInputs["suppressions"]["list"] = {
@@ -60,10 +52,7 @@ export function suppressionsQuery(workspace: string, search: SuppressionsSearch)
   })
 }
 
-/**
- * A removal stales the list and the contacts, since it makes a bounced or complained contact
- * active again.
- */
+// Lifting a bounce can reactivate contacts. Lifting a complaint preserves their opt-out.
 export async function invalidateSuppressions(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: orpc.suppressions.key() }),

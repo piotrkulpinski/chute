@@ -14,7 +14,6 @@ import { defineJob, enqueue } from "../lib/jobs"
 
 interface RefreshOptions {
   url?: string
-  /** Defaults to the global `fetch`. A test passes its own. */
   fetch?: (url: string, init: RequestInit) => Promise<Response>
   /**
    * Stores the list. Defaults to `replaceDisposableDomains`. A test passes its own, since the

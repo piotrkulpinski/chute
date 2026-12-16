@@ -58,7 +58,6 @@ async function createQueuedMessage(workspaceId: string, job?: SendEmailJob) {
   return message
 }
 
-/** Reads the message until it leaves `queued`. */
 async function waitForSettled(id: string) {
   const deadline = Date.now() + QUEUE_TIMEOUT_MS
 

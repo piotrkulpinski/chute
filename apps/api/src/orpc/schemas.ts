@@ -34,8 +34,6 @@ import {
 import { z } from "zod"
 import { env, isLocalStage } from "../env"
 
-/** The Zod every router shares: inputs that name a row, and the rows procedures answer. */
-
 const MAX_PER_PAGE = 100
 
 /** A workspace named in a path, by its id (`ws_…`) or its slug. */
@@ -48,7 +46,6 @@ export const contactKeyInput = workspaceInput.extend({
   contact: z.string().min(1).describe("The contact's id (`ct_…`) or email address."),
 })
 
-/** The page a list answers, from query values: the first by default, 50 rows a page. */
 export const pageInput = z.object({
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(50),
@@ -88,12 +85,10 @@ const workspaceDomain = z
     PUBLIC_DOMAIN_RULE,
   )
 
-/** The host of a workspace's recipient-facing pages. */
 export const publicDomain = workspaceDomain.describe(
   "The host that serves the confirm, unsubscribe and preferences pages, such as `email.example.com`. Point it at Chute before emails link to it.",
 )
 
-/** The host of a workspace's marketing pages and links. */
 export const marketingDomain = workspaceDomain.describe(
   "The host that serves the marketing stream's pages and links, such as one-click unsubscribe, preferences, the web version and the click redirect. It answers the same public routes as `publicDomain`. Point it at Chute before broadcasts link to it.",
 )
@@ -104,14 +99,12 @@ const httpsUrl = z
   .max(BRANDING_URL_MAX_LENGTH)
   .refine(isHttpsUrl, "Use an HTTPS URL.")
 
-/** Where a confirmed double opt-in link redirects. */
 export const confirmRedirectUrl = httpsUrl.describe(
   "An HTTPS URL a confirmed subscription redirects to, such as the app's thank-you page. Without one, the public domain shows its own page.",
 )
 
 export const apiKeyScope = z.enum(API_KEY_SCOPES)
 
-/** What a workspace's emails show of its brand, as a write sets it. */
 export const workspaceBranding = z
   .object({
     name: z

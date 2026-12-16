@@ -29,7 +29,6 @@ interface BroadcastEditorProps {
   slug: string
   /** The broadcast to change. Without one, saving drafts a new broadcast. */
   broadcast?: Broadcast
-  /** Reports whether the form holds changes not saved yet. */
   onDirtyChange?: (isDirty: boolean) => void
 }
 

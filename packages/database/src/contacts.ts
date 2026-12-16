@@ -38,12 +38,10 @@ interface ContactKey {
   contact: string
 }
 
-/** A write refused for its properties. */
 interface RefusedWrite {
   issues: ContactPropertyIssue[]
 }
 
-/** What one write did: created or merged the contact, found it already there, or refused it. */
 type WriteResult = { contact: Contact; isNew: boolean } | { exists: true } | RefusedWrite
 
 export type StoredContact = typeof contacts.$inferSelect
@@ -76,7 +74,6 @@ function buildContactWhere({ workspaceId, contact }: ContactKey) {
   )
 }
 
-/** A contact of the workspace by id or address, or undefined. */
 export async function findContact(key: ContactKey) {
   const [contact] = await db.select().from(contacts).where(buildContactWhere(key))
   return contact ? toContact(contact) : undefined
@@ -267,7 +264,6 @@ export async function upsertContact(
   return result
 }
 
-/** One input a bulk write refused, by its place in the request. */
 export interface RejectedContact {
   index: number
   email: string
@@ -397,7 +393,6 @@ function buildFilterSql({ workspaceId, query, statuses, sources, conditions }: C
   )
 }
 
-/** How many contacts match a filter. */
 export async function countContacts(filter: ContactFilter) {
   return await db.$count(contacts, buildFilterSql(filter))
 }

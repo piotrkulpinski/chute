@@ -20,7 +20,6 @@ const client: RouterClient<AppRouter> = createORPCClient(link)
 
 export const orpc = createTanstackQueryUtils(client)
 
-// How many more tries a request that got no answer earns.
 const NETWORK_RETRIES = 3
 
 /**

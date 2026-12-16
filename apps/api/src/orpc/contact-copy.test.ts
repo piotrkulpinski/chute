@@ -87,7 +87,6 @@ async function readWorkspaceState(workspaceId: string, emails: string[]) {
   }
 }
 
-/** The contact's newsletter choice, or undefined without a contact or a row. */
 async function getNewsletterStatus(workspaceId: string, email: string) {
   const [row] = await db
     .select({ status: subscriptions.status })

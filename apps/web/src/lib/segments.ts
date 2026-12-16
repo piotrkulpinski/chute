@@ -25,17 +25,12 @@ import type { Topic } from "~/lib/topics"
 export type Segment = AppOutputs["segments"]["get"]
 type SegmentsSearch = z.infer<typeof SEGMENTS_TABLE.schema>
 
-/**
- * What a condition filters by, as the builder's first menu names it: a property or a topic by
- * its name, or one of the contact's own fields.
- */
 export type ConditionSubject =
   | `property:${string}`
   | `topic:${string}`
   | "status"
   | SegmentDateField
 
-/** The order menu's choices, a date field and a direction. A segment without a sort keeps the first. */
 export const SORT_OPTIONS = {
   "signedUpAt:desc": "Newest signups first",
   "signedUpAt:asc": "Oldest signups first",
@@ -49,10 +44,8 @@ export const SEGMENTS_TABLE = createPagedTableSearch()
 
 const SORT_VALUES = getEnumValues(SORT_OPTIONS)
 
-/** The days a new count-of-days condition starts with. */
 export const DEFAULT_DAYS = 30
 
-/** Each date field as the builder names it. */
 export const DATE_FIELD_LABELS = {
   signedUpAt: "Signup date",
   lastClickedAt: "Last click",
@@ -70,7 +63,6 @@ const DATE_OPERATOR_LABELS = {
   notExists: "is not set",
 } as const satisfies Record<SegmentDateOperator, string>
 
-/** How a date field's menu reads its operators. The last click reads "has clicked" instead of "is set". */
 export function getDateOperatorLabel(field: SegmentDateField, operator: SegmentDateOperator) {
   if (field === "lastClickedAt" && operator === "exists") return "has clicked"
   if (field === "lastClickedAt" && operator === "notExists") return "has never clicked"
@@ -98,33 +90,27 @@ export function segmentsQuery(workspace: string, search: SegmentsSearch) {
   })
 }
 
-/** One segment, by id. */
 export function segmentQuery(workspace: string, id: string) {
   return orpc.segments.get.queryOptions({ input: { workspace, id } })
 }
 
-/** How many contacts a saved segment holds now. */
 export function segmentCountQuery(workspace: string, id: string) {
   return orpc.segments.count.queryOptions({ input: { workspace, id } })
 }
 
-/** A segment write stales every segment and its count. */
 export async function invalidateSegments(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.segments.key() })
 }
 
-/** A segment's sort as the order menu's value. A segment without one keeps newest signups first. */
 export function formatSortOption(sort: SegmentSort | null): SortOption {
   return sort ? `${sort.field}:${sort.direction}` : "signedUpAt:desc"
 }
 
-/** The order menu's value as a segment's sort. */
 export function parseSortOption(option: SortOption): SegmentSort {
   const [field, direction] = option.split(":") as [SegmentDateField, SegmentSort["direction"]]
   return { field, direction }
 }
 
-/** The subject a condition filters by. */
 export function getConditionSubject(condition: SegmentCondition): ConditionSubject {
   switch (condition.field) {
     case "property":
@@ -136,7 +122,6 @@ export function getConditionSubject(condition: SegmentCondition): ConditionSubje
   }
 }
 
-/** A fresh condition on a subject, with its first operator and no value yet. */
 export function getDefaultCondition(
   subject: ConditionSubject,
   properties: readonly ContactProperty[],
@@ -156,7 +141,6 @@ export function getDefaultCondition(
   return { field, operator: getSegmentDateOperators(field)[0] ?? "withinDays", value: DEFAULT_DAYS }
 }
 
-/** The first condition a new segment or group starts with. */
 export function getFirstCondition(
   properties: readonly ContactProperty[],
   topics: readonly Topic[],
@@ -166,7 +150,6 @@ export function getFirstCondition(
   return getDefaultCondition("status", properties)
 }
 
-/** Whether a date condition's value is a number of days. */
 export function isDaysCondition(condition: SegmentCondition) {
   return (
     (condition.field === "signedUpAt" || condition.field === "lastClickedAt") &&
@@ -174,7 +157,6 @@ export function isDaysCondition(condition: SegmentCondition) {
   )
 }
 
-/** How many conditions a segment holds, as its list row says it. */
 export function formatConditionCount(filter: SegmentFilter) {
   const count = countSegmentConditions(filter)
   // An empty "all" holds every contact, and an empty "any" holds none.

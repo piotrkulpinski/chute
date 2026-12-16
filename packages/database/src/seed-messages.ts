@@ -94,7 +94,6 @@ function getRecipient() {
   return `${pick(NAMES)}.${Math.floor(random() * 5000)}@${pick(DOMAINS)}`
 }
 
-/** What became of one message, drawn from its stream's rates. */
 function getOutcome(profile: StreamProfile): SeedOutcome {
   const roll = random()
   const delivery: SeedEvent = { type: "delivery", offsetMs: 2000 + random() * 20_000 }

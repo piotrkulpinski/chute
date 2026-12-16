@@ -126,7 +126,6 @@ export async function checkAddresses(
     return [...new Set(unchecked.flatMap(email => findEmailDomain(email) ?? []))]
   }
 
-  // Refuses each address still unrefused on one of the domains, except those in `passed`.
   function rejectOnDomains(domains: Set<string>, reason: RejectReason, passed = new Set<string>()) {
     for (const email of valid) {
       const domain = findEmailDomain(email)
@@ -153,7 +152,6 @@ export async function checkAddresses(
   return rejected
 }
 
-/** Why the checks refuse the address, or undefined when it passes. */
 export async function findRejectReason(email: string, options: CheckAddressesOptions = {}) {
   const rejected = await checkAddresses([email], options)
   return rejected.get(normalizeEmail(email))

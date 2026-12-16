@@ -44,7 +44,6 @@ export const PERIOD_OPTIONS = OVERVIEW_PERIODS.map(days => ({
   label: `Last ${days} days`,
 }))
 
-/** The overview's search params: the period, a stale value dropped for the default. */
 export const overviewSearchSchema = z.object({
   period: z
     .literal([...OVERVIEW_PERIODS])
@@ -52,13 +51,11 @@ export const overviewSearchSchema = z.object({
     .catch(undefined),
 })
 
-/** AWS's lines for a metric, as the line under its rate says them. */
 export function formatThresholds(metric: DeliverabilityMetric) {
   const { review, pause } = RATE_THRESHOLDS[metric]
   return `Review at ${formatRate(review)}, pause at ${formatRate(pause)}`
 }
 
-/** The overview of a workspace over a period. */
 export function overviewQuery(workspace: string, period = DEFAULT_OVERVIEW_PERIOD) {
   return orpc.overview.get.queryOptions({ input: { workspace, period } })
 }

@@ -8,11 +8,7 @@ import type { PageOptions } from "./pagination"
 import { blocks } from "./schema"
 import { escapeLikePattern, matchesAnyText } from "./search"
 
-/**
- * The queries for the account's blocks and allows: addresses and domains no workspace sends to,
- * and ones that pass the disposable domain check. Both are account-wide, so neither has a
- * workspace.
- */
+/** Blocks and allows apply across all workspaces. */
 
 interface ListBlocksOptions extends PageOptions {
   action?: BlockAction
@@ -31,7 +27,6 @@ interface CreateBlockOptions {
   userId?: string
 }
 
-/** The rows of the action that name these addresses, their domains or a parent domain. */
 function buildMatchWhere(action: BlockAction, emails: readonly string[]) {
   const domains = new Set<string>()
   for (const email of emails) {
@@ -81,16 +76,12 @@ export async function getMatchedEmails(
   )
 }
 
-/** Whether a block covers the address. */
 export async function isBlocked(email: string, client: DatabaseClient = db) {
   const normalized = normalizeEmail(email)
   return (await getMatchedEmails("block", [normalized], client)).has(normalized)
 }
 
-/**
- * The account's blocks and allows, newest first, one page at a time, with how many match across
- * every page.
- */
+/** Lists the newest entries first. The total includes matches on every page. */
 export async function listBlocks({ query, action, kinds, page, perPage }: ListBlocksOptions) {
   const term = query?.trim()
   const where = and(

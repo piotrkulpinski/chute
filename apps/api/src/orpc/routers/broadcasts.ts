@@ -64,7 +64,6 @@ const TEST_COPIES_PER_WINDOW = 20
 
 const TEST_WINDOW_MS = HOUR_MS
 
-/** The most a warm-up cap may name: far past any list Chute holds. */
 const WARMUP_CAP_MAX = 10_000_000
 
 /** The tail of each workspace's queue of test sends, so one runs at a time per workspace. */
@@ -272,7 +271,6 @@ async function findMarketingTopicId(workspaceId: string, key: string | null | un
   return found.id
 }
 
-/** The broadcast after a move, or the refusal that says why the move did not happen. */
 function getMoved<T>(move: BroadcastMove<T>, id: string, action: string) {
   if ("broadcast" in move) return move.broadcast
 

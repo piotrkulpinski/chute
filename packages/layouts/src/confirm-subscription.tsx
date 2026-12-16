@@ -11,7 +11,6 @@ interface ConfirmSubscriptionEmailProps {
   confirmUrl: string
   /** The names of the topics the person asked for, in the order they were asked. */
   topicNames: string[]
-  /** How many days the link works. */
   expiresInDays: number
 }
 

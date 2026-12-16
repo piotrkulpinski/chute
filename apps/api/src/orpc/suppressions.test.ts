@@ -19,7 +19,6 @@ interface SuppressionsBody {
   total: number
 }
 
-/** Posts a suppression as an API key. */
 async function postSuppression(workspace: string, token: string, body: Record<string, unknown>) {
   return await requestApp(`/v1/workspaces/${workspace}/suppressions`, {
     method: "POST",

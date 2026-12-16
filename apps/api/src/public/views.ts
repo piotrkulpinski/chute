@@ -8,13 +8,11 @@ import { getAccentColors, PAGE_COLORS } from "./colors"
  * logo, which `readWorkspaceBranding` allows from HTTPS alone. Every value is escaped by `html`.
  */
 
-/** What a page needs of the workspace. */
 export interface PageWorkspace {
   name: string
   branding: unknown
 }
 
-/** One topic on the preferences form. */
 export interface PreferenceTopic {
   id: string
   name: string
@@ -32,13 +30,11 @@ interface MessagePageOptions {
 
 interface ConfirmPageOptions {
   workspace: PageWorkspace
-  /** The address the request was made for. */
   email: string
   /** Where the form posts, `/confirm/<token>`. */
   formAction: string
 }
 
-/** The banner the preferences page shows after a save. */
 export type PreferencesNotice = "saved" | "unsubscribed_all" | "blocked"
 
 interface PreferencesPageOptions {
@@ -135,7 +131,6 @@ function renderLayout(workspace: PageWorkspace, title: string, content: unknown)
     </html>`
 }
 
-/** A page that states one outcome, such as a confirmed subscription or a broken link. */
 export function renderMessagePage({ workspace, title, message }: MessagePageOptions) {
   return renderLayout(
     workspace,
@@ -200,7 +195,6 @@ function renderTopic(
   </div>`
 }
 
-/** The lead under the title: what an unsubscribe link asks, or what the page manages. */
 function renderLead(name: string, email: string, unsubscribeTopic: PreferenceTopic | undefined) {
   if (!unsubscribeTopic) {
     return html`<p class="muted">Choose what ${name} emails to ${email}.</p>`

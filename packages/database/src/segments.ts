@@ -37,7 +37,6 @@ interface CreateSegmentOptions extends SegmentFields {
   filter: SegmentFilter
 }
 
-/** What a count or a resolve runs: a checked tree, with the order and the limit to apply. */
 interface SegmentQuery {
   workspaceId: string
   filter: ResolvedSegmentGroup
@@ -72,7 +71,6 @@ function toSegment({ filter, sortField, sortDirection, ...segment }: StoredSegme
   return { ...segment, filter: readSegmentFilter(filter), sort }
 }
 
-/** The columns a write sets, from the fields it was given. */
 function getSegmentData({ name, description, filter, sort, limit }: SegmentFields) {
   return {
     name,
@@ -95,7 +93,6 @@ export async function listSegments(workspaceId: string) {
   return rows.map(toSegment)
 }
 
-/** A segment of the workspace, or undefined. */
 export async function findSegment(key: WorkspaceRecordKey) {
   const [row] = await db.select().from(segments).where(matchesWorkspaceRecord(segments, key))
   return row ? toSegment(row) : undefined
@@ -268,7 +265,6 @@ function getGroupSql({ match, conditions }: ResolvedSegmentGroup): SQL {
   return sql`(${sql.join(parts, match === "all" ? sql` AND ` : sql` OR `)})`
 }
 
-/** The `WHERE` of a segment's query: its workspace and its tree. */
 function buildSegmentWhereSql({ workspaceId, filter }: SegmentQuery) {
   return and(eq(contacts.workspaceId, workspaceId), getGroupSql(filter))
 }

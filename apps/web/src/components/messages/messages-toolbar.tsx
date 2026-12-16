@@ -5,7 +5,6 @@ import { SENT_OPTIONS, STATUS_OPTIONS, STREAM_OPTIONS } from "~/lib/messages"
 
 type MessagesToolbarProps = Pick<DataTableToolbarContext, "state" | "setState">
 
-/** The log's search and its three filters: status, stream and how far back it reaches. */
 export function MessagesToolbar({ state, setState }: MessagesToolbarProps) {
   const filters = state.filters ?? {}
 

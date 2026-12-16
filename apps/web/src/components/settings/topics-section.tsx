@@ -143,7 +143,6 @@ interface NewTopicButtonProps {
   workspace: Workspace
 }
 
-/** The page header's New topic button and the dialog it opens. */
 export function NewTopicButton({ workspace }: NewTopicButtonProps) {
   return (
     <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New topic…</Button>}>
@@ -158,7 +157,6 @@ interface EditTopicFormProps {
   onDone: () => void
 }
 
-/** The Edit topic dialog's body: the name and the description. */
 function EditTopicForm({ workspace, topic, onDone }: EditTopicFormProps) {
   const queryClient = useQueryClient()
   const update = useMutation(
@@ -251,7 +249,6 @@ interface TopicsSectionProps {
   workspace: Workspace
 }
 
-/** "Topics" in a workspace's settings: the kinds of email contacts subscribe to. */
 export function TopicsSection({ workspace }: TopicsSectionProps) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<Topic | null>(null)

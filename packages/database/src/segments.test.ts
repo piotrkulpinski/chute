@@ -29,7 +29,6 @@ import { createTopic, deleteTopic } from "./topics"
 
 const NOW = new Date("2026-12-07T12:00:00Z")
 
-/** The moment a number of days before `NOW`, as an ISO string. */
 function daysAgo(days: number) {
   return new Date(NOW.getTime() - days * DAY_MS).toISOString()
 }

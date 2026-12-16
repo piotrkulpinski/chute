@@ -139,7 +139,6 @@ export async function listWorkspaceStreamCounts(
     .orderBy(sql`date_trunc('day', min(${messages.createdAt}), 'UTC')`, messages.stream)
 }
 
-/** Stores what SES answered about a stream's account. */
 export async function recordSesAccountSnapshot(input: SesAccountSnapshotInput) {
   return requireRow(await db.insert(sesAccountSnapshots).values(input).returning())
 }
@@ -152,7 +151,6 @@ export async function listLatestSesAccountSnapshots() {
     .orderBy(sesAccountSnapshots.stream, desc(sesAccountSnapshots.checkedAt))
 }
 
-/** The open alert of a workspace, stream and metric, or undefined. */
 export async function findOpenRateAlert({ workspaceId, stream, metric }: RateAlertKey) {
   const [alert] = await db
     .select()

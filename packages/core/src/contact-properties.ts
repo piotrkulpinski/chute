@@ -10,7 +10,6 @@ export const CONTACT_PROPERTY_TYPES = ["string", "number", "boolean", "date", "e
 
 export type ContactPropertyType = (typeof CONTACT_PROPERTY_TYPES)[number]
 
-/** What a property's value is checked against. */
 export interface ContactPropertyDefinition {
   name: string
   type: ContactPropertyType
@@ -21,19 +20,16 @@ export interface ContactPropertyDefinition {
 /** A stored property value. A date is stored as a full ISO 8601 string in UTC. */
 export type ContactPropertyValue = string | number | boolean
 
-/** A contact's stored properties, keyed by property name. */
 export type ContactProperties = Record<string, ContactPropertyValue>
 
 /** A change to a contact's properties: a value sets the property, null removes it. */
 export type ContactPropertiesPatch = Record<string, ContactPropertyValue | null>
 
-/** One property a write was refused for, and why. */
 export interface ContactPropertyIssue {
   property: string
   message: string
 }
 
-/** One condition of a contact list filter, as a caller sends it. */
 export interface ContactPropertyCondition {
   property: string
   operator: ContactPropertyOperator
@@ -51,7 +47,6 @@ export interface ResolvedContactPropertyCondition extends ContactPropertyConditi
   until?: string
 }
 
-/** A value checked against its definition, or why it was refused. */
 type ValueResult = { value: ContactPropertyValue } | { message: string }
 
 const NAME_PATTERN = /^[a-z][a-z0-9_]*$/
@@ -93,14 +88,11 @@ const RESERVED_NAMES = new Set([
   ...CONTACT_FIELD_COLUMNS.map(squashColumnName),
 ])
 
-/** What a valid property name is, as a form or an API refusal says it. */
 export const CONTACT_PROPERTY_NAME_RULE =
   "Use up to 50 lowercase letters, digits and underscores, starting with a letter. Contact fields such as email and status are taken."
 
-/** The longest string value a property holds. */
 const CONTACT_PROPERTY_STRING_MAX_LENGTH = 1000
 
-/** The most values an `enum` property allows, and the longest one. */
 export const CONTACT_PROPERTY_MAX_OPTIONS = 100
 export const CONTACT_PROPERTY_OPTION_MAX_LENGTH = 100
 
@@ -117,7 +109,6 @@ const BOOLEAN_WORDS: Record<string, boolean> = {
   "0": false,
 }
 
-/** Whether a string is a valid property name. */
 export function isContactPropertyName(value: string) {
   return (
     value.length <= CONTACT_PROPERTY_NAME_MAX_LENGTH &&
@@ -138,7 +129,6 @@ function parseDate(value: string) {
   return new Date(time).toISOString()
 }
 
-/** What a property of this type takes, for a refusal. */
 function formatExpected(definition: ContactPropertyDefinition) {
   switch (definition.type) {
     case "string":
@@ -263,7 +253,6 @@ export function parseContactPropertyValue(
   }
 }
 
-/** How a list filter compares a property with a value. */
 export const CONTACT_PROPERTY_OPERATORS = [
   "eq",
   "neq",
@@ -294,14 +283,12 @@ export function getContactPropertyOperators(type: ContactPropertyType) {
   return OPERATORS_BY_TYPE[type]
 }
 
-/** Whether an operator compares a value, so a filter that uses it needs one. */
 export function isValueOperator(operator: ContactPropertyOperator) {
   return !PRESENCE_OPERATORS.has(operator)
 }
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
-/** A condition's value in the stored form, or why it was refused. */
 function readConditionValue(
   definition: ContactPropertyDefinition,
   operator: ContactPropertyOperator,
@@ -393,7 +380,6 @@ export function resolveContactPropertyConditions(
   return { conditions: resolved, issues }
 }
 
-/** The issues as one sentence each, for a refusal that lists them. */
 export function formatContactPropertyIssues(issues: readonly ContactPropertyIssue[]) {
   return issues.map(issue => issue.message).join(" ")
 }

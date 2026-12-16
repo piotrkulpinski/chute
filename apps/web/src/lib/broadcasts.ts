@@ -15,13 +15,10 @@ import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/da
 import { getEnumValues, isOneOf } from "~/lib/enums"
 import type { ToneLabel } from "~/lib/tone"
 
-/** One broadcast as the list shows it, without its body. */
 export type BroadcastSummary = AppOutputs["broadcasts"]["list"]["data"][number]
 
-/** One broadcast with its body, its reach and what stops it from sending. */
 export type Broadcast = AppOutputs["broadcasts"]["get"]
 
-/** Each status as a badge shows it: waiting on a person is amber, a yes and a sent one green. */
 export const BROADCAST_STATUS_COPY = {
   draft: { label: "Draft", tone: "neutral" },
   awaiting_approval: { label: "Awaiting approval", tone: "warning" },
@@ -33,10 +30,6 @@ export const BROADCAST_STATUS_COPY = {
   cancelled: { label: "Cancelled", tone: "neutral" },
 } as const satisfies Record<BroadcastStatus, ToneLabel>
 
-/**
- * When the broadcast sends: its time, "Once approved" while it waits for or has its approval
- * without one, and "–" for a draft or a broadcast that ended.
- */
 export function formatSendTime({
   status,
   scheduledAt,
@@ -91,22 +84,18 @@ export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
   })
 }
 
-/** One broadcast with its body. */
 export function broadcastQuery(workspace: string, id: string) {
   return orpc.broadcasts.get.queryOptions({ input: { workspace, id } })
 }
 
-/** What a broadcast's copies came to. */
 export function broadcastResultsQuery(workspace: string, id: string) {
   return orpc.broadcasts.results.queryOptions({ input: { workspace, id } })
 }
 
-/** A broadcast change stales the list and every broadcast's page. */
 export async function invalidateBroadcasts(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: orpc.broadcasts.key() })
 }
 
-/** The editor's fields. An empty preheader, topic or cap means the broadcast has none. */
 export const broadcastFormSchema = z.object({
   subject: z.string().trim().min(1, "Write a subject.").max(BROADCAST_SUBJECT_MAX_LENGTH),
   preheader: z.string().trim().max(BROADCAST_PREHEADER_MAX_LENGTH),
@@ -125,7 +114,6 @@ export const broadcastFormSchema = z.object({
 
 export type BroadcastFormValues = z.infer<typeof broadcastFormSchema>
 
-/** The editor's values for a stored broadcast, or for a new one. */
 export function getBroadcastFormValues(broadcast?: Broadcast): BroadcastFormValues {
   return {
     subject: broadcast?.subject ?? "",
@@ -152,12 +140,10 @@ export function getBroadcastWrite(values: BroadcastFormValues) {
   }
 }
 
-/** The addresses a test send field holds. */
 export function parseAddresses(value: string) {
   return value.split(/[\s,;]+/).filter(Boolean)
 }
 
-/** The test send's field: addresses separated by commas, spaces or new lines. */
 export const testSendSchema = z.object({
   to: z
     .string()

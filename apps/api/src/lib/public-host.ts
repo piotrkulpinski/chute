@@ -27,10 +27,8 @@ const PRIVATE_HOSTS: ReadonlySet<string> = new Set([
 /** The paths a host that is neither private nor a public domain still answers. */
 const UNGATED_PATH = /^\/healthz$/
 
-/** The first path segments the public routes own on a workspace's domain. */
 const PUBLIC_PATH = /^\/(?:confirm|unsubscribe|preferences|view)(?:\/|$)/
 
-/** Whether a path belongs to the public pages of a workspace's domain. */
 export function isPublicPath(path: string) {
   return PUBLIC_PATH.test(path)
 }
@@ -43,7 +41,6 @@ export function getRequestHost(url: string) {
   return new URL(url).hostname.replace(/\.$/, "")
 }
 
-/** Whether a host serves the private app: the API, the MCP server and the web app. */
 export function isPrivateHost(host: string) {
   return PRIVATE_HOSTS.has(host)
 }

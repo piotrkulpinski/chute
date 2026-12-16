@@ -25,7 +25,6 @@ export type SendWorkspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>
 
 export type SendBroadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
 
-/** A broadcast ready to send: its topic, its sender and domain, and the copy each reader gets. */
 interface BroadcastSend {
   topic: { id: string; defaultSubscribed: boolean }
   from: string
@@ -35,7 +34,6 @@ interface BroadcastSend {
   plan: BroadcastRecipientPlan
 }
 
-/** What a dry run found: the counts, and the time the send takes at the account's rate. */
 export interface DryRunResult {
   issues: string[]
   audience: number
@@ -165,7 +163,6 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   return { ...copy, links: tracker.links }
 }
 
-/** What happened when the sender's tick tried to start a due broadcast. */
 export type StartOutcome = "started" | "paused" | "not_due"
 
 /**
@@ -264,7 +261,6 @@ export async function dryRunBroadcast(
   }
 }
 
-/** What the web version page needs of the workspace whose domain it answers on. */
 interface WebVersionWorkspace {
   id: string
   name: string

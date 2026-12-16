@@ -12,15 +12,10 @@ import {
 import { WORKSPACE_SETTINGS_SECTIONS } from "~/lib/settings"
 
 interface SidebarNavProps {
-  /** The slug of the workspace in the URL. Outside a workspace the rail lists nothing. */
   workspace: string | undefined
 }
 
-/**
- * The rows the desktop rail and the phone drawer share: the workspace's pages, then its
- * settings under their own label. The links come from the URL, so a reload rebuilds the same
- * rows without waiting on a request.
- */
+// The URL supplies the slug, so the sidebar needs no workspace query.
 export function SidebarNav({ workspace }: SidebarNavProps) {
   if (!workspace) return
 

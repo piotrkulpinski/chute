@@ -12,7 +12,6 @@ import { checkRateAlerts, formatAlert } from "./check-rate-alerts"
 
 const NOW = new Date("2026-11-10T12:00:00Z")
 
-/** A sender that keeps every alert it gets. */
 function createRecordingSender() {
   const texts: string[] = []
   const sender: AlertSender = { name: "Test", send: async text => void texts.push(text) }
@@ -35,7 +34,6 @@ async function createSendingWorkspace(sends: number, bounces: number) {
   })
 }
 
-/** Writes messages straight to the table, the bounced ones with a permanent bounce event. */
 async function addMessages(workspaceId: string, sends: number, bounces: number) {
   const createdAt = new Date(NOW.getTime() - 2 * DAY_MS)
 
@@ -71,7 +69,6 @@ async function addMessages(workspaceId: string, sends: number, bounces: number) 
   }
 }
 
-/** A sender whose channel refuses every post. */
 const BROKEN_SENDER: AlertSender = {
   name: "Broken",
   send: async () => {
@@ -98,7 +95,6 @@ async function checkQuietly(senders: AlertSender[], now = NOW) {
   }
 }
 
-/** Deletes `count` of the workspace's delivered messages, which lowers its volume. */
 async function deleteDelivered(workspaceId: string, count: number) {
   const messages = await db
     .select({ id: messageTable.id })

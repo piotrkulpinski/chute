@@ -8,8 +8,6 @@ import {
 } from "./index"
 import { contactProperties, contacts } from "./schema"
 
-/** The queries for a workspace's contact property schema. */
-
 type ContactProperty = typeof contactProperties.$inferSelect
 
 type CreateContactPropertyOptions = Pick<

@@ -18,8 +18,6 @@ import { adminProcedure, authedProcedure, workspaceMiddleware } from "../procedu
 import { getNotFoundError } from "../rejections"
 import { contactPropertyOutput, contactPropertyType, workspaceInput } from "../schemas"
 
-/** A workspace's contact property schema: the fields a contact's `properties` may hold. */
-
 const label = z.string().trim().min(1).max(100)
 
 const options = z

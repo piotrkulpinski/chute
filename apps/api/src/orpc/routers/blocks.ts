@@ -13,13 +13,7 @@ import {
   pageInput,
 } from "../schemas"
 
-/**
- * The account's blocks and allows. A block is an address or a domain no workspace sends to or
- * stores as a new contact. An allow lets one pass the disposable domain check, and a block still
- * wins. Neither belongs to a workspace, so these routes name none. An `admin` key of any
- * workspace may list them and add a block. Only a person may add an allow or remove either,
- * since both open mail to an address.
- */
+// Blocks take precedence over allows across all workspaces.
 
 export const blocksRouter = {
   list: adminProcedure

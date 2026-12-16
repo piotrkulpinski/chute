@@ -4,8 +4,6 @@ import { createTestWorkspace } from "@chute/database/test-workspace"
 import { eq } from "drizzle-orm"
 import { createTestKey, requestJson } from "./test-api"
 
-/** A workspace and key set up for double opt-in, for the subscribe and confirm suites. */
-
 interface SubscribeBody {
   result: string
   contact: { id: string; email: string; status: string } | null
@@ -49,7 +47,6 @@ export async function createSubscribeClient() {
       )
     }
 
-    /** The token in the confirmation link of a stored message. */
     async function getConfirmToken(messageId: string) {
       const message = requireRow(
         await db.select().from(messages).where(eq(messages.id, messageId)).limit(1),

@@ -68,6 +68,21 @@ async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER)
   })
 }
 
+async function createWeeklyReportTopic(workspaceId: string) {
+  return requireRow(
+    await db
+      .insert(topics)
+      .values({
+        workspaceId,
+        key: "weekly-report",
+        name: "Weekly report",
+        kind: "notification",
+        defaultSubscribed: true,
+      })
+      .returning(),
+  )
+}
+
 async function postEmail(path: string, token: string, body: object) {
   return await requestJson<MessageBody>(path, { method: "POST", token, body })
 }
@@ -130,18 +145,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
 
   test("returns the stored message for a repeated dedupe key after its topic was deleted", async () => {
     await using sender = await createSender()
-    const topic = requireRow(
-      await db
-        .insert(topics)
-        .values({
-          workspaceId: sender.workspace.id,
-          key: "weekly-report",
-          name: "Weekly report",
-          kind: "notification",
-          defaultSubscribed: true,
-        })
-        .returning(),
-    )
+    const topic = await createWeeklyReportTopic(sender.workspace.id)
     const body = { ...EMAIL, topic: "weekly-report", dedupeKey: "report-7" }
 
     const first = await postEmail(sender.path, sender.token, body)
@@ -172,18 +176,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
   test("skips a send with a topic the contact unsubscribed from", async () => {
     await using sender = await createSender()
     const workspaceId = sender.workspace.id
-    const topic = requireRow(
-      await db
-        .insert(topics)
-        .values({
-          workspaceId,
-          key: "weekly-report",
-          name: "Weekly report",
-          kind: "notification",
-          defaultSubscribed: true,
-        })
-        .returning(),
-    )
+    const topic = await createWeeklyReportTopic(workspaceId)
     const contact = requireRow(
       await db.insert(contacts).values({ workspaceId, email: "reader@example.com" }).returning(),
     )
@@ -207,13 +200,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
 
   test("queues a send with a default-on topic for an address without a choice", async () => {
     await using sender = await createSender()
-    await db.insert(topics).values({
-      workspaceId: sender.workspace.id,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed: true,
-    })
+    await createWeeklyReportTopic(sender.workspace.id)
 
     const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "weekly-report" })
 

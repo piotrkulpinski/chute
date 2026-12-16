@@ -7,8 +7,6 @@ import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./ind
 import { topics, subscriptions, contacts } from "./schema"
 import { matchesAnyText } from "./search"
 
-/** The queries for a workspace's topics and its contacts' subscriptions to them. */
-
 export type SubscriptionTopic = Pick<typeof topics.$inferSelect, "id" | "key" | "defaultSubscribed">
 
 interface CreateTopicOptions {
@@ -26,7 +24,6 @@ interface UpdateTopicOptions extends WorkspaceRecordKey {
   description?: string | null
 }
 
-/** One change to a contact's subscriptions. */
 interface SubscriptionChange {
   topicId: string
   status: SubscriptionStatus
@@ -61,7 +58,6 @@ function buildVisibleTopics(workspaceId: string) {
   return and(eq(topics.workspaceId, workspaceId), isNull(topics.deletedAt))
 }
 
-/** The same change to each of these topics. */
 export function getSubscriptionChanges(
   topics: readonly { id: string }[],
   status: SubscriptionStatus,

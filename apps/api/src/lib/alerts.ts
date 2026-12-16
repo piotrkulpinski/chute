@@ -9,7 +9,6 @@ import { env } from "../env"
  */
 
 export interface AlertSender {
-  /** Names the channel in logs. */
   name: string
   /** Posts the text. Rejects when the channel refuses it. */
   send(text: string): Promise<void>
@@ -31,7 +30,6 @@ interface TelegramSenderOptions {
 // A channel that hangs must not hold the job past its expiry.
 const POST_TIMEOUT_MS = 10 * SECOND_MS
 
-/** Posts a JSON body, and rejects with the channel's status when it refuses. */
 async function postJson(fetch: Fetch, channel: string, url: string, body: object) {
   const response = await fetch(url, {
     method: "POST",
@@ -51,7 +49,6 @@ export function escapeSlackText(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
-/** A Slack channel, through the incoming webhook that names it. */
 export function createSlackSender({
   webhookUrl,
   fetch = globalThis.fetch,
@@ -100,7 +97,6 @@ export function getAlertSenders(): AlertSender[] {
   return senders
 }
 
-/** The channels every job posts to, read from the env once. */
 export const ALERT_SENDERS = getAlertSenders()
 
 /**

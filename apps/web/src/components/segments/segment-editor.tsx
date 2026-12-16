@@ -34,8 +34,6 @@ import { topicsQuery } from "~/lib/topics"
 import { useDebouncedValue } from "~/lib/use-debounced-value"
 import type { Workspace } from "~/lib/workspaces"
 
-// The live count waits for the builder to hold still this long, so a typed value sends one
-// request rather than one per key.
 const PREVIEW_DEBOUNCE_MS = 400
 
 interface RawIssue {
@@ -72,7 +70,6 @@ function findTreePath(path: unknown[]) {
   })
 }
 
-/** The issues a refused preview names in the tree, or none for any other failure. */
 function readIssues(error: unknown): SegmentIssue[] {
   if (!(error instanceof ORPCError) || error.code !== "BAD_REQUEST") return []
   const issues = (error.data as { issues?: unknown } | undefined)?.issues
@@ -92,7 +89,6 @@ interface SegmentCountProps {
   isError: boolean
 }
 
-/** How many contacts the segment holds now, and how many match before its limit. */
 function SegmentCount({ isPending, matched, count, hasIssues, isError }: SegmentCountProps) {
   if (hasIssues) {
     return (

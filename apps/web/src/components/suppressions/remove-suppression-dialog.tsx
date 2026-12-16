@@ -88,7 +88,6 @@ interface RemoveSuppressionDialogProps {
   onClose: () => void
 }
 
-/** Asks for the reason a suppression is removed, then removes it. */
 export function RemoveSuppressionDialog({
   workspace,
   suppression,

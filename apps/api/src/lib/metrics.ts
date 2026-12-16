@@ -12,14 +12,12 @@ const requestCounts = new Map<string, number>()
 // `OTHER`, or each would add a series for as long as the process runs.
 const KNOWN_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
 
-/** Counts one answered request. */
 export function recordRequest(method: string, status: number) {
   const label = KNOWN_METHODS.has(method) ? method : "OTHER"
   const key = `method="${label}",status="${status}"`
   requestCounts.set(key, (requestCounts.get(key) ?? 0) + 1)
 }
 
-/** What handling one SES event queue message did. */
 export type SesEventOutcomeLabel =
   | "recorded"
   | "duplicate"
@@ -29,15 +27,12 @@ export type SesEventOutcomeLabel =
   | "poison"
   | "error"
 
-// SES event queue messages by outcome.
 const sesEventCounts = new Map<SesEventOutcomeLabel, number>()
 
-/** Counts one handled SES event queue message. */
 export function recordSesEventOutcome(outcome: SesEventOutcomeLabel) {
   sesEventCounts.set(outcome, (sesEventCounts.get(outcome) ?? 0) + 1)
 }
 
-/** Every metric, as the body of a `/metrics` response. */
 export function formatMetrics() {
   const requestLines = [...requestCounts].map(
     ([labels, count]) => `chute_http_requests_total{${labels}} ${count}`,

@@ -34,7 +34,6 @@ import {
  * A message on a stream that is off fails with the reason and never reaches another account.
  */
 
-/** A message a send attempt took, with its broadcast's bodies when it is a broadcast's copy. */
 type SendingMessage = NonNullable<Awaited<ReturnType<typeof startMessageAttempt>>>
 
 type SendEmailInput = z.infer<typeof SEND_EMAIL_INPUT>
@@ -61,7 +60,6 @@ const TIMED_OUT: EmailSendResult = {
   },
 }
 
-/** A reason a person reads on the message, such as `ses-rejected (MessageRejected): …`. */
 export function formatSendError({ code, providerCode, message }: EmailErrorDetails) {
   return `${code}${providerCode === undefined ? "" : ` (${providerCode})`}: ${message}`
 }

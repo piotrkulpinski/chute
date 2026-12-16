@@ -6,7 +6,6 @@ import { createTestWorkspace } from "@chute/database/test-workspace"
 import type { AlertSender } from "../lib/alerts"
 import { getBroadcastUrl, notifyBroadcastApproval } from "./notify-broadcast-approval"
 
-/** A channel that keeps what it was sent, or refuses everything. */
 function createFakeSender(refuses = false) {
   const texts: string[] = []
   const sender: AlertSender = {

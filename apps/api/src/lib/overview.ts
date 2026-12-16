@@ -7,11 +7,6 @@ import {
 import { type Stream, STREAMS } from "@chute/database/enums"
 import { DAY_MS } from "@underpin/utils"
 
-/**
- * The overview of one workspace: each stream's sends and rates over a period, day by day, and
- * the latest status of each stream's SES account.
- */
-
 interface OverviewWindow {
   /** Midnight UTC of the first day. */
   since: Date
@@ -59,7 +54,6 @@ interface OverviewOptions {
   now?: Date
 }
 
-/** The workspace's overview for the last `period` days. */
 export async function getOverview({
   workspaceId,
   period,

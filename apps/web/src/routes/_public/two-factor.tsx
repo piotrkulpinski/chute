@@ -124,7 +124,6 @@ interface CodeStepProps {
   onFinished: () => void
 }
 
-/** Pairs the app: its QR code, the key behind it for typing in, and the app's first code. */
 function CodeStep({ setup, onFinished }: CodeStepProps) {
   const [showKey, setShowKey] = useState(false)
   const setupKey = getSetupKey(setup.totpUri)

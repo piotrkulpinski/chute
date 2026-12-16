@@ -6,7 +6,6 @@ interface StatusBadgeProps {
   tone: Tone
 }
 
-/** A status, as a dot and its name in the status's tone. */
 export function StatusBadge({ label, tone }: StatusBadgeProps) {
   return (
     <Badge tone={tone} variant="outline" size="sm" dot>

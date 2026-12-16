@@ -12,9 +12,7 @@ import type { ReactNode } from "react"
 interface WorkspacePageProps {
   title: ReactNode
   description: ReactNode
-  /** The list a record's page belongs to: a `BackLink` above its title. */
   back?: ReactNode
-  /** Right of the title: the page's controls, such as the period it covers. */
   actions?: ReactNode
   children: ReactNode
 }
