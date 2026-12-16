@@ -153,14 +153,14 @@ function ApiKeyRow({ apiKey, onRevoke }: ApiKeyRowProps) {
       detail={
         apiKey.revokedAt ? (
           <>
-            Revoked <RelativeTime date={apiKey.revokedAt} />
+            Revoked <RelativeTime date={apiKey.revokedAt} agoStyle="narrow" />
           </>
         ) : (
           <>
-            Created <RelativeTime date={apiKey.createdAt} /> ·{" "}
+            Created <RelativeTime date={apiKey.createdAt} agoStyle="narrow" /> ·{" "}
             {apiKey.lastUsedAt ? (
               <>
-                Last used <RelativeTime date={apiKey.lastUsedAt} />
+                Last used <RelativeTime date={apiKey.lastUsedAt} agoStyle="narrow" />
               </>
             ) : (
               "Never used"

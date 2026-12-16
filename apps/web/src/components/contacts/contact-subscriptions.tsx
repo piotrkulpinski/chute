@@ -44,7 +44,7 @@ function SubscriptionDetail({ subscription }: SubscriptionDetailProps) {
 
   return (
     <>
-      Changed {SOURCE_LABELS[source]} <RelativeTime date={changedAt} />
+      Changed {SOURCE_LABELS[source]} <RelativeTime date={changedAt} agoStyle="narrow" />
     </>
   )
 }

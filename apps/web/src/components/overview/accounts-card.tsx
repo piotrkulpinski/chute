@@ -135,7 +135,7 @@ function AccountRows({ account }: AccountRowsProps) {
                     Checked <RelativeTime date={account.checkedAt} agoStyle="narrow" />
                   </span>
                 </span>
-                <span className="text-ink-muted">Every {SES_ACCOUNT_SYNC_MINUTES} minutes</span>
+                <span className="text-ink-muted">Every {SES_ACCOUNT_SYNC_MINUTES}m</span>
               </div>
             </PopoverContent>
           </Popover>
