@@ -36,7 +36,7 @@ export function WorkspacePage({
           >
             {title}
             {count && (
-              <span className="text-sm leading-4 text-ink-muted tabular-nums sm:border-s sm:border-edge sm:ps-2.5">
+              <span className="translate-y-0.5 text-sm leading-4 text-ink-muted tabular-nums sm:border-s sm:border-edge sm:ps-2.5">
                 {count}
               </span>
             )}
