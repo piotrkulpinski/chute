@@ -34,7 +34,7 @@ import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Segment>()
+const COLUMN = createDataTableColumnHelper<Segment>()
 
 interface SegmentCountProps {
   segment: Segment
@@ -57,8 +57,8 @@ function SegmentCount({ segment }: SegmentCountProps) {
 }
 
 function getColumns(onDelete: (segment: Segment) => void) {
-  return column.columns([
-    column.accessor("name", {
+  return COLUMN.columns([
+    COLUMN.accessor("name", {
       header: "Segment",
       cell: ({ row: { original: segment } }) => (
         <TableIdentityCell
@@ -67,12 +67,12 @@ function getColumns(onDelete: (segment: Segment) => void) {
         />
       ),
     }),
-    column.accessor("filter", {
+    COLUMN.accessor("filter", {
       header: "Conditions",
       meta: { width: "10rem", priority: "medium" },
       cell: ({ row }) => <TableCell>{formatConditionCount(row.original.filter)}</TableCell>,
     }),
-    column.display({
+    COLUMN.display({
       id: "contacts",
       header: "Contacts",
       meta: { width: figureColumn("6rem"), align: "end" },
@@ -82,7 +82,7 @@ function getColumns(onDelete: (segment: Segment) => void) {
         </TableNumberCell>
       ),
     }),
-    column.accessor("updatedAt", {
+    COLUMN.accessor("updatedAt", {
       header: "Updated",
       meta: { width: TABLE_TIME_WIDTH, priority: "low" },
       cell: ({ row }) => <TableTimeCell linked date={row.original.updatedAt} />,
@@ -137,6 +137,7 @@ function SegmentsPage() {
   return (
     <WorkspacePage
       title="Segments"
+      count={SEGMENTS_TABLE.formatCountLabel(search, segments)}
       description="Save filters to choose who receives a broadcast."
       actions={
         <Button

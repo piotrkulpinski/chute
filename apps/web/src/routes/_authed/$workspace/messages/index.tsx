@@ -22,10 +22,10 @@ import {
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Message>()
+const COLUMN = createDataTableColumnHelper<Message>()
 
-const COLUMNS = column.columns([
-  column.accessor("to", {
+const COLUMNS = COLUMN.columns([
+  COLUMN.accessor("to", {
     header: "Recipient",
     cell: ({ row: { original: message } }) => (
       <TableIdentityCell
@@ -34,7 +34,7 @@ const COLUMNS = column.columns([
       />
     ),
   }),
-  column.accessor("status", {
+  COLUMN.accessor("status", {
     header: "Status",
     meta: { width: "8.5rem" },
     cell: ({ row }) => (
@@ -43,17 +43,17 @@ const COLUMNS = column.columns([
       </TableBadgeCell>
     ),
   }),
-  column.accessor("stream", {
+  COLUMN.accessor("stream", {
     header: "Stream",
     meta: { width: "8rem", priority: "low" },
     cell: ({ row }) => <TableCell>{MESSAGE_STREAMS[row.original.stream]}</TableCell>,
   }),
-  column.accessor("templateKey", {
+  COLUMN.accessor("templateKey", {
     header: "Template",
     meta: { width: "10rem", priority: "lowest" },
     cell: ({ row }) => <TableCell>{row.original.templateKey ?? "–"}</TableCell>,
   }),
-  column.accessor("createdAt", {
+  COLUMN.accessor("createdAt", {
     header: "Created",
     meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
     cell: ({ row }) => <TableTimeCell linked date={row.original.createdAt} />,
@@ -89,6 +89,7 @@ function MessagesPage() {
   return (
     <WorkspacePage
       title="Messages"
+      count={MESSAGES_TABLE.formatCountLabel(search, messages)}
       description="Every email this workspace sent or tried to send, newest first."
     >
       <RouterPagedDataTable

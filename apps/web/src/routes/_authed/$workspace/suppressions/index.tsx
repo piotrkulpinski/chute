@@ -22,15 +22,15 @@ import {
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Suppression>()
+const COLUMN = createDataTableColumnHelper<Suppression>()
 
 function getColumns(onRemove: (suppression: Suppression) => void) {
-  return column.columns([
-    column.accessor("email", {
+  return COLUMN.columns([
+    COLUMN.accessor("email", {
       header: "Address",
       cell: ({ row }) => <TableCell className="font-medium">{row.original.email}</TableCell>,
     }),
-    column.accessor("reason", {
+    COLUMN.accessor("reason", {
       header: "Reason",
       meta: { width: "10rem" },
       cell: ({ row }) => (
@@ -41,7 +41,7 @@ function getColumns(onRemove: (suppression: Suppression) => void) {
         </TableBadgeCell>
       ),
     }),
-    column.accessor("workspaceId", {
+    COLUMN.accessor("workspaceId", {
       header: "Applies to",
       meta: { width: "10rem", priority: "medium" },
       cell: ({ row }) => (
@@ -50,12 +50,12 @@ function getColumns(onRemove: (suppression: Suppression) => void) {
         </TableCell>
       ),
     }),
-    column.accessor("createdAt", {
+    COLUMN.accessor("createdAt", {
       header: "Suppressed",
       meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
       cell: ({ row }) => <TableTimeCell date={row.original.createdAt} />,
     }),
-    column.display({
+    COLUMN.display({
       id: "remove",
       header: () => <span className="sr-only">Actions</span>,
       meta: { width: "7rem", align: "end" },
@@ -102,6 +102,7 @@ function SuppressionsPage() {
   return (
     <WorkspacePage
       title="Suppressions"
+      count={SUPPRESSIONS_TABLE.formatCountLabel(search, suppressions)}
       description="Addresses this workspace never sends to. A hard bounce applies to every workspace."
     >
       <RouterPagedDataTable
