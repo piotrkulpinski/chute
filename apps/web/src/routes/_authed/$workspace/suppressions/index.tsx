@@ -99,12 +99,8 @@ function SuppressionsPage() {
   useWorkspaceTitle("Suppressions")
 
   const suppressions = useQuery(suppressionsQuery(workspace.id, search))
-  const count = useUngroupedTableCountLabel({
-    table: SUPPRESSIONS_TABLE,
-    search,
-    query: suppressions,
-    scope: [Route.id, workspace.id],
-  })
+  const tableProps = { table: SUPPRESSIONS_TABLE, search, query: suppressions }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
 
   return (
     <WorkspacePage
@@ -115,9 +111,7 @@ function SuppressionsPage() {
       <RouterPagedDataTable
         aria-label="Suppressed addresses"
         columns={columns}
-        table={SUPPRESSIONS_TABLE}
-        search={search}
-        query={suppressions}
+        {...tableProps}
         getRowId={suppression => suppression.id}
         format={value => formatNumber(value)}
         empty={{

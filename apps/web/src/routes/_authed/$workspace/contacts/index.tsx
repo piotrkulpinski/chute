@@ -116,12 +116,8 @@ function ContactsPage() {
   useWorkspaceTitle("Contacts")
 
   const contacts = useQuery(contactsQuery(workspace.id, search))
-  const count = useUngroupedTableCountLabel({
-    table: CONTACTS_TABLE,
-    search,
-    query: contacts,
-    scope: [Route.id, workspace.id],
-  })
+  const tableProps = { table: CONTACTS_TABLE, search, query: contacts }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
 
   return (
     <WorkspacePage
@@ -138,9 +134,7 @@ function ContactsPage() {
       <RouterPagedDataTable
         aria-label="Contacts"
         columns={COLUMNS}
-        table={CONTACTS_TABLE}
-        search={search}
-        query={contacts}
+        {...tableProps}
         getRowId={contact => contact.id}
         getRowHref={contact =>
           router.buildLocation({

@@ -85,12 +85,8 @@ function BroadcastsPage() {
   useWorkspaceTitle("Broadcasts")
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
-  const count = useUngroupedTableCountLabel({
-    table: BROADCASTS_TABLE,
-    search,
-    query: broadcasts,
-    scope: [Route.id, workspace.id],
-  })
+  const tableProps = { table: BROADCASTS_TABLE, search, query: broadcasts }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
 
   return (
     <WorkspacePage
@@ -109,9 +105,7 @@ function BroadcastsPage() {
       <RouterPagedDataTable
         aria-label="Broadcasts"
         columns={COLUMNS}
-        table={BROADCASTS_TABLE}
-        search={search}
-        query={broadcasts}
+        {...tableProps}
         toolbar={context => <BroadcastsToolbar {...context} />}
         getRowId={broadcast => broadcast.id}
         getRowHref={broadcast =>

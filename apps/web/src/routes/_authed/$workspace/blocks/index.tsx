@@ -114,12 +114,8 @@ function BlocksPage() {
   useWorkspaceTitle("Blocks")
 
   const blocks = useQuery(blocksQuery(search))
-  const count = useUngroupedTableCountLabel({
-    table: BLOCKS_TABLE,
-    search,
-    query: blocks,
-    scope: [Route.id],
-  })
+  const tableProps = { table: BLOCKS_TABLE, search, query: blocks }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id] })
   const remove = useMutation(
     orpc.blocks.remove.mutationOptions({
       onSuccess: async () => {
@@ -140,9 +136,7 @@ function BlocksPage() {
       <RouterPagedDataTable
         aria-label="Blocked and allowed addresses and domains"
         columns={columns}
-        table={BLOCKS_TABLE}
-        search={search}
-        query={blocks}
+        {...tableProps}
         getRowId={block => block.id}
         format={value => formatNumber(value)}
         empty={{

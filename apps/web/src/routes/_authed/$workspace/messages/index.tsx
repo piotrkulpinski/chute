@@ -86,12 +86,8 @@ function MessagesPage() {
   useWorkspaceTitle("Messages")
 
   const messages = useQuery(messagesQuery(workspace.id, search, now))
-  const count = useUngroupedTableCountLabel({
-    table: MESSAGES_TABLE,
-    search,
-    query: messages,
-    scope: [Route.id, workspace.id],
-  })
+  const tableProps = { table: MESSAGES_TABLE, search, query: messages }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
 
   return (
     <WorkspacePage
@@ -102,9 +98,7 @@ function MessagesPage() {
       <RouterPagedDataTable
         aria-label="Messages"
         columns={COLUMNS}
-        table={MESSAGES_TABLE}
-        search={search}
-        query={messages}
+        {...tableProps}
         getRowId={message => message.id}
         getRowHref={message =>
           router.buildLocation({

@@ -121,12 +121,8 @@ function SegmentsPage() {
   const queryClient = useQueryClient()
   const workspace = useWorkspace()
   const segments = useQuery(segmentsQuery(workspace.id, search))
-  const count = useUngroupedTableCountLabel({
-    table: SEGMENTS_TABLE,
-    search,
-    query: segments,
-    scope: [Route.id, workspace.id],
-  })
+  const tableProps = { table: SEGMENTS_TABLE, search, query: segments }
+  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
   const [deleting, setDeleting] = useState<Segment | null>(null)
   const columns = useMemo(() => getColumns(setDeleting), [])
   useWorkspaceTitle("Segments")
@@ -158,9 +154,7 @@ function SegmentsPage() {
       <RouterPagedDataTable
         aria-label="Segments"
         columns={columns}
-        table={SEGMENTS_TABLE}
-        search={search}
-        query={segments}
+        {...tableProps}
         getRowId={segment => segment.id}
         getRowHref={segment =>
           router.buildLocation({
