@@ -8,10 +8,7 @@ import {
 import { z } from "zod"
 
 interface UngroupedTableCountOptions extends UseDataTableCountLabelOptions {
-  query: Pick<
-    UseQueryResult<{ total: number }>,
-    "data" | "dataUpdatedAt" | "isFetching" | "isPlaceholderData"
-  >
+  query: Pick<UseQueryResult<{ total: number }>, "data" | "dataUpdatedAt" | "isPlaceholderData">
 }
 
 const PER_PAGE = 50
@@ -44,13 +41,12 @@ export function getPageInput(state: DataTableState) {
 
 /** Use only when the total covers every match across all pages, independent of the view. */
 export function useUngroupedTableCountLabel({
-  query: { data, dataUpdatedAt, isFetching, isPlaceholderData },
+  query: { data, dataUpdatedAt, isPlaceholderData },
   ...options
 }: UngroupedTableCountOptions) {
   const query = {
     data: data && { total: data.total, counts: { all: data.total } },
     dataUpdatedAt,
-    isFetching,
     isPlaceholderData,
   }
   return useDataTableCountLabel({ ...options, query })
