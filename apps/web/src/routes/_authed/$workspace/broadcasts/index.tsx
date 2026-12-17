@@ -4,6 +4,7 @@ import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { PlusIcon } from "@underpin/ui/icons"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
@@ -20,7 +21,6 @@ import {
   broadcastsSearchSchema,
   formatSendTime,
 } from "~/lib/broadcasts"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { BroadcastsIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
@@ -86,7 +86,11 @@ function BroadcastsPage() {
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
   const tableProps = { table: BROADCASTS_TABLE, search, query: broadcasts }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage

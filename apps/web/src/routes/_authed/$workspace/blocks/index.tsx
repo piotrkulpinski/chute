@@ -4,6 +4,7 @@ import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -23,7 +24,6 @@ import {
   blocksSearchSchema,
   invalidateBlocks,
 } from "~/lib/blocks"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { BlocksIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
@@ -115,7 +115,11 @@ function BlocksPage() {
 
   const blocks = useQuery(blocksQuery(search))
   const tableProps = { table: BLOCKS_TABLE, search, query: blocks }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id],
+    getCount: data => data.total,
+  })
   const remove = useMutation(
     orpc.blocks.remove.mutationOptions({
       onSuccess: async () => {

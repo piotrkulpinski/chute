@@ -8,6 +8,7 @@ import { createDataTableActionsColumn, DataTableRowLink } from "@underpin/ui/dat
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { ActionsMenu, MenuItem } from "@underpin/ui/menu"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { Skeleton } from "@underpin/ui/skeleton"
 import { TableCell, TableIdentityCell, TableNumberCell } from "@underpin/ui/table"
@@ -20,7 +21,6 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { TableSearch } from "~/components/table-search"
 import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { SegmentsIcon } from "~/lib/icons"
 import {
   formatConditionCount,
@@ -122,7 +122,11 @@ function SegmentsPage() {
   const workspace = useWorkspace()
   const segments = useQuery(segmentsQuery(workspace.id, search))
   const tableProps = { table: SEGMENTS_TABLE, search, query: segments }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
   const [deleting, setDeleting] = useState<Segment | null>(null)
   const columns = useMemo(() => getColumns(setDeleting), [])
   useWorkspaceTitle("Segments")

@@ -1,15 +1,6 @@
-import type { UseQueryResult } from "@tanstack/react-query"
 import { createDataTableSearch, type DataTableSearchOptions } from "@underpin/ui/data-table-search"
 import type { DataTableState } from "@underpin/ui/data-table-state"
-import {
-  useDataTableCountLabel,
-  type UseDataTableCountLabelOptions,
-} from "@underpin/ui/paged-data-table"
 import { z } from "zod"
-
-interface UngroupedTableCountOptions extends UseDataTableCountLabelOptions {
-  query: Pick<UseQueryResult<{ total: number }>, "data" | "dataUpdatedAt" | "isPlaceholderData">
-}
 
 const PER_PAGE = 50
 
@@ -37,17 +28,4 @@ export function createPagedTableSearch(
 
 export function getPageInput(state: DataTableState) {
   return { page: state.page ?? 1, perPage: state.perPage ?? PER_PAGE }
-}
-
-/** Use only when the total covers every match across all pages, independent of the view. */
-export function useUngroupedTableCountLabel({
-  query: { data, dataUpdatedAt, isPlaceholderData },
-  ...options
-}: UngroupedTableCountOptions) {
-  const query = {
-    data: data && { total: data.total, counts: { all: data.total } },
-    dataUpdatedAt,
-    isPlaceholderData,
-  }
-  return useDataTableCountLabel({ ...options, query })
 }

@@ -3,6 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -11,7 +12,6 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { RemoveSuppressionDialog } from "~/components/suppressions/remove-suppression-dialog"
 import { SuppressionsToolbar } from "~/components/suppressions/suppressions-toolbar"
 import { TableTimeCell } from "~/components/table-time-cell"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { SuppressionsIcon } from "~/lib/icons"
 import {
   SUPPRESSION_REASONS,
@@ -100,7 +100,11 @@ function SuppressionsPage() {
 
   const suppressions = useQuery(suppressionsQuery(workspace.id, search))
   const tableProps = { table: SUPPRESSIONS_TABLE, search, query: suppressions }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage

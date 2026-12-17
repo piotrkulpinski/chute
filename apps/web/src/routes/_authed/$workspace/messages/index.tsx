@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -10,7 +11,6 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessagesToolbar } from "~/components/messages/messages-toolbar"
 import { TableTimeCell } from "~/components/table-time-cell"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { MessagesIcon } from "~/lib/icons"
 import { formatRecipient } from "~/lib/mailboxes"
 import {
@@ -87,7 +87,11 @@ function MessagesPage() {
 
   const messages = useQuery(messagesQuery(workspace.id, search, now))
   const tableProps = { table: MESSAGES_TABLE, search, query: messages }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage

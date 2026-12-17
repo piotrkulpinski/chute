@@ -3,6 +3,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -23,7 +24,6 @@ import {
   formatContactName,
   getExportInput,
 } from "~/lib/contacts"
-import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { downloadText } from "~/lib/download"
 import { ContactsIcon, DownloadIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
@@ -117,7 +117,11 @@ function ContactsPage() {
 
   const contacts = useQuery(contactsQuery(workspace.id, search))
   const tableProps = { table: CONTACTS_TABLE, search, query: contacts }
-  const count = useUngroupedTableCountLabel({ ...tableProps, scope: [Route.id, workspace.id] })
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage
