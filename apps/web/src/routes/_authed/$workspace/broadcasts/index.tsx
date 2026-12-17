@@ -20,6 +20,7 @@ import {
   broadcastsSearchSchema,
   formatSendTime,
 } from "~/lib/broadcasts"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { BroadcastsIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
@@ -84,11 +85,17 @@ function BroadcastsPage() {
   useWorkspaceTitle("Broadcasts")
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
+  const count = useUngroupedTableCountLabel({
+    table: BROADCASTS_TABLE,
+    search,
+    query: broadcasts,
+    scope: [Route.id, workspace.id],
+  })
 
   return (
     <WorkspacePage
       title="Broadcasts"
-      count={BROADCASTS_TABLE.formatCountLabel(search, broadcasts)}
+      count={count}
       description="Newsletters to a topic's subscribers. Each one sends only after a person approves it."
       actions={
         <Button

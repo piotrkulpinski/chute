@@ -23,6 +23,7 @@ import {
   blocksSearchSchema,
   invalidateBlocks,
 } from "~/lib/blocks"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { BlocksIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
 import { toastError } from "~/lib/toast"
@@ -113,6 +114,12 @@ function BlocksPage() {
   useWorkspaceTitle("Blocks")
 
   const blocks = useQuery(blocksQuery(search))
+  const count = useUngroupedTableCountLabel({
+    table: BLOCKS_TABLE,
+    search,
+    query: blocks,
+    scope: [Route.id],
+  })
   const remove = useMutation(
     orpc.blocks.remove.mutationOptions({
       onSuccess: async () => {
@@ -126,7 +133,7 @@ function BlocksPage() {
   return (
     <WorkspacePage
       title="Blocks"
-      count={BLOCKS_TABLE.formatCountLabel(search, blocks)}
+      count={count}
       description="Addresses and domains no workspace sends to, and ones the disposable domain check lets through."
       actions={<NewBlockButton />}
     >

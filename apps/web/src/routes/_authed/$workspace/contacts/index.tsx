@@ -23,6 +23,7 @@ import {
   formatContactName,
   getExportInput,
 } from "~/lib/contacts"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { downloadText } from "~/lib/download"
 import { ContactsIcon, DownloadIcon } from "~/lib/icons"
 import { TABLE_TIME_WIDTH } from "~/lib/table-time"
@@ -115,11 +116,17 @@ function ContactsPage() {
   useWorkspaceTitle("Contacts")
 
   const contacts = useQuery(contactsQuery(workspace.id, search))
+  const count = useUngroupedTableCountLabel({
+    table: CONTACTS_TABLE,
+    search,
+    query: contacts,
+    scope: [Route.id, workspace.id],
+  })
 
   return (
     <WorkspacePage
       title="Contacts"
-      count={CONTACTS_TABLE.formatCountLabel(search, contacts)}
+      count={count}
       description="The people this workspace sends to, newest first."
       actions={
         <>

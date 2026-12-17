@@ -11,6 +11,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { RemoveSuppressionDialog } from "~/components/suppressions/remove-suppression-dialog"
 import { SuppressionsToolbar } from "~/components/suppressions/suppressions-toolbar"
 import { TableTimeCell } from "~/components/table-time-cell"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { SuppressionsIcon } from "~/lib/icons"
 import {
   SUPPRESSION_REASONS,
@@ -98,11 +99,17 @@ function SuppressionsPage() {
   useWorkspaceTitle("Suppressions")
 
   const suppressions = useQuery(suppressionsQuery(workspace.id, search))
+  const count = useUngroupedTableCountLabel({
+    table: SUPPRESSIONS_TABLE,
+    search,
+    query: suppressions,
+    scope: [Route.id, workspace.id],
+  })
 
   return (
     <WorkspacePage
       title="Suppressions"
-      count={SUPPRESSIONS_TABLE.formatCountLabel(search, suppressions)}
+      count={count}
       description="Addresses this workspace never sends to. A hard bounce applies to every workspace."
     >
       <RouterPagedDataTable

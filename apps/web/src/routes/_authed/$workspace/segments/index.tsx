@@ -20,6 +20,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { TableSearch } from "~/components/table-search"
 import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { SegmentsIcon } from "~/lib/icons"
 import {
   formatConditionCount,
@@ -120,6 +121,12 @@ function SegmentsPage() {
   const queryClient = useQueryClient()
   const workspace = useWorkspace()
   const segments = useQuery(segmentsQuery(workspace.id, search))
+  const count = useUngroupedTableCountLabel({
+    table: SEGMENTS_TABLE,
+    search,
+    query: segments,
+    scope: [Route.id, workspace.id],
+  })
   const [deleting, setDeleting] = useState<Segment | null>(null)
   const columns = useMemo(() => getColumns(setDeleting), [])
   useWorkspaceTitle("Segments")
@@ -137,7 +144,7 @@ function SegmentsPage() {
   return (
     <WorkspacePage
       title="Segments"
-      count={SEGMENTS_TABLE.formatCountLabel(search, segments)}
+      count={count}
       description="Save filters to choose who receives a broadcast."
       actions={
         <Button

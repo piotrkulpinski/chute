@@ -10,6 +10,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessagesToolbar } from "~/components/messages/messages-toolbar"
 import { TableTimeCell } from "~/components/table-time-cell"
+import { useUngroupedTableCountLabel } from "~/lib/data-tables"
 import { MessagesIcon } from "~/lib/icons"
 import { formatRecipient } from "~/lib/mailboxes"
 import {
@@ -85,11 +86,17 @@ function MessagesPage() {
   useWorkspaceTitle("Messages")
 
   const messages = useQuery(messagesQuery(workspace.id, search, now))
+  const count = useUngroupedTableCountLabel({
+    table: MESSAGES_TABLE,
+    search,
+    query: messages,
+    scope: [Route.id, workspace.id],
+  })
 
   return (
     <WorkspacePage
       title="Messages"
-      count={MESSAGES_TABLE.formatCountLabel(search, messages)}
+      count={count}
       description="Every email this workspace sent or tried to send, newest first."
     >
       <RouterPagedDataTable
