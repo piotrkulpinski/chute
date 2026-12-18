@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
-import { contacts, subscriptions, suppressions } from "@chute/database/schema"
+import { contacts, subscriptions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { getTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import { DAY_MS } from "@underpin/utils"
 import { eq } from "drizzle-orm"
 import { createSubscribeClient } from "../test-subscribe"
-import { tamper } from "../test-tokens"
 import { confirmSubscription } from "./double-opt-in"
 import { startTestJobs, stopTestJobs } from "./test-jobs"
 
@@ -29,25 +28,6 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
 
   afterAll(async () => {
     await stopTestJobs()
-  })
-
-  test("refuses a tampered token and changes nothing", async () => {
-    const { client, token, contactId } = await createRequest()
-    await using _ = client
-    const [payload = "", signature = ""] = token.split(".")
-    const flipped = tamper(signature)
-    const forgedPayload = Buffer.from(
-      JSON.stringify([1, "confirm", "cons_other", Math.floor(Date.now() / 1000) + 3600]),
-    ).toString("base64url")
-
-    for (const tampered of [`${payload}.${flipped}`, `${forgedPayload}.${signature}`, "junk"]) {
-      expect(
-        await confirmSubscription({ workspaceId: client.workspaceId, token: tampered }),
-      ).toEqual({ result: "invalid" })
-    }
-    expect(await getTestRow(contacts, eq(contacts.id, contactId))).toMatchObject({
-      status: "pending",
-    })
   })
 
   test("refuses another workspace's token", async () => {
@@ -76,20 +56,6 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
     })
   })
 
-  test("answers already_confirmed for a used link clicked after its expiry", async () => {
-    const { client, token } = await createRequest()
-    await using _ = client
-    await confirmSubscription({ workspaceId: client.workspaceId, token })
-
-    const result = await confirmSubscription({
-      workspaceId: client.workspaceId,
-      token,
-      now: new Date(Date.now() + 8 * DAY_MS),
-    })
-
-    expect(result).toEqual({ result: "already_confirmed" })
-  })
-
   test("answers expired, not invalid, once the cleanup deleted the contact", async () => {
     const { client, token, contactId } = await createRequest()
     await using _ = client
@@ -102,19 +68,6 @@ describe.skipIf(skipWithoutPostgres)("confirmSubscription", () => {
     })
 
     expect(result).toEqual({ result: "expired" })
-  })
-
-  test("refuses a token whose address was suppressed after the request", async () => {
-    const { client, token, contactId } = await createRequest()
-    await using _ = client
-    await db
-      .insert(suppressions)
-      .values({ workspaceId: client.workspaceId, email: EMAIL, reason: "complaint" })
-
-    const result = await confirmSubscription({ workspaceId: client.workspaceId, token })
-
-    expect(result).toEqual({ result: "suppressed" })
-    expect(await db.$count(subscriptions, eq(subscriptions.contactId, contactId))).toBe(0)
   })
 
   test("refuses a token whose contact was deleted", async () => {

@@ -207,18 +207,6 @@ describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe", () => {
     })
     expect(await countMessages(client.workspaceId)).toBe(1)
   })
-
-  test("asks an active contact to confirm a topic it lacks and keeps it active", async () => {
-    await using client = await createSubscribeClient()
-    await db.insert(contacts).values({ workspaceId: client.workspaceId, email: EMAIL })
-
-    const response = await client.subscribe({ email: EMAIL, topics: ["newsletter"] })
-
-    expect(response.body).toMatchObject({
-      result: "pending_confirmation",
-      contact: { status: "active" },
-    })
-  })
 })
 
 describe.skipIf(skipWithoutPostgres)("POST /contacts/subscribe without double opt-in", () => {

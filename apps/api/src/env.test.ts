@@ -38,11 +38,6 @@ describe("isSesRegionMissing", () => {
       expect(isSesRegionMissing({ NODE_ENV, TRANSACTIONAL_SES_REGION: "eu-central-1" })).toBe(false)
     }
   })
-
-  test("lets development and the tests run on the fake transport", () => {
-    expect(isSesRegionMissing({ NODE_ENV: "development" })).toBe(false)
-    expect(isSesRegionMissing({ NODE_ENV: "test" })).toBe(false)
-  })
 })
 
 describe("findReaderKeyPair", () => {

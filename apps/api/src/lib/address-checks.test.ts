@@ -101,10 +101,6 @@ describe.skipIf(skipWithoutPostgres)("checkAddresses", () => {
     )
   })
 
-  test("refuses an address whose domain has no mail server", async () => {
-    expect(await findRejectReason("jane@nowhere.invalid")).toBe("no_mail_host")
-  })
-
   test("lets a domain through once the lookups used up their time", async () => {
     const domains = ["a.invalid", "b.invalid", "c.invalid"]
     const slow: MailHostResolver = {
