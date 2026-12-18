@@ -4,6 +4,7 @@ import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { PlusIcon } from "@underpin/ui/icons"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
@@ -84,11 +85,17 @@ function BroadcastsPage() {
   useWorkspaceTitle("Broadcasts")
 
   const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
+  const tableProps = { table: BROADCASTS_TABLE, search, query: broadcasts }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage
       title="Broadcasts"
-      count={BROADCASTS_TABLE.formatCountLabel(search, broadcasts)}
+      count={count}
       description="Newsletters to a topic's subscribers. Each one sends only after a person approves it."
       actions={
         <Button
@@ -102,9 +109,7 @@ function BroadcastsPage() {
       <RouterPagedDataTable
         aria-label="Broadcasts"
         columns={COLUMNS}
-        table={BROADCASTS_TABLE}
-        search={search}
-        query={broadcasts}
+        {...tableProps}
         toolbar={context => <BroadcastsToolbar {...context} />}
         getRowId={broadcast => broadcast.id}
         getRowHref={broadcast =>

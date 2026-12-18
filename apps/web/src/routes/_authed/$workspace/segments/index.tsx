@@ -8,6 +8,7 @@ import { createDataTableActionsColumn, DataTableRowLink } from "@underpin/ui/dat
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
 import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { ActionsMenu, MenuItem } from "@underpin/ui/menu"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { Skeleton } from "@underpin/ui/skeleton"
 import { TableCell, TableIdentityCell, TableNumberCell } from "@underpin/ui/table"
@@ -120,6 +121,12 @@ function SegmentsPage() {
   const queryClient = useQueryClient()
   const workspace = useWorkspace()
   const segments = useQuery(segmentsQuery(workspace.id, search))
+  const tableProps = { table: SEGMENTS_TABLE, search, query: segments }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
   const [deleting, setDeleting] = useState<Segment | null>(null)
   const columns = useMemo(() => getColumns(setDeleting), [])
   useWorkspaceTitle("Segments")
@@ -137,7 +144,7 @@ function SegmentsPage() {
   return (
     <WorkspacePage
       title="Segments"
-      count={SEGMENTS_TABLE.formatCountLabel(search, segments)}
+      count={count}
       description="Save filters to choose who receives a broadcast."
       actions={
         <Button
@@ -151,9 +158,7 @@ function SegmentsPage() {
       <RouterPagedDataTable
         aria-label="Segments"
         columns={columns}
-        table={SEGMENTS_TABLE}
-        search={search}
-        query={segments}
+        {...tableProps}
         getRowId={segment => segment.id}
         getRowHref={segment =>
           router.buildLocation({

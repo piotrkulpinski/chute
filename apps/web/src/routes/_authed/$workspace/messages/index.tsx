@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -85,19 +86,23 @@ function MessagesPage() {
   useWorkspaceTitle("Messages")
 
   const messages = useQuery(messagesQuery(workspace.id, search, now))
+  const tableProps = { table: MESSAGES_TABLE, search, query: messages }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage
       title="Messages"
-      count={MESSAGES_TABLE.formatCountLabel(search, messages)}
+      count={count}
       description="Every email this workspace sent or tried to send, newest first."
     >
       <RouterPagedDataTable
         aria-label="Messages"
         columns={COLUMNS}
-        table={MESSAGES_TABLE}
-        search={search}
-        query={messages}
+        {...tableProps}
         getRowId={message => message.id}
         getRowHref={message =>
           router.buildLocation({
