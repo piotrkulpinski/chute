@@ -129,7 +129,7 @@ function createHtmlRenderer(theme: BroadcastTheme, trackLink?: TrackLink): Rende
       return `<${tag} style="${formatStyle(style)}">\n${body}</${tag}>\n`
     },
     listitem(item: Tokens.ListItem) {
-      return `<li style="margin:0 0 6px">${this.parser.parse(item.tokens, Boolean(item.loose))}</li>\n`
+      return `<li style="margin:0 0 6px">${this.parser.parse(item.tokens, item.loose)}</li>\n`
     },
     blockquote({ tokens }) {
       const style = {

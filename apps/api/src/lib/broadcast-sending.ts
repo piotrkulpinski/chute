@@ -21,9 +21,9 @@ import { getUnsubscribeHeaders, getUnsubscribeUrl } from "./unsubscribe-links"
  * writing anything or calling SES.
  */
 
-export type SendWorkspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>>>
+type SendWorkspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>>>
 
-export type SendBroadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
+type SendBroadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
 
 interface BroadcastSend {
   topic: { id: string; defaultSubscribed: boolean }
@@ -34,7 +34,7 @@ interface BroadcastSend {
   plan: BroadcastRecipientPlan
 }
 
-export interface DryRunResult {
+interface DryRunResult {
   issues: string[]
   audience: number
   previous: number
@@ -163,7 +163,7 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   return { ...copy, links: tracker.links }
 }
 
-export type StartOutcome = "started" | "paused" | "not_due"
+type StartOutcome = "started" | "paused" | "not_due"
 
 /**
  * Starts a due broadcast: freezes its recipients, one queued message each, with its copy rendered

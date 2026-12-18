@@ -1,8 +1,4 @@
-import {
-  SEGMENT_NAME_MAX_LENGTH,
-  type SegmentFilter,
-  type SegmentIssue,
-} from "@chute/core/segments"
+import { SEGMENT_NAME_MAX_LENGTH, type SegmentIssue } from "@chute/core/segments"
 import { ORPCError } from "@orpc/client"
 import { useSelector } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -61,7 +57,7 @@ function findTreePath(path: unknown[]) {
   const keys = path.map(key =>
     typeof key === "object" && key !== null && "key" in key ? key.key : key,
   )
-  if (keys.every(key => typeof key === "number")) return keys as number[]
+  if (keys.every(key => typeof key === "number")) return keys
   if (keys[0] !== "filter") return
 
   return keys.flatMap((key, index) => {
@@ -198,7 +194,7 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
 
   const hasChanges = useSelector(form.store, state => !state.isDefaultValue)
   useUnsavedChanges({ when: hasChanges })
-  const filter = useSelector(form.store, state => state.values.filter as SegmentFilter)
+  const filter = useSelector(form.store, state => state.values.filter)
   const limit = useSelector(form.store, state => state.values.limit)
   const input = useMemo(
     () => ({ workspace: workspace.id, filter, limit: limit ?? undefined }),
@@ -248,7 +244,7 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
           <form.AppField name="filter">
             {field => (
               <SegmentBuilder
-                value={field.state.value as SegmentFilter}
+                value={field.state.value}
                 properties={properties.data ?? []}
                 topics={topics.data ?? []}
                 issues={issues}

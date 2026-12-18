@@ -153,7 +153,7 @@ export async function startTwoFactorSetup(password: string) {
   if (error) throw new Error(error.message ?? "Couldn’t start the setup. Try again.")
   if (!("totpURI" in data) || !data.totpURI) throw new Error("Couldn’t start the setup. Try again.")
 
-  return { totpUri: data.totpURI, backupCodes: data.backupCodes ?? [] }
+  return { totpUri: data.totpURI, backupCodes: data.backupCodes }
 }
 
 /**

@@ -56,7 +56,7 @@ interface ConsentTarget {
  * request that is gone, and a contact deleted or given another address since. `suppressed`
  * means the address was suppressed after the request, so nothing changed.
  */
-export type ConfirmSubscriptionResult =
+type ConfirmSubscriptionResult =
   | { result: "confirmed"; contactId: string; topicKeys: string[] }
   | { result: "already_confirmed" | "expired" | "invalid" | "suppressed" }
 
@@ -64,7 +64,7 @@ export type ConfirmSubscriptionResult =
  * What a check of a confirmation link found. `pending`: the button would confirm the request for
  * `email`. Every other result is what confirming would answer.
  */
-export type ConfirmLinkCheck =
+type ConfirmLinkCheck =
   | { result: "pending"; email: string }
   | Exclude<ConfirmSubscriptionResult, { result: "confirmed" }>
 

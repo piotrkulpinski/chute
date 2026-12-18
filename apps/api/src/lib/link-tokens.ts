@@ -19,25 +19,25 @@ import { fromUnix, toUnix } from "@underpin/utils"
  *   copy carried.
  */
 
-export interface ConfirmTarget {
+interface ConfirmTarget {
   consentId: string
   expiresAt: Date
 }
 
-export interface UnsubscribeTarget {
+interface UnsubscribeTarget {
   contactId: string
   topicId: string
 }
 
-export interface PreferencesTarget {
+interface PreferencesTarget {
   contactId: string
 }
 
-export interface WebVersionTarget {
+interface WebVersionTarget {
   broadcastId: string
 }
 
-export interface ClickTarget {
+interface ClickTarget {
   messageId: string
   linkIndex: number
 }

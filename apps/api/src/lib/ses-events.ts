@@ -138,7 +138,7 @@ function getEventInput(
   const { mail } = event
   const base = {
     mail: getMailInput(mail),
-    payload: payload as ParsedSesEvent["payload"],
+    payload,
   }
 
   switch (event.type) {

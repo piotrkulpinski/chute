@@ -62,9 +62,9 @@ const COPY_FIELD_HEADERS: Partial<Record<string, ImportField>> = {
 export const PROPERTY_TARGET_PREFIX = "properties."
 
 /** What a CSV column maps to: a contact field, `properties.<name>`, or `skip`. */
-export type ContactImportMapping = Record<string, string>
+type ContactImportMapping = Record<string, string>
 
-export interface ImportedContact {
+interface ImportedContact {
   /** The row's number in the file, the header being row 1. */
   row: number
   email: string
@@ -77,7 +77,7 @@ export interface ImportedContact {
   subscribedAt?: Date
 }
 
-export interface ImportRejection {
+interface ImportRejection {
   row: number
   email?: string
   errors: string[]

@@ -31,7 +31,7 @@ interface CopyRejection {
   reason: RejectReason
 }
 
-export interface CopyResult {
+interface CopyResult {
   /** New contacts, subscribed to the topics. */
   created: number
   /** Unsubscribed addresses, opted out of the topics, whether new or stored. */

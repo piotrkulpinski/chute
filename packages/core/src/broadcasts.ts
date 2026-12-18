@@ -38,7 +38,7 @@ export type BroadcastSegment =
   | { kind: "tool"; name: string; url: string; description?: string; logoUrl?: string }
 
 /** A line of a body that looks like a block but is not a valid one. Lines count from 1. */
-export interface BroadcastBodyIssue {
+interface BroadcastBodyIssue {
   line: number
   message: string
 }
