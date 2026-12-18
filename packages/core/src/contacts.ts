@@ -62,9 +62,9 @@ const COPY_FIELD_HEADERS: Partial<Record<string, ImportField>> = {
 export const PROPERTY_TARGET_PREFIX = "properties."
 
 /** What a CSV column maps to: a contact field, `properties.<name>`, or `skip`. */
-export type ContactImportMapping = Record<string, string>
+type ContactImportMapping = Record<string, string>
 
-export interface ImportedContact {
+interface ImportedContact {
   /** The row's number in the file, the header being row 1. */
   row: number
   email: string
@@ -77,10 +77,24 @@ export interface ImportedContact {
   subscribedAt?: Date
 }
 
-export interface ImportRejection {
+interface ImportRejection {
   row: number
   email?: string
   errors: string[]
+}
+
+export interface CopiedContact extends ImportedContact {
+  status: CopyStatus
+}
+
+interface ExportedContact {
+  email: string
+  firstName: string | null
+  lastName: string | null
+  status: string
+  source: string | null
+  properties: ContactProperties
+  createdAt: Date
 }
 
 /**
@@ -253,10 +267,6 @@ export function readContactImport(
   return { contacts, rejected }
 }
 
-export interface CopiedContact extends ImportedContact {
-  status: CopyStatus
-}
-
 /**
  * The rows of a copy, one per address, in the order each address first appears. A row without a
  * status counts as `subscribed`. When a list names an address twice, the strictest status wins
@@ -285,16 +295,6 @@ export function mergeCopiedContacts(contacts: readonly ImportedContact[]) {
   }
 
   return [...byEmail.values()]
-}
-
-interface ExportedContact {
-  email: string
-  firstName: string | null
-  lastName: string | null
-  status: string
-  source: string | null
-  properties: ContactProperties
-  createdAt: Date
 }
 
 /**

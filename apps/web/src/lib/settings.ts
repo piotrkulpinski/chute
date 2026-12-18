@@ -2,7 +2,7 @@ import type { IconComponent } from "@underpin/ui/icon"
 import { KeyIcon, SettingsIcon } from "@underpin/ui/icons"
 import { ContactsIcon, SendingIcon, TopicsIcon } from "~/lib/icons"
 
-export interface SettingsSection {
+interface SettingsSection {
   id: string
   label: string
   description: string

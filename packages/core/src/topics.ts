@@ -9,7 +9,7 @@ export type TopicKind = "marketing" | "notification"
 type SubscriptionStatus = "subscribed" | "unsubscribed"
 
 /** The parts of a topic, a subscription row and a contact that decide whether a send goes out. */
-export interface SubscriptionState {
+interface SubscriptionState {
   /** The topic's default for a contact without a row. */
   defaultSubscribed: boolean
   /** The contact's row for the topic. Undefined when it has none. */

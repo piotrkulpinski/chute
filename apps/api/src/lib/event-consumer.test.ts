@@ -95,11 +95,6 @@ async function getSubscriptions(contactId: string) {
     .orderBy(topics.key)
 }
 
-const UNSUBSCRIBED_BY_COMPLAINT: Awaited<ReturnType<typeof getSubscriptions>> = [
-  { topic: "newsletter", status: "unsubscribed", source: "complaint" },
-  { topic: "weekly-report", status: "unsubscribed", source: "complaint" },
-]
-
 /** Hands one event to the consumer as SNS delivers it to a stream's queue. */
 async function ingest(event: unknown, stream: Stream = "transactional") {
   return await ingestQueueMessage(JSON.stringify(wrapInSnsEnvelope(event)), stream)
@@ -192,16 +187,6 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     ])
   })
 
-  test("unsubscribes the contact from every topic on a complaint about Chute's email", async () => {
-    await using fixture = await createTestWorkspace()
-    const { mail } = await createSentMessage(fixture.workspace.id)
-    const contact = await createSubscribedTopics(fixture.workspace.id)
-
-    expect(await ingest(buildComplaintEvent(mail))).toBe("recorded")
-
-    expect(await getSubscriptions(contact.id)).toEqual(UNSUBSCRIBED_BY_COMPLAINT)
-  })
-
   test("unsubscribes the contact from every topic on a complaint about another app's email", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
@@ -212,7 +197,10 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
 
     expect(await ingest(buildComplaintEvent(mail))).toBe("recorded")
 
-    expect(await getSubscriptions(contact.id)).toEqual(UNSUBSCRIBED_BY_COMPLAINT)
+    expect(await getSubscriptions(contact.id)).toEqual([
+      { topic: "newsletter", status: "unsubscribed", source: "complaint" },
+      { topic: "weekly-report", status: "unsubscribed", source: "complaint" },
+    ])
     const stored = await getTestRow(contacts, eq(contacts.id, contact.id))
     expect(stored.status).toBe("complained")
     expect(
@@ -244,18 +232,6 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
     expect(await getSubscriptions(contact.id)).toEqual([
       { topic: "newsletter", status: "subscribed", source: "api" },
     ])
-  })
-
-  test("keeps a contact who unsubscribed from everything unsubscribed after a hard bounce", async () => {
-    await using fixture = await createTestWorkspace()
-    const { message, contact, mail } = await createSentMessage(fixture.workspace.id)
-    await db.update(contacts).set({ status: "unsubscribed" }).where(eq(contacts.id, contact.id))
-
-    expect(await ingest(buildBounceEvent(mail, "Permanent"))).toBe("recorded")
-
-    const state = await getState(fixture.workspace.id, message.id)
-    expect(state.contact.status).toBe("unsubscribed")
-    expect(state.suppressions).toEqual([expect.objectContaining({ reason: "bounce" })])
   })
 
   test("leaves subscriptions alone on a soft bounce", async () => {

@@ -4,7 +4,6 @@ import {
   type AlertSender,
   createSlackSender,
   createTelegramSender,
-  escapeSlackText,
   getAlertSenders,
   sendAlert,
 } from "./alerts"
@@ -50,12 +49,6 @@ describe("createSlackSender", () => {
     })
 
     expect(await findRejection(sender.send("Hello"))).toBe("Slack answered 404")
-  })
-})
-
-describe("escapeSlackText", () => {
-  test("leaves plain text alone", () => {
-    expect(escapeSlackText("Bounce rate 2.4%")).toBe("Bounce rate 2.4%")
   })
 })
 

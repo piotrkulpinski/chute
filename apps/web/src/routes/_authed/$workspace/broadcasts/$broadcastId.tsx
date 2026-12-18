@@ -104,7 +104,7 @@ function BroadcastPage() {
               tone="danger"
               isPending={cancel.isPending}
               onConfirm={() => cancel.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onError={toastError}
             />
           )}
           {isSending && (
@@ -115,7 +115,7 @@ function BroadcastPage() {
               action="Pause broadcast"
               isPending={pause.isPending}
               onConfirm={() => pause.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onError={toastError}
             />
           )}
           {isPaused && (
@@ -126,7 +126,7 @@ function BroadcastPage() {
               action="Resume broadcast"
               isPending={resume.isPending}
               onConfirm={() => resume.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onError={toastError}
             />
           )}
           <TestSendButton workspace={workspace.id} broadcastId={broadcast.id} />

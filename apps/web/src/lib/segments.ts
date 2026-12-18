@@ -38,7 +38,7 @@ export const SORT_OPTIONS = {
   "lastClickedAt:asc": "Earliest clicks first",
 } as const
 
-export type SortOption = keyof typeof SORT_OPTIONS
+type SortOption = keyof typeof SORT_OPTIONS
 
 export const SEGMENTS_TABLE = createPagedTableSearch()
 

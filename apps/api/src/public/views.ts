@@ -13,7 +13,7 @@ export interface PageWorkspace {
   branding: unknown
 }
 
-export interface PreferenceTopic {
+interface PreferenceTopic {
   id: string
   name: string
   description: string | null

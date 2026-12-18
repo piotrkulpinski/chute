@@ -123,7 +123,7 @@ export const contactsSearchSchema = CONTACTS_TABLE.schema.extend({
   where: z.array(conditionSchema).max(20).optional().catch(undefined),
 })
 
-export type ContactsSearch = z.infer<typeof contactsSearchSchema>
+type ContactsSearch = z.infer<typeof contactsSearchSchema>
 
 function getFilterInput(workspace: string, search: ContactsSearch) {
   return {

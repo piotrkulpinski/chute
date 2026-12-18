@@ -13,7 +13,7 @@ export type MessageDetail = AppOutputs["messages"]["get"]
 
 export type MessageStatus = Message["status"]
 
-export type MessageStream = Message["stream"]
+type MessageStream = Message["stream"]
 
 type MessageEvent = MessageDetail["events"][number]
 

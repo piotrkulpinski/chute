@@ -51,16 +51,13 @@ describe("isWorkspaceSlug", () => {
 })
 
 describe("formatWorkspaceSlug", () => {
-  test("lowercases a name", () => {
-    expect(formatWorkspaceSlug("Acme")).toBe("acme")
-  })
-
-  test("joins words with hyphens and drops punctuation", () => {
-    expect(formatWorkspaceSlug("  Dev Suite, Inc.  ")).toBe("dev-suite-inc")
-  })
-
-  test("transliterates accented letters", () => {
-    expect(formatWorkspaceSlug("Café Zürich")).toBe("cafe-zuerich")
+  test.each([
+    ["Acme", "acme"],
+    ["  Dev Suite, Inc.  ", "dev-suite-inc"],
+    ["Café Zürich", "cafe-zuerich"],
+    ["!!!", ""],
+  ])("formats %p as %p", (name, slug) => {
+    expect(formatWorkspaceSlug(name)).toBe(slug)
   })
 
   test("cuts a long name to 48 characters without a trailing hyphen", () => {
@@ -68,10 +65,6 @@ describe("formatWorkspaceSlug", () => {
 
     expect(slug).toBe("a".repeat(47))
     expect(isWorkspaceSlug(slug)).toBe(true)
-  })
-
-  test("returns an empty string for a name without letters or digits", () => {
-    expect(formatWorkspaceSlug("!!!")).toBe("")
   })
 })
 

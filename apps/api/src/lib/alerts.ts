@@ -45,7 +45,7 @@ async function postJson(fetch: Fetch, channel: string, url: string, body: object
  * Escapes the three characters Slack reads as markup, so a workspace name such as
  * `<!channel>` reaches the channel as text rather than as a mention or a link.
  */
-export function escapeSlackText(text: string) {
+function escapeSlackText(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 

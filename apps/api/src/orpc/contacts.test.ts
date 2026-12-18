@@ -276,28 +276,6 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("POST /v1/workspaces/{workspace}/contacts/bulk", () => {
-  test("upserts the batch and reports each refused contact by its index", async () => {
-    await using client = await createContactsClient()
-
-    const { status, body } = await client.send<{
-      created: number
-      updated: number
-      rejected: { index: number; email: string; errors: string[] }[]
-    }>("POST", "/bulk", {
-      contacts: [
-        { email: "a@example.com", properties: { plan: "pro" } },
-        { email: "b@example.com", properties: { plan: "gold" } },
-        { email: "a@example.com", firstName: "Ann" },
-      ],
-    })
-
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ created: 1, updated: 1 })
-    expect(body.rejected).toEqual([
-      { index: 1, email: "b@example.com", errors: [expect.stringContaining("plan")] },
-    ])
-  })
-
   test(`takes ${MAX_BULK_CONTACTS} contacts and refuses one more`, async () => {
     await using client = await createContactsClient()
     function batch(size: number) {

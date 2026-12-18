@@ -213,6 +213,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
 
     const contact = await getTestRow(contacts, eq(contacts.workspaceId, fixture.workspace.id))
     expect(contact).toMatchObject({ email: "reader@example.com", status: "active", source: "send" })
+    expect(message.status).toBe("queued")
     expect(queuedCount).toBe(1)
     const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored.contactId).toBe(contact.id)
@@ -262,16 +263,6 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
 
     expect(message).toMatchObject({ status: "queued", skipReason: null })
-    expect(queuedCount).toBe(1)
-  })
-
-  test("sends a default-on topic to an address without a contact", async () => {
-    await using fixture = await createTestWorkspace()
-    const topic = await createWeeklyReportTopic(fixture.workspace.id)
-
-    const { message, queuedCount } = await sendWithTopic(fixture.workspace.id, topic)
-
-    expect(message.status).toBe("queued")
     expect(queuedCount).toBe(1)
   })
 

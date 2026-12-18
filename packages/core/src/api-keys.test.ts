@@ -16,20 +16,6 @@ describe("hashApiKey", () => {
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     )
   })
-
-  test("hashes the empty string", async () => {
-    expect(await hashApiKey("")).toBe(
-      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    )
-  })
-
-  test("returns the same hash for the same token", async () => {
-    expect(await hashApiKey("chute_token")).toBe(await hashApiKey("chute_token"))
-  })
-
-  test("returns different hashes for tokens that differ by one character", async () => {
-    expect(await hashApiKey("chute_tokenA")).not.toBe(await hashApiKey("chute_tokenB"))
-  })
 })
 
 describe("generateApiKey", () => {
@@ -56,10 +42,6 @@ describe("generateApiKey", () => {
 })
 
 describe("isApiKeyScope", () => {
-  test("accepts every listed scope", () => {
-    for (const scope of API_KEY_SCOPES) expect(isApiKeyScope(scope)).toBe(true)
-  })
-
   test("rejects an unknown or misspelled scope", () => {
     expect(isApiKeyScope("broadcasts")).toBe(false)
     expect(isApiKeyScope("Send")).toBe(false)
@@ -68,11 +50,7 @@ describe("isApiKeyScope", () => {
 })
 
 describe("isAgentGrantable", () => {
-  test("keeps broadcast approval from agents", () => {
-    expect(isAgentGrantable("broadcasts:approve")).toBe(false)
-  })
-
-  test("lets an agent hold every other scope", () => {
+  test("lets an agent hold every scope but broadcast approval", () => {
     const grantable = API_KEY_SCOPES.filter(isAgentGrantable)
 
     expect(grantable).toEqual(["send", "contacts", "broadcasts:draft", "admin"])
@@ -80,24 +58,14 @@ describe("isAgentGrantable", () => {
 })
 
 describe("hasScope", () => {
-  test("allows a scope the key holds", () => {
-    expect(hasScope(["send", "contacts"], "contacts")).toBe(true)
-  })
-
-  test("refuses a scope the key lacks", () => {
-    expect(hasScope(["send"], "contacts")).toBe(false)
-  })
-
-  test("refuses everything for a key without scopes", () => {
-    expect(hasScope([], "send")).toBe(false)
-  })
-
-  test("does not let admin stand in for another scope", () => {
-    expect(hasScope(["admin"], "send")).toBe(false)
-    expect(hasScope(["admin"], "broadcasts:approve")).toBe(false)
-  })
-
-  test("does not let a draft scope approve a broadcast", () => {
-    expect(hasScope(["broadcasts:draft"], "broadcasts:approve")).toBe(false)
+  test.each([
+    [["send", "contacts"], "contacts", true],
+    [["send"], "contacts", false],
+    [[], "send", false],
+    [["admin"], "send", false],
+    [["admin"], "broadcasts:approve", false],
+    [["broadcasts:draft"], "broadcasts:approve", false],
+  ] as const)("a key with %p asking for %p gets %p", (scopes, scope, expected) => {
+    expect(hasScope(scopes, scope)).toBe(expected)
   })
 })

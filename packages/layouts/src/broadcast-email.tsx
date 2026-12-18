@@ -48,7 +48,7 @@ const BROADCAST_LAYOUTS = {
   openalternative: { Layout: OpenAlternativeLayout, getTheme: getOpenAlternativeTheme },
 } satisfies Record<string, BroadcastLayout>
 
-export type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
+type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
 
 export const BROADCAST_LAYOUT_KEYS = Object.keys(BROADCAST_LAYOUTS) as BroadcastLayoutKey[]
 
