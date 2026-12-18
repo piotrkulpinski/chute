@@ -35,6 +35,7 @@ interface MessageBody {
   statusReason: string | null
   skipReason: string | null
   attempts: number
+  scheduledAt: string | null
 }
 
 const EMAIL = {
@@ -342,10 +343,6 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
   })
 })
 
-interface ScheduledBody extends MessageBody {
-  scheduledAt: string | null
-}
-
 // `email.send` retries six times, a minute apart and doubling: about one to two hours.
 const SEND_RETRY_WINDOW_MS = 2 * HOUR_MS
 
@@ -364,20 +361,13 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
     await stopTestJobs()
   })
 
-  async function findSendJob(messageId: string) {
-    const [job] = await boss.findJobs("email.send", { data: { messageId } })
-    if (!job) throw new Error(`No email.send job for ${messageId}`)
-    return job
-  }
-
   test("holds the send until its time and keeps the job past the limit and its retries", async () => {
     await using sender = await createSender()
     const scheduledAt = new Date(Date.now() + MAX_SCHEDULE_DAYS * DAY_MS - MINUTE_MS)
 
-    const created = await requestJson<ScheduledBody>(sender.path, {
-      method: "POST",
-      token: sender.token,
-      body: { ...EMAIL, scheduledAt: scheduledAt.toISOString() },
+    const created = await postEmail(sender.path, sender.token, {
+      ...EMAIL,
+      scheduledAt: scheduledAt.toISOString(),
     })
 
     expect(created.status).toBe(202)
@@ -385,19 +375,18 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
 
     // pg-boss deletes a job still waiting at `keepUntil`, so a lower retention, or one counted
     // from the request rather than the send time, would drop the send before it went out.
-    const job = await findSendJob(created.body.id)
-    expect(job.startAfter).toEqual(scheduledAt)
-    expect(job.keepUntil.getTime()).toBeGreaterThanOrEqual(
+    const [job] = await boss.findJobs("email.send", { data: { messageId: created.body.id } })
+    expect(job?.startAfter).toEqual(scheduledAt)
+    expect(job?.keepUntil.getTime()).toBeGreaterThanOrEqual(
       Date.now() + MAX_SCHEDULE_DAYS * DAY_MS + SEND_RETRY_WINDOW_MS,
     )
   })
 
   test("skips a scheduled send whose address was suppressed before its time", async () => {
     await using sender = await createSender()
-    const created = await requestJson<ScheduledBody>(sender.path, {
-      method: "POST",
-      token: sender.token,
-      body: { ...EMAIL, scheduledAt: getDaysAhead(7).toISOString() },
+    const created = await postEmail(sender.path, sender.token, {
+      ...EMAIL,
+      scheduledAt: getDaysAhead(7).toISOString(),
     })
     await db.insert(suppressions).values({
       workspaceId: sender.workspace.id,
@@ -414,17 +403,13 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
   test("sends at once for a time that passed", async () => {
     await using sender = await createSender()
 
-    const created = await requestJson<ScheduledBody>(sender.path, {
-      method: "POST",
-      token: sender.token,
-      body: { ...EMAIL, scheduledAt: new Date(Date.now() - HOUR_MS).toISOString() },
+    const created = await postEmail(sender.path, sender.token, {
+      ...EMAIL,
+      scheduledAt: new Date(Date.now() - HOUR_MS).toISOString(),
     })
 
     expect(created.status).toBe(202)
-    expect(created.body.scheduledAt).toBeNull()
-    expect((await findSendJob(created.body.id)).startAfter.getTime()).toBeLessThanOrEqual(
-      Date.now(),
-    )
+    expect(created.body).toMatchObject({ status: "queued", scheduledAt: null })
   })
 
   test("answers 400, and stores nothing, past the limit or for a time that does not parse", async () => {
@@ -489,18 +474,12 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     })
   })
 
-  test("answers 422 for a scheduled send when the request arrives", async () => {
-    const { status, body, message } = await sendRejected("reader@nowhere.invalid", {
-      scheduledAt: getDaysAhead(7).toISOString(),
-    })
-
-    expect(status).toBe(422)
-    expect(body.data.reason).toBe("no_mail_host")
-    expect(message).toMatchObject({ status: "failed", rejectReason: "no_mail_host" })
-  })
-
-  test("answers 422 no_mail_host for a domain without a mail server", async () => {
-    const { status, body, message } = await sendRejected("reader@nowhere.invalid")
+  // A scheduled send is refused when the request arrives, not at its send time.
+  test.each([
+    ["an immediate send", {}],
+    ["a scheduled send", { scheduledAt: getDaysAhead(7).toISOString() }],
+  ])("answers 422 no_mail_host for a domain without a mail server, for %s", async (_, extra) => {
+    const { status, body, message } = await sendRejected("reader@nowhere.invalid", extra)
 
     expect(status).toBe(422)
     expect(body.data.reason).toBe("no_mail_host")

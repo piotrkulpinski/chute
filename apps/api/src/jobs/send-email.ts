@@ -217,9 +217,8 @@ const sendEmailJob = defineJob(
 
 /**
  * Queues the send of a stored message, inside the transaction that stored it. A scheduled send
- * waits for `startAfter`. pg-boss deletes a job still waiting at its retention, counted from
- * `startAfter` (14 days by default), and `emails.test.ts` fails when a send scheduled at
- * `MAX_SCHEDULE_DAYS` would be deleted before it and its retries run.
+ * waits for `startAfter`. pg-boss counts a job's retention from it, so the job outlives the wait
+ * (`emails.test.ts` checks this).
  */
 export async function enqueueSendEmail(
   transaction: Transaction,

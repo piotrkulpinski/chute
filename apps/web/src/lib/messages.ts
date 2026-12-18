@@ -28,7 +28,6 @@ const MESSAGE_STATUSES = {
   skipped: { label: "Skipped", tone: "warning" },
 } as const satisfies Record<MessageStatus, ToneLabel>
 
-/** The badge a message shows: a queued message waiting for its `scheduledAt` reads "Scheduled". */
 export function getMessageStatusLabel({
   status,
   scheduledAt,

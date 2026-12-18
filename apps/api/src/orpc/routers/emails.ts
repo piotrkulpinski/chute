@@ -31,8 +31,6 @@ type SenderWorkspace = Pick<
 
 const sendProcedure = authedProcedure.meta({ scope: "send" })
 
-const MAX_SCHEDULE_MS = MAX_SCHEDULE_DAYS * DAY_MS
-
 /**
  * The `From` a send goes out with. The workspace's sender, set by a person, is used as it is. A
  * `from` in the request must sit on that sender's domain or on a verified transactional domain of
@@ -134,7 +132,7 @@ const sendEmailInput = workspaceInput
     scheduledAt: z.coerce
       .date()
       .refine(
-        date => date.getTime() <= Date.now() + MAX_SCHEDULE_MS,
+        date => date.getTime() <= Date.now() + MAX_SCHEDULE_DAYS * DAY_MS,
         `Pick a \`scheduledAt\` at most ${MAX_SCHEDULE_DAYS} days ahead.`,
       )
       .optional()

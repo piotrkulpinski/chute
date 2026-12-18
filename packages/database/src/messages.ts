@@ -35,8 +35,7 @@ interface CreateTransactionalMessageOptions {
   scheduledAt?: Date
   /**
    * Queues the send inside the transaction that stores the message, so a message is never left
-   * queued without a job, and a job never points at a message that was rolled back. A scheduled
-   * send passes its time as `startAfter`.
+   * queued without a job, and a job never points at a message that was rolled back.
    */
   enqueue: (transaction: Transaction, messageId: string, startAfter?: Date) => Promise<unknown>
 }
