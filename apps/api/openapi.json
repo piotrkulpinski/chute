@@ -1478,7 +1478,7 @@
       "post": {
         "operationId": "sendEmail",
         "summary": "Send a transactional email",
-        "description": "Stores the email and queues its send, then answers with the message before SES sees it. Read the outcome with `getEmail`. The recipient's address is checked first: one no mail server accepts, a domain without a mail server, a disposable email domain (checked only until the workspace delivered to the address once), or an address or domain blocked for every workspace answers 422 with the code `ADDRESS_REJECTED` and `data.reason` (`invalid_format`, `no_mail_host`, `disposable` or `blocked`). The email is stored `failed` with that `rejectReason`, its id in `data.messageId`, and never sent. Do not retry it: a repeat with the same `dedupeKey` answers the same 422. An address on the suppression list, or a contact not subscribed to the `topic` the body names, is stored as `skipped` with its `skipReason` and never sent. An unknown topic answers 400. A send with a `topic` carries `List-Unsubscribe` headers for one-click unsubscribe, and each `{{unsubscribe_url}}` in its bodies becomes the link to the recipient's unsubscribe page. It needs the workspace's public domain. Needs the `send` scope.",
+        "description": "Stores the email and queues its send, then answers with the message before SES sees it. Read the outcome with `getEmail`. The recipient's address is checked first: one no mail server accepts, a domain without a mail server, a disposable email domain (checked only until the workspace delivered to the address once), or an address or domain blocked for every workspace answers 422 with the code `ADDRESS_REJECTED` and `data.reason` (`invalid_format`, `no_mail_host`, `disposable` or `blocked`). The email is stored `failed` with that `rejectReason`, its id in `data.messageId`, and never sent. Do not retry it: a repeat with the same `dedupeKey` answers the same 422. An address on the suppression list, or a contact not subscribed to the `topic` the body names, is stored as `skipped` with its `skipReason` and never sent. An unknown topic answers 400. A send with a `topic` carries `List-Unsubscribe` headers for one-click unsubscribe, and each `{{unsubscribe_url}}` in its bodies becomes the link to the recipient's unsubscribe page. It needs the workspace's public domain. A `scheduledAt` ahead holds the email `queued` until then, and the message carries it. Every check above runs when the request arrives, and the suppression list, the blocks and the topic are checked again at the send time. Needs the `send` scope.",
         "parameters": [
           {
             "name": "workspace",
@@ -1543,6 +1543,12 @@
                     "type": "string",
                     "minLength": 1,
                     "description": "A topic key. The email is skipped unless the contact is subscribed to the topic. An address without a contact gets the topic's default, and a contact when it is sent."
+                  },
+                  "scheduledAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-native-type": "date",
+                    "description": "When to send, as an ISO 8601 date-time at most 30 days ahead. A time that passed sends at once."
                   }
                 },
                 "required": [
@@ -1694,6 +1700,19 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "scheduledAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When a scheduled send goes out. Null for a send queued at once."
+                    },
                     "sentAt": {
                       "anyOf": [
                         {
@@ -1736,6 +1755,7 @@
                     "rejectReason",
                     "sesMessageId",
                     "attempts",
+                    "scheduledAt",
                     "sentAt",
                     "createdAt",
                     "updatedAt",
@@ -1997,6 +2017,19 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "scheduledAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When a scheduled send goes out. Null for a send queued at once."
+                    },
                     "sentAt": {
                       "anyOf": [
                         {
@@ -2039,6 +2072,7 @@
                     "rejectReason",
                     "sesMessageId",
                     "attempts",
+                    "scheduledAt",
                     "sentAt",
                     "createdAt",
                     "updatedAt",
@@ -2325,6 +2359,19 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "scheduledAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "x-native-type": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When a scheduled send goes out. Null for a send queued at once."
+                          },
                           "sentAt": {
                             "anyOf": [
                               {
@@ -2367,6 +2414,7 @@
                           "rejectReason",
                           "sesMessageId",
                           "attempts",
+                          "scheduledAt",
                           "sentAt",
                           "createdAt",
                           "updatedAt",
@@ -2558,6 +2606,19 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "scheduledAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When a scheduled send goes out. Null for a send queued at once."
+                    },
                     "sentAt": {
                       "anyOf": [
                         {
@@ -2682,6 +2743,7 @@
                     "rejectReason",
                     "sesMessageId",
                     "attempts",
+                    "scheduledAt",
                     "sentAt",
                     "createdAt",
                     "updatedAt",
@@ -12541,6 +12603,19 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "scheduledAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "x-native-type": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When a scheduled send goes out. Null for a send queued at once."
+                          },
                           "sentAt": {
                             "anyOf": [
                               {
@@ -12583,6 +12658,7 @@
                           "rejectReason",
                           "sesMessageId",
                           "attempts",
+                          "scheduledAt",
                           "sentAt",
                           "createdAt",
                           "updatedAt",

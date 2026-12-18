@@ -599,6 +599,7 @@ export const messages = snakeCase.table(
     rejectReason: rejectReason(),
     sesMessageId: text(),
     attempts: integer().notNull().default(0),
+    scheduledAt: instant(),
     sentAt: instant(),
     ...buildTimestamps(),
     workspaceId: buildWorkspaceId(),

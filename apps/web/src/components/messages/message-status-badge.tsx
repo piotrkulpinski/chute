@@ -1,10 +1,10 @@
 import { StatusBadge } from "~/components/status-badge"
-import { MESSAGE_STATUSES, type MessageStatus } from "~/lib/messages"
+import { getMessageStatusLabel, type Message } from "~/lib/messages"
 
 interface MessageStatusBadgeProps {
-  status: MessageStatus
+  message: Pick<Message, "status" | "scheduledAt">
 }
 
-export function MessageStatusBadge({ status }: MessageStatusBadgeProps) {
-  return <StatusBadge {...MESSAGE_STATUSES[status]} />
+export function MessageStatusBadge({ message }: MessageStatusBadgeProps) {
+  return <StatusBadge {...getMessageStatusLabel(message)} />
 }

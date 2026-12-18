@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ffe01422-64d1-4717-98de-e4421eba0228",
+  "prevIds": ["4a4af0bc-34ff-4610-a93a-f1eb5f1b9240"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "messages", "scheduled_at"],
+      "writes": [
+        "s|col|public.messages.scheduled_at",
+        "n|col|public.messages.scheduled_at",
+        "e|col|public.messages.scheduled_at"
+      ],
+      "reads": ["n|tbl|public.messages", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "messages",
+        "name": "scheduled_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
