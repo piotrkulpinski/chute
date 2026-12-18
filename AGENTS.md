@@ -11,8 +11,8 @@ Chute is a self-hosted email platform for the maintainer's apps. It sends transa
 - **Nobody merges but the maintainer.**
 - **No production access**: no deploys, no AWS calls, no DNS or Cloudflare changes, no Dokploy writes, no production databases. SES is faked in tests and in local dev.
 - **No secret on disk.** Local env files hold only local Postgres URLs and generated dev values.
-- **Copy the patterns of the `highseat/highseat` monorepo**, where the `@underpin/*` packages live (its `AGENTS.md` files, `packages/database`, `apps/api`, `apps/web`, the tooling). Leave out what only that product needs: ClickHouse, Stripe, the tracker, the marketing site, OpenTelemetry exporters.
-- **A generic component `@underpin/ui` lacks** is built in `apps/web/src/components/upstream/`, with a comment naming its target in the library, and proposed as a draft PR to `highseat/highseat` touching only `packages/ui`. Never wait on that PR.
+- **Copy the patterns of the `highseat/highseat` monorepo** (its `AGENTS.md` files, `packages/database`, `apps/api`, `apps/web`, the tooling). Leave out what only that product needs: ClickHouse, Stripe, the tracker, the marketing site, OpenTelemetry exporters.
+- **A generic component `@underpin/ui` lacks** goes into `packages/ui` of `underpinhq/underpin` as its own PR. Chute installs `@underpin/ui` from npm and takes the component with a version bump after the release. To try it before then, link the build as Underpin's `AGENTS.md` describes.
 - **Shipped text** (README, docs, UI copy, commit messages, PR bodies) follows the `writing-style` skill. No em dashes anywhere, code comments included.
 
 ## Project structure
@@ -57,16 +57,12 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 ## Code style
 
-Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. The rules below are what a tool cannot see. When a file you touch breaks one, fix the file rather than matching it.
+Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. Everything else follows the `formatting` skill, with the additions below. When a file you touch breaks a rule, fix the file rather than matching it.
 
-- **Declarations**: `function` for anything with a name, an arrow only as an inline callback. Named exports only. The sole `export default`s are the tool configs (Vite, Drizzle Kit, Oxlint, Oxfmt, Knip, `underpin-checks`).
-- **Types**: `interface` for an object shape, `type` for unions, intersections and mapped types. `T[]`, never `Array<T>`. No `any`: take `unknown` and narrow. Props are an `interface` named `<Component>Props` right above the component.
-- **Names**: full words (`error`, `response`, `context`, `options`, `index`), never `err`, `res`, `ctx`. A module-level constant is `SCREAMING_SNAKE`. A function is `camelCase` with a verb: `get*` always returns a value, `find*` may return nothing, `is*` and `has*` return a boolean, `format*` returns a string, `parse*` turns a string into a value.
-- **Defaults**: `??`, not `||`, unless an empty string or zero must fall back too. Then write a one-line comment saying so above the disable.
-- **Returns**: early returns for guards. A function typed `| undefined` ends in a bare `return`. A fire-and-forget promise is `void promise`.
-- **Strings**: template literals, never `+`.
-- **File order**: imports, types, constants and helpers, exported functions. A helper sits above its first caller. A module doc comment goes after the imports.
-- **`process.env`**: only in an `env.ts` (per package, `@t3-oss/env-core` and Zod).
+- **Names**: a module-level constant is `SCREAMING_SNAKE`, `format*` returns a string, and props are an `interface` named `<Component>Props`.
+- **Defaults**: `||` stays where an empty string or zero must fall back too, with a one-line comment saying so above the lint disable.
+- **File order**: a helper sits above its first caller. A module doc comment goes after the imports.
+- **`process.env`**: only in a package's `env.ts`, built with `@t3-oss/env-core` and Zod.
 - **Tests**: beside their source as `<module>.test.ts`, run by `bun test`. A Postgres suite passes `skipWithoutPostgres` from `@chute/database/test-postgres`, which skips locally without a database and fails in CI.
 
 ## Verification checklist
@@ -87,7 +83,6 @@ Run these before calling any work done. CI runs the same set, with a Postgres se
 - Packages use relative imports. The `~` alias (`./src/`) exists only in `apps/web`.
 - **A rule two surfaces need lives in `@chute/core`**, one subpath per file, no root export. It imports no workspace package and no server code (`node:*`, `bun`), so the web app can read it. `oxlint.config.ts` enforces this.
 - **The product's name is written once**, in `packages/core/src/product.ts`.
-- A generic helper belongs upstream in `@underpin/utils`. Check it before writing one.
 
 ## Naming
 
