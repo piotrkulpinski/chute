@@ -57,9 +57,8 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 ## Code style
 
-Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. Everything else follows the `formatting` skill, with the exception and additions below. When a file you touch breaks a rule, fix the file rather than matching it.
+Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. Everything else follows the `formatting` skill, with the additions below. When a file you touch breaks a rule, fix the file rather than matching it.
 
-- **Guards**: a one-line guard stays unbraced (`if (!user) return`). The skill braces it, Chute does not.
 - **Names**: a module-level constant is `SCREAMING_SNAKE`, `format*` returns a string, and props are an `interface` named `<Component>Props`.
 - **Defaults**: `||` stays where an empty string or zero must fall back too, with a one-line comment saying so above the lint disable.
 - **File order**: a helper sits above its first caller. A module doc comment goes after the imports.
