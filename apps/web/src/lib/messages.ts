@@ -32,7 +32,7 @@ export function getMessageStatusLabel({
   status,
   scheduledAt,
 }: Pick<Message, "status" | "scheduledAt">): ToneLabel {
-  if (status === "queued" && scheduledAt !== null) return { label: "Scheduled", tone: "neutral" }
+  if (status === "queued" && scheduledAt !== null) return { label: "Scheduled", tone: "success" }
 
   return MESSAGE_STATUSES[status]
 }
