@@ -6,7 +6,6 @@ Vite and React SPA with TanStack Router (file-based). Screens are built from `@u
 
 - `src/routes/` holds the file-based routes. The router plugin writes `src/routeTree.gen.ts` whenever Vite runs; commit it with the route change, because type checks read it.
 - `src/components/<area>/` holds the components of one screen area. A component two areas share moves up to `src/components/`.
-- `src/components/upstream/` holds generic components `@underpin/ui` lacks. Each carries a comment naming its target in the library and is proposed as a draft PR to `highseat/highseat` touching only `packages/ui`. When the library ships it, the local copy goes.
 - `src/lib/` holds everything that is not a component. A component file exports components and types only.
 - Import inside the app through the `~/` alias, never a `../` path.
 
