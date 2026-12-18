@@ -136,10 +136,7 @@ function getEventInput(
   payload: Record<string, unknown>,
 ) {
   const { mail } = event
-  const base = {
-    mail: getMailInput(mail),
-    payload,
-  }
+  const base = { mail: getMailInput(mail), payload }
 
   switch (event.type) {
     case "Delivery":

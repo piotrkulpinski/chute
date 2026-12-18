@@ -95,11 +95,6 @@ async function getSubscriptions(contactId: string) {
     .orderBy(topics.key)
 }
 
-const UNSUBSCRIBED_BY_COMPLAINT: Awaited<ReturnType<typeof getSubscriptions>> = [
-  { topic: "newsletter", status: "unsubscribed", source: "complaint" },
-  { topic: "weekly-report", status: "unsubscribed", source: "complaint" },
-]
-
 /** Hands one event to the consumer as SNS delivers it to a stream's queue. */
 async function ingest(event: unknown, stream: Stream = "transactional") {
   return await ingestQueueMessage(JSON.stringify(wrapInSnsEnvelope(event)), stream)
@@ -202,7 +197,10 @@ describe.skipIf(skipWithoutPostgres)("ingestQueueMessage", () => {
 
     expect(await ingest(buildComplaintEvent(mail))).toBe("recorded")
 
-    expect(await getSubscriptions(contact.id)).toEqual(UNSUBSCRIBED_BY_COMPLAINT)
+    expect(await getSubscriptions(contact.id)).toEqual([
+      { topic: "newsletter", status: "unsubscribed", source: "complaint" },
+      { topic: "weekly-report", status: "unsubscribed", source: "complaint" },
+    ])
     const stored = await getTestRow(contacts, eq(contacts.id, contact.id))
     expect(stored.status).toBe("complained")
     expect(

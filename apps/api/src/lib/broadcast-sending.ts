@@ -163,8 +163,6 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   return { ...copy, links: tracker.links }
 }
 
-type StartOutcome = "started" | "paused" | "not_due"
-
 /**
  * Starts a due broadcast: freezes its recipients, one queued message each, with its copy rendered
  * once. A broadcast something stops (a segment deleted since approval, a sender removed) pauses
@@ -174,7 +172,7 @@ type StartOutcome = "started" | "paused" | "not_due"
 export async function startBroadcast(
   workspaceId: string,
   broadcastId: string,
-): Promise<StartOutcome> {
+): Promise<"started" | "paused" | "not_due"> {
   const [workspace, broadcast] = await Promise.all([
     findWorkspace(workspaceId),
     findBroadcast({ workspaceId, id: broadcastId }),

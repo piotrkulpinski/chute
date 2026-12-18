@@ -50,7 +50,7 @@ describe("isApiKeyScope", () => {
 })
 
 describe("isAgentGrantable", () => {
-  test("lets an agent hold every other scope", () => {
+  test("lets an agent hold every scope but broadcast approval", () => {
     const grantable = API_KEY_SCOPES.filter(isAgentGrantable)
 
     expect(grantable).toEqual(["send", "contacts", "broadcasts:draft", "admin"])

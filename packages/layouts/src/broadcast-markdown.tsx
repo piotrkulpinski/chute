@@ -1,4 +1,4 @@
-import { Marked, type RendererObject, type Tokens } from "marked"
+import { Marked, type RendererObject } from "marked"
 
 /**
  * The Markdown of a broadcast as email HTML with inline styles, and as plain text. Raw HTML in
@@ -128,7 +128,7 @@ function createHtmlRenderer(theme: BroadcastTheme, trackLink?: TrackLink): Rende
       const body = items.map(item => this.listitem(item)).join("")
       return `<${tag} style="${formatStyle(style)}">\n${body}</${tag}>\n`
     },
-    listitem(item: Tokens.ListItem) {
+    listitem(item) {
       return `<li style="margin:0 0 6px">${this.parser.parse(item.tokens, item.loose)}</li>\n`
     },
     blockquote({ tokens }) {

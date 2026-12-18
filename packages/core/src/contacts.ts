@@ -83,6 +83,20 @@ interface ImportRejection {
   errors: string[]
 }
 
+export interface CopiedContact extends ImportedContact {
+  status: CopyStatus
+}
+
+interface ExportedContact {
+  email: string
+  firstName: string | null
+  lastName: string | null
+  status: string
+  source: string | null
+  properties: ContactProperties
+  createdAt: Date
+}
+
 /**
  * The mapping an import uses when the caller sends none: a column named like a contact field
  * (`email`, `first_name`, `Last name`) or like a property's name maps to it, and every other
@@ -253,10 +267,6 @@ export function readContactImport(
   return { contacts, rejected }
 }
 
-export interface CopiedContact extends ImportedContact {
-  status: CopyStatus
-}
-
 /**
  * The rows of a copy, one per address, in the order each address first appears. A row without a
  * status counts as `subscribed`. When a list names an address twice, the strictest status wins
@@ -285,16 +295,6 @@ export function mergeCopiedContacts(contacts: readonly ImportedContact[]) {
   }
 
   return [...byEmail.values()]
-}
-
-interface ExportedContact {
-  email: string
-  firstName: string | null
-  lastName: string | null
-  status: string
-  source: string | null
-  properties: ContactProperties
-  createdAt: Date
 }
 
 /**
