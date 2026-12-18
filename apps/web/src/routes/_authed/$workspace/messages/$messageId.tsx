@@ -33,8 +33,14 @@ function MessagePage() {
   useWorkspaceTitle(message.subject)
 
   const facts: [string, ReactNode][] = [
-    ["Status", <MessageStatusBadge key="status" status={message.status} />],
+    ["Status", <MessageStatusBadge key="status" message={message} />],
     ["Reason", message.statusReason],
+    [
+      "Scheduled for",
+      message.scheduledAt && (
+        <RelativeTime key="scheduled" date={message.scheduledAt} reading="date" />
+      ),
+    ],
     ["Stream", MESSAGE_STREAMS[message.stream]],
     ["From", formatSender(message.from)],
     ["To", formatRecipient(message)],

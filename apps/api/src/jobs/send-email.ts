@@ -46,6 +46,9 @@ interface SendEmailJobOptions {
 
 const SEND_EMAIL_INPUT = z.object({ messageId: z.string() })
 
+/** How far ahead `POST /emails` may schedule a send. */
+export const MAX_SCHEDULE_DAYS = 30
+
 /**
  * How long a send waits for SES. Well under the queue's `expireInSeconds`, so a hung call ends
  * as a retryable refusal rather than a reclaimed job that skips the final failure hook.
@@ -212,7 +215,20 @@ const sendEmailJob = defineJob(
   }),
 )
 
-/** Queues the send of a stored message, inside the transaction that stored it. */
-export async function enqueueSendEmail(transaction: Transaction, messageId: string) {
-  return await enqueue(sendEmailJob, { messageId }, { db: fromDrizzle(transaction, sql) })
+/**
+ * Queues the send of a stored message, inside the transaction that stored it. A scheduled send
+ * waits for `startAfter`. pg-boss deletes a job still waiting at its retention, counted from
+ * `startAfter` (14 days by default), and `emails.test.ts` fails when a send scheduled at
+ * `MAX_SCHEDULE_DAYS` would be deleted before it and its retries run.
+ */
+export async function enqueueSendEmail(
+  transaction: Transaction,
+  messageId: string,
+  startAfter?: Date,
+) {
+  return await enqueue(
+    sendEmailJob,
+    { messageId },
+    { db: fromDrizzle(transaction, sql), startAfter },
+  )
 }

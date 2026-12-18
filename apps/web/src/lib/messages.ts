@@ -18,7 +18,7 @@ type MessageStream = Message["stream"]
 type MessageEvent = MessageDetail["events"][number]
 
 // Sending succeeds when SES accepts the message. Delivery is a separate event.
-export const MESSAGE_STATUSES = {
+const MESSAGE_STATUSES = {
   queued: { label: "Queued", tone: "neutral" },
   sent: { label: "Sent", tone: "success" },
   delivered: { label: "Delivered", tone: "success" },
@@ -27,6 +27,16 @@ export const MESSAGE_STATUSES = {
   failed: { label: "Failed", tone: "danger" },
   skipped: { label: "Skipped", tone: "warning" },
 } as const satisfies Record<MessageStatus, ToneLabel>
+
+/** The badge a message shows: a queued message waiting for its `scheduledAt` reads "Scheduled". */
+export function getMessageStatusLabel({
+  status,
+  scheduledAt,
+}: Pick<Message, "status" | "scheduledAt">): ToneLabel {
+  if (status === "queued" && scheduledAt !== null) return { label: "Scheduled", tone: "neutral" }
+
+  return MESSAGE_STATUSES[status]
+}
 
 export const MESSAGE_STREAMS = {
   transactional: "Transactional",

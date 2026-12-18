@@ -39,7 +39,7 @@ const COLUMNS = COLUMN.columns([
     meta: { width: "8.5rem" },
     cell: ({ row }) => (
       <TableBadgeCell>
-        <MessageStatusBadge status={row.original.status} />
+        <MessageStatusBadge message={row.original} />
       </TableBadgeCell>
     ),
   }),

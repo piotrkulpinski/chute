@@ -31,11 +31,14 @@ interface CreateTransactionalMessageOptions {
    * reason and never queued, so the refusal stays on record.
    */
   rejectReason?: RejectReason
+  /** When the send goes out. Left out, it goes out at once. */
+  scheduledAt?: Date
   /**
    * Queues the send inside the transaction that stores the message, so a message is never left
-   * queued without a job, and a job never points at a message that was rolled back.
+   * queued without a job, and a job never points at a message that was rolled back. A scheduled
+   * send passes its time as `startAfter`.
    */
-  enqueue: (transaction: Transaction, messageId: string) => Promise<unknown>
+  enqueue: (transaction: Transaction, messageId: string, startAfter?: Date) => Promise<unknown>
 }
 
 /** The template key of a broadcast's test copy, which tells it apart from a copy sent to a list. */
@@ -59,6 +62,7 @@ const MESSAGE_FIELDS = {
   rejectReason: true,
   sesMessageId: true,
   attempts: true,
+  scheduledAt: true,
   sentAt: true,
   createdAt: true,
   updatedAt: true,
@@ -260,7 +264,7 @@ async function storeMessage({
       const created = requireRow(
         await transaction.insert(messages).values(data).returning(MESSAGE_SELECT),
       )
-      if (isQueued) await enqueue(transaction, created.id)
+      if (isQueued) await enqueue(transaction, created.id, options.scheduledAt)
 
       return created
     })

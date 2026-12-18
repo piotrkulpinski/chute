@@ -599,6 +599,8 @@ export const messages = snakeCase.table(
     rejectReason: rejectReason(),
     sesMessageId: text(),
     attempts: integer().notNull().default(0),
+    // When the caller asked the send to go out. Null for a send queued at once.
+    scheduledAt: instant(),
     sentAt: instant(),
     ...buildTimestamps(),
     workspaceId: buildWorkspaceId(),

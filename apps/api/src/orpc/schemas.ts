@@ -212,6 +212,10 @@ export const messageOutput = z.object({
     ),
   sesMessageId: z.string().nullable(),
   attempts: z.number().int(),
+  scheduledAt: z
+    .date()
+    .nullable()
+    .describe("When a scheduled send goes out. Null for a send queued at once."),
   sentAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),

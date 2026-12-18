@@ -64,7 +64,7 @@ export function ContactMessages({ workspace, contact }: ContactMessagesProps) {
                     {message.subject}
                   </Link>
                 }
-                badges={<MessageStatusBadge status={message.status} />}
+                badges={<MessageStatusBadge message={message} />}
                 detail={
                   <time dateTime={message.createdAt.toISOString()} className="tabular-nums">
                     {formatDateTime(message.createdAt)}
