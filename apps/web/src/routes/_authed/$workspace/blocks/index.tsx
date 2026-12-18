@@ -4,6 +4,7 @@ import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -113,6 +114,12 @@ function BlocksPage() {
   useWorkspaceTitle("Blocks")
 
   const blocks = useQuery(blocksQuery(search))
+  const tableProps = { table: BLOCKS_TABLE, search, query: blocks }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id],
+    getCount: data => data.total,
+  })
   const remove = useMutation(
     orpc.blocks.remove.mutationOptions({
       onSuccess: async () => {
@@ -126,16 +133,14 @@ function BlocksPage() {
   return (
     <WorkspacePage
       title="Blocks"
-      count={BLOCKS_TABLE.formatCountLabel(search, blocks)}
+      count={count}
       description="Addresses and domains no workspace sends to, and ones the disposable domain check lets through."
       actions={<NewBlockButton />}
     >
       <RouterPagedDataTable
         aria-label="Blocked and allowed addresses and domains"
         columns={columns}
-        table={BLOCKS_TABLE}
-        search={search}
-        query={blocks}
+        {...tableProps}
         getRowId={block => block.id}
         format={value => formatNumber(value)}
         empty={{

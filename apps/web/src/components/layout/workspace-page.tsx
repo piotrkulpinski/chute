@@ -31,15 +31,8 @@ export function WorkspacePage({
       <SectionHeader>
         <SectionHeaderBody>
           {back && <SectionHeaderBack>{back}</SectionHeaderBack>}
-          <SectionHeaderTitle
-            className={count ? "flex flex-wrap items-center gap-x-2.5" : "truncate"}
-          >
+          <SectionHeaderTitle count={count} className={count ? undefined : "truncate"}>
             {title}
-            {count && (
-              <span className="translate-y-0.5 text-sm leading-4 text-ink-muted tabular-nums sm:border-s sm:border-edge sm:ps-2.5">
-                {count}
-              </span>
-            )}
           </SectionHeaderTitle>
           <SectionHeaderDescription className="max-w-120 wrap-anywhere">
             {description}

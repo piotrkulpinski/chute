@@ -3,6 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
 import { TableBadgeCell, TableCell } from "@underpin/ui/table"
 import { formatNumber } from "@underpin/utils"
@@ -98,19 +99,23 @@ function SuppressionsPage() {
   useWorkspaceTitle("Suppressions")
 
   const suppressions = useQuery(suppressionsQuery(workspace.id, search))
+  const tableProps = { table: SUPPRESSIONS_TABLE, search, query: suppressions }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
+  })
 
   return (
     <WorkspacePage
       title="Suppressions"
-      count={SUPPRESSIONS_TABLE.formatCountLabel(search, suppressions)}
+      count={count}
       description="Addresses this workspace never sends to. A hard bounce applies to every workspace."
     >
       <RouterPagedDataTable
         aria-label="Suppressed addresses"
         columns={columns}
-        table={SUPPRESSIONS_TABLE}
-        search={search}
-        query={suppressions}
+        {...tableProps}
         getRowId={suppression => suppression.id}
         format={value => formatNumber(value)}
         empty={{
