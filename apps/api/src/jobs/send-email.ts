@@ -46,7 +46,7 @@ interface SendEmailJobOptions {
 
 const SEND_EMAIL_INPUT = z.object({ messageId: z.string() })
 
-/** How far ahead `POST /emails` may schedule a send. */
+/** How far ahead `POST /emails/send` may schedule a send. */
 export const MAX_SCHEDULE_DAYS = 30
 
 /**

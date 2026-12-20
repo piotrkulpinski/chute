@@ -20,7 +20,7 @@ export interface MailHostResolver {
 
 /**
  * How long one lookup may take before it counts as `unknown`. An app's Chute transport waits 5
- * seconds for `POST /emails`, so the lookup ends well before that.
+ * seconds for `POST /emails/send`, so the lookup ends well before that.
  */
 export const MAIL_HOST_TIMEOUT_MS = 2 * SECOND_MS
 

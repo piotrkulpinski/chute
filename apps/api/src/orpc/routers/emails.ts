@@ -159,7 +159,7 @@ export const emailsRouter = {
   send: sendProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/emails",
+      path: "/workspaces/{workspace}/emails/send",
       successStatus: 202,
       operationId: "sendEmail",
       summary: "Send a transactional email",

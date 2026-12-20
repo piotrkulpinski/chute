@@ -79,7 +79,7 @@ A person does every step below, in order, by hand. An agent never does them: eac
 5. Add a Dokploy compose backup on the `postgres` service, to the R2 destination. Dokploy dumps the database with `pg_dump -Fc` on the schedule you set and keeps the number of dumps you choose. Then run the restore drill below once.
 6. Deploy, then check that the container turns healthy. Its healthcheck calls `/healthz`.
 
-A sending app joins `chute-internal` and calls `http://chute:3000/v1/workspaces/<workspace>/emails` with a key from its workspace. `@underpin/email` has a Chute transport for this.
+A sending app joins `chute-internal` and calls `http://chute:3000/v1/workspaces/<workspace>/emails/send` with a key from its workspace. `@underpin/email` has a Chute transport for this.
 
 ### Backups and the restore drill
 

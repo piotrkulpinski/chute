@@ -83,7 +83,7 @@ describe("the OpenAPI document", () => {
       "POST /workspaces/{workspace}/contacts/search searchContacts",
       "POST /workspaces/{workspace}/contacts/subscribe subscribeContact",
       "POST /workspaces/{workspace}/contacts/{contact}/preferences-url createContactPreferencesUrl",
-      "POST /workspaces/{workspace}/emails sendEmail",
+      "POST /workspaces/{workspace}/emails/send sendEmail",
       "POST /workspaces/{workspace}/segments createSegment",
       "POST /workspaces/{workspace}/segments/preview previewSegment",
       "POST /workspaces/{workspace}/suppressions createSuppression",

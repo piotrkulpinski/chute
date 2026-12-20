@@ -69,6 +69,7 @@ async function createSender(transactionalFrom: string | null = WORKSPACE_SENDER)
       token,
       workspace: fixture.workspace,
       path: `/v1/workspaces/${fixture.workspace.slug}/emails`,
+      sendPath: `/v1/workspaces/${fixture.workspace.slug}/emails/send`,
       [Symbol.asyncDispose]: fixture[Symbol.asyncDispose],
     }
   })
@@ -91,7 +92,7 @@ async function waitForSend(path: string, token: string) {
   throw new Error(`The message at ${path} was still queued after ${SEND_TIMEOUT_MS} ms`)
 }
 
-describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
+describe.skipIf(skipWithoutPostgres)("POST /emails/send", () => {
   beforeAll(async () => {
     await startTestJobs()
   })
@@ -105,7 +106,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     async () => {
       await using sender = await createSender()
 
-      const created = await postEmail(sender.path, sender.token, EMAIL)
+      const created = await postEmail(sender.sendPath, sender.token, EMAIL)
       const { id } = created.body
 
       expect(created.status).toBe(202)
@@ -126,8 +127,8 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
     const body = { ...EMAIL, dedupeKey: "reset-42" }
 
-    const first = await postEmail(sender.path, sender.token, body)
-    const second = await postEmail(sender.path, sender.token, { ...body, subject: "Changed" })
+    const first = await postEmail(sender.sendPath, sender.token, body)
+    const second = await postEmail(sender.sendPath, sender.token, { ...body, subject: "Changed" })
 
     expect(second.status).toBe(202)
     expect(second.body.id).toBe(first.body.id)
@@ -139,10 +140,10 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     const topic = await createWeeklyReportTopic(sender.workspace.id)
     const body = { ...EMAIL, topic: "weekly-report", dedupeKey: "report-7" }
 
-    const first = await postEmail(sender.path, sender.token, body)
+    const first = await postEmail(sender.sendPath, sender.token, body)
     await db.update(topics).set({ deletedAt: new Date() }).where(eq(topics.id, topic.id))
-    const retry = await postEmail(sender.path, sender.token, body)
-    const fresh = await postEmail(sender.path, sender.token, { ...body, dedupeKey: "report-8" })
+    const retry = await postEmail(sender.sendPath, sender.token, body)
+    const fresh = await postEmail(sender.sendPath, sender.token, { ...body, dedupeKey: "report-8" })
 
     expect(retry.status).toBe(202)
     expect(retry.body.id).toBe(first.body.id)
@@ -157,7 +158,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       reason: "complaint",
     })
 
-    const created = await postEmail(sender.path, sender.token, EMAIL)
+    const created = await postEmail(sender.sendPath, sender.token, EMAIL)
 
     expect(created.status).toBe(202)
     expect(created.body).toMatchObject({ status: "skipped", skipReason: "suppressed", attempts: 0 })
@@ -177,7 +178,10 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       source: "api",
     })
 
-    const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "weekly-report" })
+    const created = await postEmail(sender.sendPath, sender.token, {
+      ...EMAIL,
+      topic: "weekly-report",
+    })
 
     expect(created.status).toBe(202)
     expect(created.body).toMatchObject({
@@ -191,7 +195,10 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
     await createWeeklyReportTopic(sender.workspace.id)
 
-    const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "weekly-report" })
+    const created = await postEmail(sender.sendPath, sender.token, {
+      ...EMAIL,
+      topic: "weekly-report",
+    })
 
     expect(created.status).toBe(202)
     expect(created.body).toMatchObject({ status: "queued", skipReason: null })
@@ -207,7 +214,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       .insert(topics)
       .values({ workspaceId: sender.workspace.id, key: "news", name: "News", kind: "notification" })
 
-    const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "news" })
+    const created = await postEmail(sender.sendPath, sender.token, { ...EMAIL, topic: "news" })
 
     expect(created.status).toBe(400)
     expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
@@ -220,7 +227,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       { ...EMAIL, html: '<a href="{{unsubscribe_url}}">Unsubscribe</a>' },
       { ...EMAIL, text: "Unsubscribe: {{ unsubscribe_url }}" },
     ]) {
-      expect((await postEmail(sender.path, sender.token, body)).status).toBe(400)
+      expect((await postEmail(sender.sendPath, sender.token, body)).status).toBe(400)
     }
     expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
   })
@@ -232,7 +239,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       .insert(topics)
       .values({ workspaceId: other.workspace.id, key: "news", name: "News", kind: "marketing" })
 
-    const created = await postEmail(sender.path, sender.token, { ...EMAIL, topic: "news" })
+    const created = await postEmail(sender.sendPath, sender.token, { ...EMAIL, topic: "news" })
 
     expect(created.status).toBe(400)
     expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
@@ -242,7 +249,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
     const { from: _, ...withoutFrom } = EMAIL
 
-    const created = await postEmail(sender.path, sender.token, withoutFrom)
+    const created = await postEmail(sender.sendPath, sender.token, withoutFrom)
 
     expect(created.status).toBe(202)
     expect(created.body.from).toBe(WORKSPACE_SENDER)
@@ -252,7 +259,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender()
 
     for (const from of ["Bank <security@bank.example>", "Other <hello@sub.example.com>"]) {
-      const response = await requestApp(sender.path, {
+      const response = await requestApp(sender.sendPath, {
         method: "POST",
         token: sender.token,
         body: { ...EMAIL, from },
@@ -271,7 +278,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
       identityStatus: "success",
     })
 
-    const verified = await postEmail(sender.path, sender.token, {
+    const verified = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       from: "App <hello@mail.example.org>",
     })
@@ -283,7 +290,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     await using sender = await createSender(null)
     const { from: _, ...withoutFrom } = EMAIL
 
-    const response = await requestApp(sender.path, {
+    const response = await requestApp(sender.sendPath, {
       method: "POST",
       token: sender.token,
       body: withoutFrom,
@@ -306,7 +313,11 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     ]
 
     for (const body of invalid) {
-      const response = await requestApp(sender.path, { method: "POST", token: sender.token, body })
+      const response = await requestApp(sender.sendPath, {
+        method: "POST",
+        token: sender.token,
+        body,
+      })
       expect(response.status).toBe(400)
     }
     expect(await db.$count(messages, eq(messages.workspaceId, sender.workspace.id))).toBe(0)
@@ -315,11 +326,11 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
   test("accepts a large HTML body and answers 413 past the send limit", async () => {
     await using sender = await createSender()
 
-    const large = await postEmail(sender.path, sender.token, {
+    const large = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       html: `<p>${"x".repeat(512 * 1024)}</p>`,
     })
-    const oversized = await requestApp(sender.path, {
+    const oversized = await requestApp(sender.sendPath, {
       method: "POST",
       token: sender.token,
       body: { ...EMAIL, html: `<p>${"x".repeat(3 * 1024 * 1024)}</p>` },
@@ -329,11 +340,20 @@ describe.skipIf(skipWithoutPostgres)("POST /emails", () => {
     expect(oversized.status).toBe(413)
   })
 
+  test("still takes a send at `POST /emails`, where older `@underpin/email` versions post", async () => {
+    await using sender = await createSender()
+
+    const created = await postEmail(sender.path, sender.token, EMAIL)
+
+    expect(created.status).toBe(202)
+    expect(created.body).toMatchObject({ to: "reader@example.com", status: "queued" })
+  })
+
   test("answers 403 to a key without the send scope", async () => {
     await using fixture = await createTestWorkspace()
     const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
 
-    const response = await requestApp(`/v1/workspaces/${fixture.workspace.slug}/emails`, {
+    const response = await requestApp(`/v1/workspaces/${fixture.workspace.slug}/emails/send`, {
       method: "POST",
       token,
       body: EMAIL,
@@ -350,7 +370,7 @@ function getDaysAhead(days: number) {
   return new Date(Date.now() + days * DAY_MS)
 }
 
-describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
+describe.skipIf(skipWithoutPostgres)("POST /emails/send with scheduledAt", () => {
   let boss: PgBoss
 
   beforeAll(async () => {
@@ -365,7 +385,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
     await using sender = await createSender()
     const scheduledAt = new Date(Date.now() + MAX_SCHEDULE_DAYS * DAY_MS - MINUTE_MS)
 
-    const created = await postEmail(sender.path, sender.token, {
+    const created = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       scheduledAt: scheduledAt.toISOString(),
     })
@@ -384,7 +404,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
 
   test("skips a scheduled send whose address was suppressed before its time", async () => {
     await using sender = await createSender()
-    const created = await postEmail(sender.path, sender.token, {
+    const created = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       scheduledAt: getDaysAhead(7).toISOString(),
     })
@@ -403,7 +423,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
   test("sends at once for a time that passed", async () => {
     await using sender = await createSender()
 
-    const created = await postEmail(sender.path, sender.token, {
+    const created = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       scheduledAt: new Date(Date.now() - HOUR_MS).toISOString(),
     })
@@ -416,7 +436,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails with scheduledAt", () => {
     await using sender = await createSender()
 
     for (const scheduledAt of [getDaysAhead(MAX_SCHEDULE_DAYS + 1).toISOString(), "in 7 days"]) {
-      const response = await requestApp(sender.path, {
+      const response = await requestApp(sender.sendPath, {
         method: "POST",
         token: sender.token,
         body: { ...EMAIL, scheduledAt },
@@ -434,7 +454,7 @@ interface RejectionBody {
   data: { reason: string; messageId?: string }
 }
 
-describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
+describe.skipIf(skipWithoutPostgres)("POST /emails/send address checks", () => {
   beforeAll(async () => {
     await startTestJobs()
   })
@@ -446,7 +466,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
   /** Sends to the address and answers the 422's body and the message it stored. */
   async function sendRejected(to: string, extra: object = {}) {
     await using sender = await createSender()
-    const response = await requestJson<RejectionBody>(sender.path, {
+    const response = await requestJson<RejectionBody>(sender.sendPath, {
       method: "POST",
       token: sender.token,
       body: { ...EMAIL, to, ...extra },
@@ -502,7 +522,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     const to = `reader@${disposable.domain}`
     await createTestMessage(sender.workspace.id, { to, status: "bounced" })
 
-    const first = await requestApp(sender.path, {
+    const first = await requestApp(sender.sendPath, {
       method: "POST",
       token: sender.token,
       body: { ...EMAIL, to },
@@ -510,7 +530,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     expect(first.status).toBe(422)
 
     await createTestMessage(sender.workspace.id, { to, status: "delivered" })
-    const response = await requestApp(sender.path, {
+    const response = await requestApp(sender.sendPath, {
       method: "POST",
       token: sender.token,
       body: { ...EMAIL, to },
@@ -539,8 +559,8 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
     await using sender = await createSender()
     const body = { ...EMAIL, to: "reader@nowhere.invalid", dedupeKey: "welcome-1" }
 
-    const first = await requestApp(sender.path, { method: "POST", token: sender.token, body })
-    const second = await requestApp(sender.path, { method: "POST", token: sender.token, body })
+    const first = await requestApp(sender.sendPath, { method: "POST", token: sender.token, body })
+    const second = await requestApp(sender.sendPath, { method: "POST", token: sender.token, body })
 
     expect(first.status).toBe(422)
     expect(second.status).toBe(422)
@@ -551,7 +571,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
   test("answers 400, and stores nothing, for a bad request to a refused address", async () => {
     await using sender = await createSender()
 
-    const created = await postEmail(sender.path, sender.token, {
+    const created = await postEmail(sender.sendPath, sender.token, {
       ...EMAIL,
       to: "reader@nowhere.invalid",
       topic: "missing",
@@ -562,7 +582,7 @@ describe.skipIf(skipWithoutPostgres)("POST /emails address checks", () => {
   })
 })
 
-describe.skipIf(skipWithoutPostgres)("GET /emails/:id", () => {
+describe.skipIf(skipWithoutPostgres)("GET /emails/:emailId", () => {
   test("answers 404 for a message of another workspace, as for a missing one", async () => {
     await using own = await createSender()
     await using other = await createSender()

@@ -14,8 +14,6 @@ it("follows the API naming convention", () => {
       // A workspace has one overview.
       singletons: ["overview"],
       exceptions: {
-        "emails.send":
-          "`@underpin/email` posts every send to `POST /emails`, so the path waits for a release of it.",
         "contacts.bulkUpsert":
           "Its convention name, `upsertContacts`, maps to `contacts.upsert`, which the single upsert holds.",
         "broadcasts.sendTest":

@@ -120,7 +120,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
     const domain = createTestDomain()
     await admin.postBlock({ kind: "domain", value: domain })
 
-    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails`, {
+    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails/send`, {
       method: "POST",
       token,
       body: { to: `jane@${domain}`, subject: "Hello", text: "Hello" },
