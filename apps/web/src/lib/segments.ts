@@ -91,11 +91,11 @@ export function segmentsQuery(workspace: string, search: SegmentsSearch) {
 }
 
 export function segmentQuery(workspace: string, id: string) {
-  return orpc.segments.get.queryOptions({ input: { workspace, id } })
+  return orpc.segments.get.queryOptions({ input: { workspace, segmentId: id } })
 }
 
 export function segmentCountQuery(workspace: string, id: string) {
-  return orpc.segments.count.queryOptions({ input: { workspace, id } })
+  return orpc.segments.getCount.queryOptions({ input: { workspace, segmentId: id } })
 }
 
 export async function invalidateSegments(queryClient: QueryClient) {

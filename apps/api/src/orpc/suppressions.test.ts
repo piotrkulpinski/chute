@@ -51,8 +51,8 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     const { token } = await createTestKey(fixture.workspace.id, ["admin", "contacts", "send"])
 
     const response = await requestApp(
-      `/v1/workspaces/${fixture.workspace.slug}/suppressions/${fixture.suppression.id}/remove`,
-      { method: "POST", token, body: { note: "Fixed" } },
+      `/v1/workspaces/${fixture.workspace.slug}/suppressions/${fixture.suppression.id}`,
+      { method: "DELETE", token, body: { note: "Fixed" } },
     )
 
     expect(response.status).toBe(403)
@@ -65,9 +65,9 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestRpc("suppressions/remove", person.cookie, {
+    const response = await requestRpc("suppressions/delete", person.cookie, {
       workspace: fixture.workspace.id,
-      id: fixture.suppression.id,
+      suppressionId: fixture.suppression.id,
       note: "  ",
     })
 
@@ -87,9 +87,9 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestRpc("suppressions/remove", person.cookie, {
+    const response = await requestRpc("suppressions/delete", person.cookie, {
       workspace: fixture.workspace.id,
-      id: fixture.suppression.id,
+      suppressionId: fixture.suppression.id,
       note: "Mailbox fixed",
     })
 

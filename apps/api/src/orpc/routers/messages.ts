@@ -60,7 +60,7 @@ export const messagesRouter = {
   get: readProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/messages/{id}",
+      path: "/workspaces/{workspace}/messages/{messageId}",
       operationId: "getMessage",
       summary: "Get a message with its events",
       description: [
@@ -69,15 +69,15 @@ export const messagesRouter = {
         "since a body may hold a live sign-in link. Needs the `send` scope.",
       ].join(" "),
     })
-    .input(workspaceInput.extend({ id: z.string().min(1).describe("The message's id.") }))
+    .input(workspaceInput.extend({ messageId: z.string().min(1).describe("The message's id.") }))
     .use(workspaceMiddleware)
     .output(messageDetailOutput)
     .handler(async ({ input, context }) => {
       const message = await findMessageWithEvents({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.messageId,
       })
-      if (!message) throw getNotFoundError("message", input.id)
+      if (!message) throw getNotFoundError("message", input.messageId)
       if (context.caller.kind === "person") return message
 
       return { ...message, html: null, text: null }

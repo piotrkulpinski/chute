@@ -60,6 +60,7 @@ import {
   rejectReason,
   workspaceInput,
 } from "../schemas"
+import { createPreferencesUrl } from "./subscriptions"
 
 const MAX_SUBSCRIBE_TOPICS = 20
 
@@ -278,24 +279,9 @@ export const contactsRouter = {
       return await listContacts({ ...filter, page: input.page, perPage: input.perPage })
     }),
 
-  sources: readProcedure
-    .route({
-      method: "GET",
-      path: "/workspaces/{workspace}/contacts/sources",
-      operationId: "listContactSources",
-      summary: "List a workspace's contact sources",
-      description: "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
-    })
-    .input(workspaceInput)
-    .use(workspaceMiddleware)
-    .output(z.object({ data: z.array(z.string()) }))
-    .handler(async ({ context }) => ({
-      data: await listContactSources(context.workspace.id),
-    })),
-
   export: readProcedure
     .route({
-      method: "GET",
+      method: "POST",
       path: "/workspaces/{workspace}/contacts/export",
       operationId: "exportContacts",
       summary: "Export contacts as CSV",
@@ -716,6 +702,8 @@ export const contactsRouter = {
       return { result: request.result, contact: request.contact, messageId: message.id }
     }),
 
+  createPreferencesUrl,
+
   delete: contactsProcedure
     .route({
       method: "DELETE",
@@ -739,4 +727,21 @@ export const contactsRouter = {
 
       return contact
     }),
+}
+
+export const contactSourcesRouter = {
+  list: readProcedure
+    .route({
+      method: "GET",
+      path: "/workspaces/{workspace}/contact-sources",
+      operationId: "listContactSources",
+      summary: "List a workspace's contact sources",
+      description: "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
+    })
+    .input(workspaceInput)
+    .use(workspaceMiddleware)
+    .output(z.object({ data: z.array(z.string()) }))
+    .handler(async ({ context }) => ({
+      data: await listContactSources(context.workspace.id),
+    })),
 }

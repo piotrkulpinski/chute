@@ -79,7 +79,7 @@ export function BroadcastEditor({
       }
 
       const saved = await submit(formApi, () =>
-        update.mutateAsync({ workspace, id: broadcast.id, ...write }),
+        update.mutateAsync({ workspace, broadcastId: broadcast.id, ...write }),
       )
       if (!saved) return
 

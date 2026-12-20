@@ -142,7 +142,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
       method: "DELETE",
       token: admin.token,
     })
-    const removed = await requestRpc("blocks/remove", person.cookie, { id: block.id })
+    const removed = await requestRpc("blocks/delete", person.cookie, { blockId: block.id })
 
     expect(refused.status).toBe(403)
     expect(removed.status).toBe(200)

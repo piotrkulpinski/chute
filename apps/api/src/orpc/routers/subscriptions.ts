@@ -135,36 +135,37 @@ export const subscriptionsRouter = {
 
       return { data: await listContactSubscriptions(workspaceId, current) }
     }),
-
-  preferencesUrl: contactsProcedure
-    .meta({ idempotent: true })
-    .route({
-      method: "POST",
-      path: "/workspaces/{workspace}/contacts/{contact}/preferences-url",
-      operationId: "createPreferencesUrl",
-      summary: "Get the link to a contact's preferences page",
-      description: [
-        "The signed link to the page on the workspace's public domain where the contact manages",
-        "every topic, the page an unsubscribe link in its emails opens. The link never expires.",
-        "An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when",
-        "the workspace has no public domain. Needs the `contacts` scope.",
-      ].join(" "),
-    })
-    .input(contactKeyInput)
-    .use(workspaceMiddleware)
-    .output(z.object({ url: z.url() }))
-    .handler(async ({ input, context }) => {
-      const { id, publicDomain } = context.workspace
-      if (publicDomain === null) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: "The workspace has no public domain, which serves the preferences page.",
-        })
-      }
-
-      const contact = await getOrCreateContact(id, input.contact)
-      const url = await findPreferencesUrl({ id, publicDomain }, contact.id)
-      if (url === undefined) throw new ORPCError("NOT_FOUND", { message: "The workspace is gone." })
-
-      return { url }
-    }),
 }
+
+/** The contacts router mounts it. It sits here to share `getOrCreateContact`. */
+export const createPreferencesUrl = contactsProcedure
+  .meta({ idempotent: true })
+  .route({
+    method: "POST",
+    path: "/workspaces/{workspace}/contacts/{contact}/preferences-url",
+    operationId: "createContactPreferencesUrl",
+    summary: "Get the link to a contact's preferences page",
+    description: [
+      "The signed link to the page on the workspace's public domain where the contact manages",
+      "every topic, the page an unsubscribe link in its emails opens. The link never expires.",
+      "An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when",
+      "the workspace has no public domain. Needs the `contacts` scope.",
+    ].join(" "),
+  })
+  .input(contactKeyInput)
+  .use(workspaceMiddleware)
+  .output(z.object({ url: z.url() }))
+  .handler(async ({ input, context }) => {
+    const { id, publicDomain } = context.workspace
+    if (publicDomain === null) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "The workspace has no public domain, which serves the preferences page.",
+      })
+    }
+
+    const contact = await getOrCreateContact(id, input.contact)
+    const url = await findPreferencesUrl({ id, publicDomain }, contact.id)
+    if (url === undefined) throw new ORPCError("NOT_FOUND", { message: "The workspace is gone." })
+
+    return { url }
+  })

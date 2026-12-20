@@ -164,7 +164,7 @@ export function SegmentEditor({ workspace, segment }: SegmentEditorProps) {
           segment
             ? update.mutateAsync({
                 ...fields,
-                id: segment.id,
+                segmentId: segment.id,
                 // An empty description field clears the description.
                 description: input.description || null,
                 limit: input.limit,

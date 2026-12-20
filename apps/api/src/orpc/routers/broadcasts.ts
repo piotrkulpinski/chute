@@ -91,7 +91,7 @@ const draftProcedure = authedProcedure.meta({ scope: "broadcasts:draft" })
 const broadcastStatus = z.enum(BROADCAST_STATUSES)
 
 const broadcastIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The broadcast's id (`bc_…`)."),
+  broadcastId: z.string().min(1).describe("The broadcast's id (`bc_…`)."),
 })
 
 const subject = z
@@ -354,7 +354,7 @@ export const broadcastsRouter = {
     .meta({ readOnly: true })
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/broadcasts/{id}",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}",
       operationId: "getBroadcast",
       summary: "Get a broadcast",
       description: [
@@ -366,7 +366,7 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(broadcastDetailOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      const broadcast = await getBroadcast(workspace.id, input.id)
+      const broadcast = await getBroadcast(workspace.id, input.broadcastId)
       const topicSubscribers = broadcast.topic
         ? await countTopicSubscribers(workspace.id, broadcast.topic.id)
         : null
@@ -378,11 +378,11 @@ export const broadcastsRouter = {
       }
     }),
 
-  results: draftProcedure
+  getResults: draftProcedure
     .meta({ readOnly: true })
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/broadcasts/{id}/results",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/results",
       operationId: "getBroadcastResults",
       summary: "Get a broadcast's results",
       description: [
@@ -395,7 +395,7 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(resultsOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      const broadcast = await getBroadcast(workspace.id, input.id)
+      const broadcast = await getBroadcast(workspace.id, input.broadcastId)
       return await getBroadcastResults(broadcast.id)
     }),
 
@@ -431,7 +431,7 @@ export const broadcastsRouter = {
   update: draftProcedure
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/broadcasts/{id}",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}",
       operationId: "updateBroadcast",
       summary: "Change a broadcast",
       description: [
@@ -451,7 +451,7 @@ export const broadcastsRouter = {
     .handler(async ({ input, context: { workspace } }) => {
       const topicId = await findMarketingTopicId(workspace.id, input.topic)
       const move = await updateBroadcast(
-        { workspaceId: workspace.id, id: input.id },
+        { workspaceId: workspace.id, id: input.broadcastId },
         {
           subject: input.subject,
           preheader: input.preheader,
@@ -462,15 +462,15 @@ export const broadcastsRouter = {
         },
       )
 
-      return getMoved(move, input.id, "change")
+      return getMoved(move, input.broadcastId, "change")
     }),
 
-  preview: draftProcedure
+  getPreview: draftProcedure
     .meta({ readOnly: true })
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/broadcasts/{id}/preview",
-      operationId: "previewBroadcast",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/preview",
+      operationId: "getBroadcastPreview",
       summary: "Preview a broadcast",
       description: [
         "The HTML and plain-text bodies in the workspace's layout, as a reader gets them but",
@@ -481,15 +481,15 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(previewOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      return await renderPreview(workspace, await getBroadcast(workspace.id, input.id))
+      return await renderPreview(workspace, await getBroadcast(workspace.id, input.broadcastId))
     }),
 
-  render: draftProcedure
+  preview: draftProcedure
     .meta({ readOnly: true, idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/broadcasts/preview",
-      operationId: "renderBroadcastPreview",
+      operationId: "previewBroadcast",
       summary: "Preview content before it is stored",
       description: [
         "Renders a subject, preheader and body in the workspace's layout without storing",
@@ -506,7 +506,7 @@ export const broadcastsRouter = {
   sendTest: draftProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/test",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/test",
       operationId: "sendBroadcastTest",
       summary: "Send test copies of a broadcast",
       description: [
@@ -538,7 +538,7 @@ export const broadcastsRouter = {
         })
       }
 
-      const broadcast = await getBroadcast(workspace.id, input.id)
+      const broadcast = await getBroadcast(workspace.id, input.broadcastId)
       const recipients = [...new Set(input.to.map(normalizeEmail))]
       const email = await renderPreview(workspace, broadcast)
 
@@ -581,7 +581,7 @@ export const broadcastsRouter = {
   schedule: draftProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/schedule",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/schedule",
       operationId: "scheduleBroadcast",
       summary: "Ask for a broadcast's approval",
       description: [
@@ -602,14 +602,14 @@ export const broadcastsRouter = {
         })
       }
 
-      await assertSendable(workspace, await getBroadcast(workspace.id, input.id))
+      await assertSendable(workspace, await getBroadcast(workspace.id, input.broadcastId))
 
-      const key = { workspaceId: workspace.id, id: input.id }
+      const key = { workspaceId: workspace.id, id: input.broadcastId }
       const move = await scheduleBroadcast(key, input.scheduledAt, (transaction, broadcastId) =>
         enqueueBroadcastApprovalNotice(transaction, { workspaceId: workspace.id, broadcastId }),
       )
 
-      return getMoved(move, input.id, "be scheduled")
+      return getMoved(move, input.broadcastId, "be scheduled")
     }),
 
   // Person-only, so off every API key and the MCP server: approving sends the broadcast to a
@@ -618,7 +618,7 @@ export const broadcastsRouter = {
     .meta({ scope: "broadcasts:approve" })
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/approve",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/approve",
       operationId: "approveBroadcast",
       summary: "Approve a broadcast",
       description: [
@@ -637,7 +637,7 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(broadcastOutput)
     .handler(async ({ input, context: { workspace, userId } }) => {
-      const current = await getBroadcast(workspace.id, input.id)
+      const current = await getBroadcast(workspace.id, input.broadcastId)
       await assertSendable(workspace, current)
       if (current.scheduledAt && current.scheduledAt.getTime() <= Date.now()) {
         throw new ORPCError("CONFLICT", {
@@ -647,19 +647,19 @@ export const broadcastsRouter = {
 
       const move = await approveBroadcast({
         workspaceId: workspace.id,
-        id: input.id,
+        id: input.broadcastId,
         userId,
         updatedAt: input.updatedAt,
       })
 
-      return getMoved(move, input.id, "be approved")
+      return getMoved(move, input.broadcastId, "be approved")
     }),
 
   // Person-only: cancelling ends a broadcast for good, which a person decides.
   cancel: personProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/cancel",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/cancel",
       operationId: "cancelBroadcast",
       summary: "Cancel a broadcast",
       description: [
@@ -671,16 +671,16 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(broadcastOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      const move = await cancelBroadcast({ workspaceId: workspace.id, id: input.id })
-      return getMoved(move, input.id, "be cancelled")
+      const move = await cancelBroadcast({ workspaceId: workspace.id, id: input.broadcastId })
+      return getMoved(move, input.broadcastId, "be cancelled")
     }),
 
-  dryRun: draftProcedure
+  getDryRun: draftProcedure
     .meta({ readOnly: true })
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/broadcasts/{id}/dry-run",
-      operationId: "dryRunBroadcast",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/dry-run",
+      operationId: "getBroadcastDryRun",
       summary: "Dry-run a broadcast's send",
       description: [
         "Walks the whole send against the database as it stands now, in any status, without",
@@ -694,7 +694,7 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(dryRunOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      const broadcast = await getBroadcast(workspace.id, input.id)
+      const broadcast = await getBroadcast(workspace.id, input.broadcastId)
       const { sendRate } = await getMarketingAccountState()
 
       return await dryRunBroadcast(workspace, broadcast, sendRate)
@@ -705,7 +705,7 @@ export const broadcastsRouter = {
     .meta({ scope: "broadcasts:approve" })
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/extend",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/extend",
       operationId: "extendBroadcast",
       summary: "Send a broadcast to its next warm-up cohort",
       description: [
@@ -720,7 +720,7 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(broadcastOutput)
     .handler(async ({ input, context: { workspace, userId } }) => {
-      const current = await getBroadcast(workspace.id, input.id)
+      const current = await getBroadcast(workspace.id, input.broadcastId)
       await assertSendable(workspace, current)
       if (input.warmupCap <= (current.recipientCount ?? 0)) {
         throw new ORPCError("BAD_REQUEST", {
@@ -741,18 +741,18 @@ export const broadcastsRouter = {
 
       const move = await extendBroadcast({
         workspaceId: workspace.id,
-        id: input.id,
+        id: input.broadcastId,
         userId,
         warmupCap: input.warmupCap,
       })
-      return getMoved(move, input.id, "be extended")
+      return getMoved(move, input.broadcastId, "be extended")
     }),
 
   // Person-only: pausing holds a send to a list, which only a person decides to resume.
   pause: personProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/pause",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/pause",
       operationId: "pauseBroadcast",
       summary: "Pause a broadcast",
       description: [
@@ -765,10 +765,10 @@ export const broadcastsRouter = {
     .output(broadcastOutput)
     .handler(async ({ input, context: { workspace } }) => {
       const move = await pauseBroadcast(
-        { workspaceId: workspace.id, id: input.id },
+        { workspaceId: workspace.id, id: input.broadcastId },
         "A person paused it.",
       )
-      return getMoved(move, input.id, "be paused")
+      return getMoved(move, input.broadcastId, "be paused")
     }),
 
   // Person-only: resuming sends to a list again, which only a person decides.
@@ -776,7 +776,7 @@ export const broadcastsRouter = {
     .meta({ scope: "broadcasts:approve" })
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/broadcasts/{id}/resume",
+      path: "/workspaces/{workspace}/broadcasts/{broadcastId}/resume",
       operationId: "resumeBroadcast",
       summary: "Resume a paused broadcast",
       description: [
@@ -790,8 +790,8 @@ export const broadcastsRouter = {
     .use(workspaceMiddleware)
     .output(broadcastOutput)
     .handler(async ({ input, context: { workspace } }) => {
-      const key = { workspaceId: workspace.id, id: input.id }
-      const broadcast = getMoved(await resumeBroadcast(key), input.id, "be resumed")
+      const key = { workspaceId: workspace.id, id: input.broadcastId }
+      const broadcast = getMoved(await resumeBroadcast(key), input.broadcastId, "be resumed")
       if (broadcast.status === "sending") {
         await enqueueSendBroadcast({ workspaceId: workspace.id, broadcastId: broadcast.id })
       }

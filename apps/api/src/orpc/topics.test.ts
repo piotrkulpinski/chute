@@ -117,7 +117,7 @@ describe.skipIf(skipWithoutPostgres)("topics", () => {
     async function deleteAsPerson() {
       return await requestRpc("topics/delete", person.cookie, {
         workspace: client.workspace.id,
-        id: created.body.id,
+        topicId: created.body.id,
       })
     }
 

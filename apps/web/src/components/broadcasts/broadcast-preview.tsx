@@ -30,7 +30,7 @@ export function BroadcastPreview({ workspace, content }: BroadcastPreviewProps) 
   const canRender = subject !== "" && settled.body.trim() !== ""
 
   const preview = useQuery({
-    ...orpc.broadcasts.render.queryOptions({
+    ...orpc.broadcasts.preview.queryOptions({
       input: {
         workspace,
         subject,

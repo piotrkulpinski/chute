@@ -112,20 +112,20 @@ export const blocksRouter = {
 
   // Person-only, so off every API key and the MCP server: a removed block lets every workspace
   // send to the address again, and a removed allow refuses mail an app relies on.
-  remove: personProcedure
+  delete: personProcedure
     .route({
       method: "DELETE",
-      path: "/blocks/{id}",
-      operationId: "removeBlock",
+      path: "/blocks/{blockId}",
+      operationId: "deleteBlock",
       summary: "Remove a block or an allow",
       description:
         "A removed block lets every workspace send to the address or domain again. A removed allow puts it back under the disposable domain check. Only a signed-in person may do this.",
     })
-    .input(z.object({ id: z.string().min(1).describe("The block's id.") }))
+    .input(z.object({ blockId: z.string().min(1).describe("The block's id.") }))
     .output(blockOutput)
     .handler(async ({ input }) => {
-      const block = await removeBlock(input.id)
-      if (!block) throw getNotFoundError("block or allow", input.id)
+      const block = await removeBlock(input.blockId)
+      if (!block) throw getNotFoundError("block or allow", input.blockId)
 
       return block
     }),

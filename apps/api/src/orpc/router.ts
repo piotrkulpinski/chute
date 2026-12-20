@@ -2,7 +2,7 @@ import { apiKeysRouter } from "./routers/api-keys"
 import { blocksRouter } from "./routers/blocks"
 import { broadcastsRouter } from "./routers/broadcasts"
 import { contactPropertiesRouter } from "./routers/contact-properties"
-import { contactsRouter } from "./routers/contacts"
+import { contactSourcesRouter, contactsRouter } from "./routers/contacts"
 import { emailsRouter } from "./routers/emails"
 import { messagesRouter } from "./routers/messages"
 import { overviewRouter } from "./routers/overview"
@@ -19,6 +19,7 @@ export const appRouter = {
   emails: emailsRouter,
   messages: messagesRouter,
   contacts: contactsRouter,
+  contactSources: contactSourcesRouter,
   contactProperties: contactPropertiesRouter,
   topics: topicsRouter,
   subscriptions: subscriptionsRouter,

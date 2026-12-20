@@ -197,7 +197,7 @@ export function ApiKeysSection({ workspace }: ApiKeysSectionProps) {
   )
 
   const revoke = useMutation(
-    orpc.apiKeys.revoke.mutationOptions({
+    orpc.apiKeys.delete.mutationOptions({
       onSuccess: async () => {
         await invalidateApiKeys(queryClient)
         toast.success("API key revoked")
@@ -230,7 +230,7 @@ export function ApiKeysSection({ workspace }: ApiKeysSectionProps) {
         }
         action="Revoke API key"
         onClose={() => setPendingRevoke(null)}
-        onConfirm={apiKey => revoke.mutateAsync({ workspace: workspace.id, id: apiKey.id })}
+        onConfirm={apiKey => revoke.mutateAsync({ workspace: workspace.id, apiKeyId: apiKey.id })}
       />
     </>
   )

@@ -103,7 +103,9 @@ function BroadcastPage() {
               action="Cancel broadcast"
               tone="danger"
               isPending={cancel.isPending}
-              onConfirm={() => cancel.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
+              onConfirm={() =>
+                cancel.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
               onError={toastError}
             />
           )}
@@ -114,7 +116,9 @@ function BroadcastPage() {
               description="Its queued copies wait until you resume it. Copies already sent stay sent."
               action="Pause broadcast"
               isPending={pause.isPending}
-              onConfirm={() => pause.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
+              onConfirm={() =>
+                pause.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
               onError={toastError}
             />
           )}
@@ -125,7 +129,9 @@ function BroadcastPage() {
               description="Its queued copies go out from where it stopped, and nobody gets one twice. If its bounce or complaint rate is past the safety stop, the stop then counts only the copies sent from now."
               action="Resume broadcast"
               isPending={resume.isPending}
-              onConfirm={() => resume.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
+              onConfirm={() =>
+                resume.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
               onError={toastError}
             />
           )}

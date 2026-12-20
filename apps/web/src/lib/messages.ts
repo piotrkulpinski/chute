@@ -124,7 +124,7 @@ export function messagesQuery(workspace: string, search: MessagesSearch, now: nu
 }
 
 export function messageQuery(workspace: string, id: string) {
-  return orpc.messages.get.queryOptions({ input: { workspace, id } })
+  return orpc.messages.get.queryOptions({ input: { workspace, messageId: id } })
 }
 
 export interface TimelineEntry extends ToneLabel {

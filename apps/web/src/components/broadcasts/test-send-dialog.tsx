@@ -35,7 +35,7 @@ function TestSendForm({ workspace, broadcastId, onDone }: TestSendFormProps) {
     validators: { onDynamic: testSendSchema },
     onSubmit: async ({ value, formApi }) => {
       const sent = await submit(formApi, () =>
-        sendTest.mutateAsync({ workspace, id: broadcastId, to: parseAddresses(value.to) }),
+        sendTest.mutateAsync({ workspace, broadcastId, to: parseAddresses(value.to) }),
       )
       if (!sent) return
 
