@@ -216,10 +216,7 @@ const dryRunOutput = z.object({
       blocked: z.number().int().describe("Addresses or domains blocked for every workspace."),
     })
     .describe("Contacts of the audience the send leaves out, by the first check each fails."),
-  capped: z
-    .number()
-    .int()
-    .describe("Sendable contacts the warm-up cap leaves for a later cohort (`extendBroadcast`)."),
+  capped: z.number().int().describe("Sendable contacts the warm-up cap leaves for a later cohort."),
   recipients: z.number().int().describe("Copies the send would queue now."),
   copies: z
     .number()
@@ -320,7 +317,6 @@ async function renderPreview(workspace: Workspace, content: PreviewContent) {
 
 export const broadcastsRouter = {
   list: draftProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/broadcasts",
@@ -351,7 +347,6 @@ export const broadcastsRouter = {
     }),
 
   get: draftProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/broadcasts/{broadcastId}",
@@ -379,7 +374,6 @@ export const broadcastsRouter = {
     }),
 
   getResults: draftProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/broadcasts/{broadcastId}/results",
@@ -407,8 +401,8 @@ export const broadcastsRouter = {
       operationId: "createBroadcast",
       summary: "Draft a broadcast",
       description: [
-        "Stores a `draft`. Nothing is sent: test it with `sendBroadcastTest`, then ask for",
-        "approval with `scheduleBroadcast`. Needs the `broadcasts:draft` scope.",
+        "Stores a `draft`. Nothing is sent: send it as a test, then schedule it to ask for",
+        "approval. Needs the `broadcasts:draft` scope.",
       ].join(" "),
     })
     .input(workspaceInput.extend({ subject, body, ...broadcastFields }).strict())
@@ -466,7 +460,6 @@ export const broadcastsRouter = {
     }),
 
   getPreview: draftProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/broadcasts/{broadcastId}/preview",
@@ -485,7 +478,6 @@ export const broadcastsRouter = {
     }),
 
   preview: draftProcedure
-    .meta({ readOnly: true, idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/broadcasts/preview",
@@ -588,7 +580,7 @@ export const broadcastsRouter = {
         "Moves a `draft` to `awaiting_approval` and tells the alert channels. It sends only",
         "after a person approves it in the web app, at `scheduledAt` or at once without one.",
         "The workspace needs a marketing sender and domain, and the broadcast a topic and a",
-        "body whose blocks all read: `getBroadcast` lists what is missing in `sendIssues`.",
+        "body whose blocks all read: the broadcast lists what is missing in `sendIssues`.",
         "Needs the `broadcasts:draft` scope.",
       ].join(" "),
     })
@@ -676,7 +668,6 @@ export const broadcastsRouter = {
     }),
 
   getDryRun: draftProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/broadcasts/{broadcastId}/dry-run",

@@ -99,7 +99,6 @@ async function findDomainConflict(workspaceId: string, input: DomainInput) {
 
 export const workspacesRouter = {
   list: authedProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces",
@@ -116,7 +115,6 @@ export const workspacesRouter = {
     }),
 
   get: authedProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}",

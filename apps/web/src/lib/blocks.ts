@@ -10,12 +10,12 @@ export type Block = AppOutputs["blocks"]["list"]["data"][number]
 
 type BlockKind = Block["kind"]
 
-type BlockAction = Block["action"]
+type BlockRule = Block["rule"]
 
-export const BLOCK_ACTIONS = {
+export const BLOCK_RULES = {
   block: "Block",
   allow: "Allow",
-} as const satisfies Record<BlockAction, string>
+} as const satisfies Record<BlockRule, string>
 
 export const BLOCK_KINDS = {
   address: "Address",
@@ -61,7 +61,7 @@ export async function invalidateBlocks(queryClient: QueryClient) {
 
 export const newBlockSchema = z
   .object({
-    action: z.enum(getEnumValues(BLOCK_ACTIONS)),
+    rule: z.enum(getEnumValues(BLOCK_RULES)),
     kind: z.enum(KIND_VALUES),
     value: z.string().trim().min(1, "Enter the address or the domain."),
     note: z.string().trim().max(500, "Use at most 500 characters."),

@@ -22,7 +22,7 @@ const topicIdInput = workspaceInput.extend({
 
 export const topicsRouter = {
   list: authedProcedure
-    .meta({ scope: "contacts", readOnly: true })
+    .meta({ scope: "contacts" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/topics",

@@ -1,12 +1,24 @@
 import { describe, expect, test } from "bun:test"
+import { createContactProperty } from "@chute/database/contact-properties"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { getMcpTools } from "./mcp"
+import {
+  expectAnnotationsStated,
+  expectDescriptionsWithin,
+  measureToolsList,
+} from "@underpin/mcp/testing"
+import { mcpEndpoint } from "./mcp"
 import { createTestKey, requestApp } from "./test-api"
+
+interface ListedTool {
+  name: string
+  annotations: Record<string, boolean>
+  inputSchema: { properties: { action: { enum: string[] } } }
+}
 
 interface RpcResult {
   result?: {
-    tools?: { name: string; annotations: Record<string, boolean> }[]
+    tools?: ListedTool[]
     content?: { type: string; text: string }[]
     isError?: boolean
   }
@@ -32,60 +44,30 @@ async function sendRpc(token: string | undefined, method: string, params = {}) {
   return { status: response.status, body: JSON.parse(json) as RpcResult }
 }
 
-describe("getMcpTools", () => {
-  test("leaves out person-only procedures and those that opt out", () => {
-    expect(getMcpTools().map(tool => tool.name)).toEqual([
-      "listWorkspaces",
-      "getWorkspace",
-      "listApiKeys",
-      "sendEmail",
-      "getEmail",
-      "listMessages",
-      "getMessage",
-      "listContacts",
-      "exportContacts",
-      "searchContacts",
-      "getContact",
-      "createContact",
-      "upsertContact",
-      "bulkUpsertContacts",
-      "importContacts",
-      "copyContacts",
-      "subscribeContact",
-      "createContactPreferencesUrl",
-      "deleteContact",
-      "listContactSources",
-      "listContactProperties",
-      "createContactProperty",
-      "updateContactProperty",
-      "listTopics",
-      "createTopic",
-      "updateTopic",
-      "listSubscriptions",
-      "updateSubscriptions",
-      "listSegments",
-      "getSegment",
-      "createSegment",
-      "updateSegment",
-      "deleteSegment",
-      "getSegmentCount",
-      "previewSegment",
-      "listSuppressions",
-      "createSuppression",
-      "listBroadcasts",
-      "getBroadcast",
-      "getBroadcastResults",
-      "createBroadcast",
-      "updateBroadcast",
-      "getBroadcastPreview",
-      "previewBroadcast",
-      "sendBroadcastTest",
-      "scheduleBroadcast",
-      "getBroadcastDryRun",
-      "listBlocks",
-      "createBlock",
-      "getOverview",
-    ])
+async function listTools(token: string) {
+  const tools = (await sendRpc(token, "tools/list")).body.result?.tools ?? []
+  return tools.map(({ name, inputSchema, annotations }) => [
+    name,
+    inputSchema.properties.action.enum,
+    annotations.idempotentHint,
+  ])
+}
+
+describe("the MCP tool list", () => {
+  test("stays within its budget for a key holding every scope an agent may hold", async () => {
+    const lists = await measureToolsList(mcpEndpoint, {
+      token: "chute_test",
+      scopes: ["send", "contacts", "broadcasts:draft", "admin"],
+      workspaceId: "ws_test",
+      fetchApi: () => Promise.reject(new Error("tools/list calls no route")),
+    })
+
+    for (const { count, bytes, tools } of lists) {
+      expect(count).toBe(23)
+      expect(bytes).toBeLessThanOrEqual(40_600)
+      expectDescriptionsWithin(tools)
+      expectAnnotationsStated(tools)
+    }
   })
 })
 
@@ -95,92 +77,53 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     expect((await sendRpc("chute_unknown", "tools/list")).status).toBe(401)
   })
 
-  test("lists the tools the key's scopes allow", async () => {
+  test("lists the actions the key's scopes allow, and marks only reads safe to repeat", async () => {
     await using fixture = await createTestWorkspace()
     const admin = await createTestKey(fixture.workspace.id, ["admin"])
     const sender = await createTestKey(fixture.workspace.id, ["send"])
 
-    const adminTools = (await sendRpc(admin.token, "tools/list")).body.result?.tools ?? []
-    const senderTools = (await sendRpc(sender.token, "tools/list")).body.result?.tools ?? []
-
-    expect(adminTools.map(tool => [tool.name, tool.annotations.readOnlyHint])).toEqual([
-      ["listWorkspaces", true],
-      ["getWorkspace", true],
-      ["listApiKeys", true],
-      ["copyContacts", false],
-      ["createContactProperty", false],
-      ["updateContactProperty", false],
-      ["createTopic", false],
-      ["updateTopic", false],
-      ["createSuppression", false],
-      ["listBlocks", true],
-      ["createBlock", false],
+    expect(await listTools(admin.token)).toEqual([
+      ["workspaces_read", ["list", "get"], true],
+      ["api_keys_read", ["list"], true],
+      ["contacts_write", ["copy"], false],
+      ["contact_properties_write", ["create", "update"], false],
+      ["topics_write", ["create", "update"], false],
+      ["suppressions_write", ["create"], false],
+      ["blocks_read", ["list"], true],
+      ["blocks_write", ["create"], false],
     ])
-    expect(senderTools.map(tool => [tool.name, tool.annotations.readOnlyHint])).toEqual([
-      ["listWorkspaces", true],
-      ["getWorkspace", true],
-      ["sendEmail", false],
-      ["getEmail", true],
-      ["listMessages", true],
-      ["getMessage", true],
-      ["getOverview", true],
+    expect(await listTools(sender.token)).toEqual([
+      ["workspaces_read", ["list", "get"], true],
+      ["emails_read", ["get"], true],
+      ["emails_write", ["send"], false],
+      ["messages_read", ["list", "get"], true],
+      ["overview_read", ["get"], true],
     ])
   })
 
-  test("gives a draft key the broadcast tools, and never approval or cancelling", async () => {
+  test("gives a draft key the broadcast actions, and never approval or cancelling", async () => {
     await using fixture = await createTestWorkspace()
     const { token } = await createTestKey(fixture.workspace.id, ["broadcasts:draft"])
 
-    const tools = (await sendRpc(token, "tools/list")).body.result?.tools ?? []
-
-    expect(tools.map(tool => tool.name)).toEqual([
-      "listWorkspaces",
-      "getWorkspace",
-      "listBroadcasts",
-      "getBroadcast",
-      "getBroadcastResults",
-      "createBroadcast",
-      "updateBroadcast",
-      "getBroadcastPreview",
-      "previewBroadcast",
-      "sendBroadcastTest",
-      "scheduleBroadcast",
-      "getBroadcastDryRun",
+    expect(await listTools(token)).toEqual([
+      ["workspaces_read", ["list", "get"], true],
+      ["broadcasts_read", ["list", "get", "get_results", "get_preview", "get_dry_run"], true],
+      ["broadcasts_write", ["create", "update", "preview", "send_test", "schedule"], false],
     ])
   })
 
-  test("marks a write that repeats safely as idempotent", async () => {
-    await using fixture = await createTestWorkspace()
-    const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
-
-    const tools = (await sendRpc(token, "tools/list")).body.result?.tools ?? []
-    const hints = Object.fromEntries(
-      tools.map(tool => [tool.name, tool.annotations.idempotentHint]),
-    )
-
-    expect(hints).toMatchObject({
-      upsertContact: true,
-      createContact: false,
-      getContact: true,
-      updateSubscriptions: true,
-      createContactPreferencesUrl: true,
-      updateSegment: true,
-      getSegmentCount: true,
-    })
-  })
-
-  test("calls a tool as the key, within its workspace", async () => {
+  test("calls an action as the key, in its own workspace unless told another", async () => {
     await using own = await createTestWorkspace()
     await using other = await createTestWorkspace()
     const { token } = await createTestKey(own.workspace.id, ["send"])
 
     const found = await sendRpc(token, "tools/call", {
-      name: "getWorkspace",
-      arguments: { workspace: own.workspace.slug },
+      name: "workspaces_read",
+      arguments: { action: "get" },
     })
     const refused = await sendRpc(token, "tools/call", {
-      name: "getWorkspace",
-      arguments: { workspace: other.workspace.slug },
+      name: "workspaces_read",
+      arguments: { action: "get", workspace: other.workspace.slug },
     })
 
     expect(JSON.parse(found.body.result?.content?.[0]?.text ?? "")).toMatchObject({
@@ -190,28 +133,63 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     expect(refused.body.result?.content?.[0]?.text).toStartWith("NOT_FOUND:")
   })
 
-  test("answers a created suppression as the body `/v1` sends, and marks it idempotent", async () => {
+  test("refuses a `..` argument, which would reach a shorter path", async () => {
     await using fixture = await createTestWorkspace()
     const { token } = await createTestKey(fixture.workspace.id, ["admin"])
 
-    const tools = (await sendRpc(token, "tools/list")).body.result?.tools ?? []
     const { body } = await sendRpc(token, "tools/call", {
-      name: "createSuppression",
-      arguments: {
-        workspace: fixture.workspace.slug,
-        email: "reader@example.com",
-        reason: "bounce",
-      },
+      name: "topics_write",
+      arguments: { action: "update", topicId: "..", name: "Renamed" },
     })
 
-    expect(tools.find(tool => tool.name === "createSuppression")?.annotations).toMatchObject({
-      idempotentHint: true,
+    expect(body.result?.content?.[0]?.text).toStartWith("BAD_REQUEST:")
+  })
+
+  test("answers a created suppression as the body `/v1` sends", async () => {
+    await using fixture = await createTestWorkspace()
+    const { token } = await createTestKey(fixture.workspace.id, ["admin"])
+
+    const { body } = await sendRpc(token, "tools/call", {
+      name: "suppressions_write",
+      arguments: { action: "create", email: "reader@example.com", reason: "bounce" },
     })
+
     expect(JSON.parse(body.result?.content?.[0]?.text ?? "")).toMatchObject({
       email: "reader@example.com",
       reason: "bounce",
       workspaceId: null,
       sourceWorkspaceId: fixture.workspace.id,
+    })
+  })
+
+  test("filters contacts by a property", async () => {
+    await using fixture = await createTestWorkspace()
+    const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
+    await createContactProperty({
+      workspaceId: fixture.workspace.id,
+      name: "plan",
+      type: "enum",
+      label: "Plan",
+      options: ["free", "pro"],
+    })
+    for (const [email, plan] of [
+      ["ann@example.com", "pro"],
+      ["ben@example.com", "free"],
+    ]) {
+      await sendRpc(token, "tools/call", {
+        name: "contacts_write",
+        arguments: { action: "upsert", email, properties: { plan } },
+      })
+    }
+
+    const { body } = await sendRpc(token, "tools/call", {
+      name: "contacts_read",
+      arguments: { action: "list", where: [{ property: "plan", operator: "eq", value: "pro" }] },
+    })
+
+    expect(JSON.parse(body.result?.content?.[0]?.text ?? "")).toMatchObject({
+      data: [{ email: "ann@example.com" }],
+      total: 1,
     })
   })
 
@@ -226,9 +204,9 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     )
 
     const { status, body } = await sendRpc(token, "tools/call", {
-      name: "importContacts",
+      name: "contacts_write",
       arguments: {
-        workspace: fixture.workspace.slug,
+        action: "import",
         csv: ["email,note", ...rows].join("\n"),
         mapping: { email: "email", note: "skip" },
       },

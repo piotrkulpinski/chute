@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import type { BlockAction, BlockKind } from "./enums"
+import type { BlockRule, BlockKind } from "./enums"
 import { db } from "./index"
 import { blocks, disposableDomains } from "./schema"
 import { insertTestRow } from "./test-rows"
@@ -17,12 +17,8 @@ export function createTestDomain() {
 }
 
 /** Blocks or allows the value for the length of the test. */
-export async function createTestBlock(
-  kind: BlockKind,
-  value: string,
-  action: BlockAction = "block",
-) {
-  const block = await insertTestRow(blocks, { action, kind, value })
+export async function createTestBlock(kind: BlockKind, value: string, rule: BlockRule = "block") {
+  const block = await insertTestRow(blocks, { rule, kind, value })
 
   return {
     block,

@@ -66,11 +66,9 @@ const MAX_SUBSCRIBE_TOPICS = 20
 
 // Bun closes a request that sends nothing for 10 seconds. An import writes up to 10,000 contacts
 // one after another, which takes longer, so an authenticated import gets this many seconds.
-const IMPORT_TIMEOUT_SECONDS = 180
+export const IMPORT_TIMEOUT_SECONDS = 180
 
 const contactsProcedure = authedProcedure.meta({ scope: "contacts" })
-
-const readProcedure = contactsProcedure.meta({ readOnly: true })
 
 const name = z.string().trim().min(1).max(CONTACT_NAME_MAX_LENGTH).nullable().optional()
 
@@ -257,7 +255,7 @@ async function upsertCheckedContacts(workspaceId: string, inputs: readonly Conta
 }
 
 export const contactsRouter = {
-  list: readProcedure
+  list: contactsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contacts",
@@ -278,7 +276,7 @@ export const contactsRouter = {
       return await listContacts({ ...filter, page: input.page, perPage: input.perPage })
     }),
 
-  export: readProcedure
+  export: contactsProcedure
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/export",
@@ -310,7 +308,7 @@ export const contactsRouter = {
       return { csv: formatContactsCsv(contacts, definitions), count: contacts.length }
     }),
 
-  search: readProcedure
+  search: contactsProcedure
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/search",
@@ -332,7 +330,7 @@ export const contactsRouter = {
       data: await getContactsByEmails(context.workspace.id, input.emails),
     })),
 
-  get: readProcedure
+  get: contactsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contacts/{contact}",
@@ -361,7 +359,7 @@ export const contactsRouter = {
       operationId: "createContact",
       summary: "Create a contact",
       description: [
-        "Answers 409 when the workspace has a contact with the address: use `upsertContact` to",
+        "Answers 409 when the workspace has a contact with the address: upsert the contact to",
         "change one. Properties are checked against the workspace's schema. The address checks",
         "run as on a send: a refused address answers 422 with the code `ADDRESS_REJECTED` and",
         "`data.reason`. Needs the `contacts` scope.",
@@ -383,7 +381,6 @@ export const contactsRouter = {
     }),
 
   upsert: contactsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "PUT",
       path: "/workspaces/{workspace}/contacts",
@@ -410,14 +407,13 @@ export const contactsRouter = {
     }),
 
   bulkUpsert: contactsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/bulk",
       operationId: "bulkUpsertContacts",
       summary: "Create or update up to 100 contacts",
       description: [
-        `Upserts up to ${MAX_BULK_CONTACTS} contacts in order, each as \`upsertContact\` does.`,
+        `Upserts up to ${MAX_BULK_CONTACTS} contacts in order, each as the single upsert does.`,
         "A contact whose properties break the schema, or a new contact at an address the checks",
         "refuse (with its `reason`), is listed in `rejected` by its index, and the rest are",
         "still written. Needs the `contacts` scope.",
@@ -442,7 +438,6 @@ export const contactsRouter = {
     }),
 
   import: contactsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/import",
@@ -498,7 +493,6 @@ export const contactsRouter = {
     }),
 
   copy: adminProcedure
-    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/contacts/copy",
@@ -506,19 +500,12 @@ export const contactsRouter = {
       summary: "Copy a list from another tool",
       description: [
         "Moves a list from another tool into the workspace, from CSV text with a header row, up",
-        `to ${MAX_IMPORT_ROWS} rows. The mapping works as in \`importContacts\`, and a column may`,
+        `to ${MAX_IMPORT_ROWS} rows. The mapping works as in an import, and a column may`,
         "also map to `status` (`subscribed`, `unsubscribed`, `bounced` or `complained`, empty",
         "for `subscribed`) and `subscribedAt` (the signup time, as an ISO 8601 date).",
         "A copy only tightens: it never subscribes a stored contact or changes its fields or",
         "status, so the strictest state wins across calls and running one twice changes nothing.",
-        "Each address gets one outcome: `suppressed` for a bounced or complained address, which",
-        "adds that suppression as `createSuppression` does, even for a stored contact, and for a",
-        "new address suppressed already; `unsubscribed` for an unsubscribed address, new or",
-        "stored, which is opted out of `topics` (a new one is created `active`, so a notification",
-        "topic still reaches it); `kept` for a subscribed address the workspace has a contact for;",
-        "`rejected` for a bad row or a new address the checks refuse, with its row and `reason`;",
-        "`created` for a new contact, `active`, subscribed to `topics`, with a consent of method",
-        "`import` dated at its signup time (now without one). An address listed twice in one",
+        "Each address gets one outcome, counted in the answer. An address listed twice in one",
         "file counts once: the strictest status and the earliest signup time win.",
         "`dryRun` answers the same counts and writes nothing. Needs the `admin` scope, since a",
         "bounce suppresses the address in every workspace.",
@@ -541,11 +528,30 @@ export const contactsRouter = {
     .output(
       z.object({
         dryRun: z.boolean(),
-        created: z.number().int(),
-        unsubscribed: z.number().int(),
-        kept: z.number().int(),
-        suppressed: z.number().int(),
-        rejected: z.array(rejectedRowOutput),
+        created: z
+          .number()
+          .int()
+          .describe(
+            "New contacts, `active` and subscribed to `topics`, with a consent of method `import` dated at the signup time (now without one).",
+          ),
+        unsubscribed: z
+          .number()
+          .int()
+          .describe(
+            "Unsubscribed addresses, new or stored, opted out of `topics`. A new one is created `active`, so a notification topic still reaches it.",
+          ),
+        kept: z.number().int().describe("Subscribed addresses the workspace has a contact for."),
+        suppressed: z
+          .number()
+          .int()
+          .describe(
+            "Bounced or complained addresses, which add that suppression as creating one does, even for a stored contact, and new addresses suppressed already.",
+          ),
+        rejected: z
+          .array(rejectedRowOutput)
+          .describe(
+            "Bad rows, and new addresses the checks refuse, each with its row and `reason`.",
+          ),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -580,24 +586,17 @@ export const contactsRouter = {
       summary: "Subscribe a contact, with or without double opt-in",
       description: [
         "Call it after a person submits a signup form. With `doubleOptIn` true, the default, Chute",
-        "emails a confirmation link, and the contact is subscribed to the topics only once the",
-        "person opens it and presses the confirm button on the page, within 7 days. Opening the",
-        "link alone confirms nothing. A new address is created as `pending`, and a pending",
+        "emails a confirmation link, and the contact is subscribed only once the person presses",
+        "the confirm button on the linked page, within 7 days. Opening the link confirms nothing.",
+        "A new address is created as `pending`, and a pending",
         "contact that never confirms is deleted after 7 days. A stored contact keeps its fields",
         "and its status until it confirms, so a contact who unsubscribed can opt in again only by",
         "confirming. With `doubleOptIn` false, a new, pending or active contact is subscribed at",
         "once, and the consent is recorded with the method `api` and the evidence sent. A contact",
         "that unsubscribed (from everything or from a topic named), bounced or complained still",
         "gets the confirmation email instead.",
-        "`result` says what happened: `subscribed` when the contact was subscribed at once (no",
-        "email), `pending_confirmation` when the request was stored, with the email in",
-        "`messageId`. An address gets one confirmation email an hour and three a week at most",
-        "while it confirms none, whatever the topics: a request over that limit is stored as",
-        "evidence and answers a null `messageId`, and the earlier link still works.",
-        "`already_subscribed` when an active contact already gets every topic named (no email),",
-        "and `suppressed` when the address is on a suppression list (no email, nothing stored).",
-        "The address is checked first, as on a send: a refused address answers 422 with the",
-        "code `ADDRESS_REJECTED` and `data.reason`, and nothing is stored.",
+        "The address is checked first, as on a send, and nothing is stored for a refused one: a",
+        "refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`.",
         "Answers 400 for an unknown topic, or a workspace without a transactional sender or a",
         "public domain. Needs the `contacts` scope.",
       ].join(" "),
@@ -641,13 +640,17 @@ export const contactsRouter = {
     .use(workspaceMiddleware)
     .output(
       z.object({
-        result: z.enum(["pending_confirmation", "subscribed", "already_subscribed", "suppressed"]),
+        result: z
+          .enum(["pending_confirmation", "subscribed", "already_subscribed", "suppressed"])
+          .describe(
+            "`subscribed`: subscribed at once, no email. `pending_confirmation`: stored, with the email in `messageId`. `already_subscribed`: an active contact already gets every topic named, no email. `suppressed`: the address is on a suppression list, no email and nothing stored.",
+          ),
         contact: contactOutput.nullable().describe("Null for a suppressed address."),
         messageId: z
           .string()
           .nullable()
           .describe(
-            "The confirmation email, readable with `getEmail`. Null when none was sent, such as over the address's email limit or for `subscribed`.",
+            "The confirmation email, readable by its id as a sent email. Null when none was sent: for `subscribed`, or over the limit of one confirmation email an hour and three a week to an address that confirms none.",
           ),
       }),
     )
@@ -729,7 +732,7 @@ export const contactsRouter = {
 }
 
 export const contactSourcesRouter = {
-  list: readProcedure
+  list: contactsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contact-sources",

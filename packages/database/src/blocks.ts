@@ -2,7 +2,7 @@ import { isDomainListed } from "@chute/core/address-checks"
 import { findEmailDomain, normalizeEmail } from "@chute/core/email"
 import { getPagination, getParentDomains } from "@underpin/utils"
 import { and, desc, eq, inArray, like, or } from "drizzle-orm"
-import type { BlockAction, BlockKind } from "./enums"
+import type { BlockRule, BlockKind } from "./enums"
 import { db, requireRow, type DatabaseClient } from "./index"
 import type { PageOptions } from "./pagination"
 import { blocks } from "./schema"
@@ -11,14 +11,14 @@ import { escapeLikePattern, matchesAnyText } from "./search"
 /** Blocks and allows apply across all workspaces. */
 
 interface ListBlocksOptions extends PageOptions {
-  action?: BlockAction
+  rule?: BlockRule
   /** Part of the address or the domain. */
   query?: string
   kinds?: BlockKind[]
 }
 
 interface CreateBlockOptions {
-  action: BlockAction
+  rule: BlockRule
   kind: BlockKind
   /** Normalized already, by `parseBlockValue` from `@chute/core/address-checks`. */
   value: string
@@ -27,7 +27,7 @@ interface CreateBlockOptions {
   userId?: string
 }
 
-function buildMatchWhere(action: BlockAction, emails: readonly string[]) {
+function buildMatchWhere(rule: BlockRule, emails: readonly string[]) {
   const domains = new Set<string>()
   for (const email of emails) {
     const domain = findEmailDomain(email)
@@ -37,7 +37,7 @@ function buildMatchWhere(action: BlockAction, emails: readonly string[]) {
   }
 
   return and(
-    eq(blocks.action, action),
+    eq(blocks.rule, rule),
     or(
       and(eq(blocks.kind, "address"), matchesAnyText(blocks.value, emails)),
       and(eq(blocks.kind, "domain"), matchesAnyText(blocks.value, [...domains])),
@@ -46,12 +46,12 @@ function buildMatchWhere(action: BlockAction, emails: readonly string[]) {
 }
 
 /**
- * The addresses among these that a row of the action covers, by their own row or one on their
+ * The addresses among these that a row of the rule covers, by their own row or one on their
  * domain or a parent domain. Expects normalized addresses. Runs inside the caller's transaction
  * when it passes one.
  */
 export async function getMatchedEmails(
-  action: BlockAction,
+  rule: BlockRule,
   emails: readonly string[],
   client: DatabaseClient = db,
 ) {
@@ -60,7 +60,7 @@ export async function getMatchedEmails(
   const rows = await client
     .select({ kind: blocks.kind, value: blocks.value })
     .from(blocks)
-    .where(buildMatchWhere(action, emails))
+    .where(buildMatchWhere(rule, emails))
   const addresses = new Set(
     rows.filter(block => block.kind === "address").map(block => block.value),
   )
@@ -82,11 +82,11 @@ export async function isBlocked(email: string, client: DatabaseClient = db) {
 }
 
 /** Lists the newest entries first. The total includes matches on every page. */
-export async function listBlocks({ query, action, kinds, page, perPage }: ListBlocksOptions) {
+export async function listBlocks({ query, rule, kinds, page, perPage }: ListBlocksOptions) {
   const term = query?.trim()
   const where = and(
     term ? like(blocks.value, `%${escapeLikePattern(normalizeEmail(term))}%`) : undefined,
-    action ? eq(blocks.action, action) : undefined,
+    rule ? eq(blocks.rule, rule) : undefined,
     kinds?.length ? inArray(blocks.kind, kinds) : undefined,
   )
   const { skip, take } = getPagination({ page, perPage })
@@ -105,18 +105,18 @@ export async function listBlocks({ query, action, kinds, page, perPage }: ListBl
 }
 
 /**
- * Blocks or allows an address or a domain for every workspace. A value the action already covers
+ * Blocks or allows an address or a domain for every workspace. A value the rule already covers
  * keeps its row, and its note unless this call sends one. `created` says whether the row is new.
  */
-export async function createBlock({ action, kind, value, note, userId }: CreateBlockOptions) {
+export async function createBlock({ rule, kind, value, note, userId }: CreateBlockOptions) {
   const [created] = await db
     .insert(blocks)
-    .values({ action, kind, value, note, createdById: userId })
-    .onConflictDoNothing({ target: [blocks.action, blocks.kind, blocks.value] })
+    .values({ rule, kind, value, note, createdById: userId })
+    .onConflictDoNothing({ target: [blocks.rule, blocks.kind, blocks.value] })
     .returning()
   if (created) return { block: created, created: true }
 
-  const match = and(eq(blocks.action, action), eq(blocks.kind, kind), eq(blocks.value, value))
+  const match = and(eq(blocks.rule, rule), eq(blocks.kind, kind), eq(blocks.value, value))
   const rows =
     note === undefined
       ? await db.select().from(blocks).where(match)

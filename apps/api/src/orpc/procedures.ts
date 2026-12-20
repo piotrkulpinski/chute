@@ -5,7 +5,7 @@ import { ORPCError, os } from "@orpc/server"
 import { auth } from "../lib/auth"
 
 /** Raises the idle timeout of the request being served to this many seconds. */
-export type ExtendTimeout = (seconds: number) => void
+type ExtendTimeout = (seconds: number) => void
 
 export interface ProcedureContext {
   headers: Headers
@@ -26,13 +26,9 @@ export interface ProcedureMeta {
   scope?: ApiKeyScope
   /** Set by `personProcedure`: no API key may call it. */
   personOnly?: boolean
-  /** Whether the procedure only reads. The MCP server marks its tool read-only by it. */
-  readOnly?: boolean
-  /** Whether repeating a call with the same input changes nothing more. Marks the MCP tool. */
-  idempotent?: boolean
   /**
    * False keeps the procedure off the MCP server, with a comment saying why. Every other
-   * procedure an API key may call is a tool.
+   * procedure an API key may call is an action of its namespace's MCP tool.
    */
   mcp?: boolean
 }

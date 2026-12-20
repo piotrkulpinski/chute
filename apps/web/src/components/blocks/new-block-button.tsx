@@ -7,7 +7,7 @@ import { PlusIcon } from "@underpin/ui/icons"
 import { toast } from "sonner"
 import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
-import { BLOCK_ACTIONS, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
+import { BLOCK_RULES, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
 import { submit } from "~/lib/forms"
 
 interface NewBlockFormProps {
@@ -21,13 +21,13 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
   )
 
   const form = useAppForm({
-    defaultValues: { action: "block", kind: "address", value: "", note: "" },
+    defaultValues: { rule: "block", kind: "address", value: "", note: "" },
     validators: { onDynamic: newBlockSchema },
     onSubmit: async ({ value, formApi }) => {
       const input = newBlockSchema.parse(value)
       const created = await submit(formApi, () =>
         create.mutateAsync({
-          action: input.action,
+          rule: input.rule,
           kind: input.kind,
           value: input.value,
           // An empty note field means the row has none.
@@ -36,7 +36,7 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
       )
       if (!created) return
 
-      const verb = input.action === "allow" ? "allowed" : "blocked"
+      const verb = input.rule === "allow" ? "allowed" : "blocked"
       toast.success(`${BLOCK_KINDS[input.kind]} ${verb}`)
       onDone()
     },
@@ -49,8 +49,8 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
         description="No workspace sends to a blocked one or adds it as a new contact. An allowed one passes the disposable domain check, and a block still wins. A domain covers its subdomains too."
         submit={<form.SubmitButton>Add</form.SubmitButton>}
       >
-        <form.AppField name="action">
-          {field => <field.SelectField label="Action" items={BLOCK_ACTIONS} />}
+        <form.AppField name="rule">
+          {field => <field.SelectField label="Rule" items={BLOCK_RULES} />}
         </form.AppField>
 
         <form.AppField name="kind">

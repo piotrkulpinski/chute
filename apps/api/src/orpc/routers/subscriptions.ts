@@ -49,7 +49,6 @@ async function getOrCreateContact(workspaceId: string, contact: string) {
 
 export const subscriptionsRouter = {
   list: contactsProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contacts/{contact}/subscriptions",
@@ -74,7 +73,6 @@ export const subscriptionsRouter = {
     }),
 
   update: contactsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "PATCH",
       path: "/workspaces/{workspace}/contacts/{contact}/subscriptions",
@@ -85,7 +83,7 @@ export const subscriptionsRouter = {
         "An address without a contact gets one, created `active` unless the address is suppressed.",
         "A contact that reported an email as spam or unsubscribed from everything cannot be",
         "subscribed again here: answers 409.",
-        "Answers every topic as `listSubscriptions` does. Needs the `contacts` scope.",
+        "Answers every topic, as the list does. Needs the `contacts` scope.",
       ].join(" "),
     })
     .input(
@@ -139,7 +137,6 @@ export const subscriptionsRouter = {
 
 /** The contacts router mounts it. It sits here to share `getOrCreateContact`. */
 export const createPreferencesUrl = contactsProcedure
-  .meta({ idempotent: true })
   .route({
     method: "POST",
     path: "/workspaces/{workspace}/contacts/{contact}/preferences-url",
@@ -148,7 +145,7 @@ export const createPreferencesUrl = contactsProcedure
     description: [
       "The signed link to the page on the workspace's public domain where the contact manages",
       "every topic, the page an unsubscribe link in its emails opens. The link never expires.",
-      "An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when",
+      "An address without a contact gets one, as when its subscriptions change. Answers 400 when",
       "the workspace has no public domain. Needs the `contacts` scope.",
     ].join(" "),
   })

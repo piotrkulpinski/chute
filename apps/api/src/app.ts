@@ -190,13 +190,16 @@ app.post(`${OPENAPI_PREFIX}/workspaces/:workspace/emails`, async context => {
 
 app.use(`${OPENAPI_PREFIX}/*`, serveRouter(openApiHandler, OPENAPI_PREFIX, false))
 
-app.all("/mcp", context =>
-  serveMcp(
+// A tool call goes through the app in process, and a long one raises the MCP request's timeout.
+app.all("/mcp", context => {
+  const extendTimeout = getTimeoutExtender(context)
+  return serveMcp(
     context.req.raw,
     findBearerToken(context.req.header("authorization") ?? null),
-    getTimeoutExtender(context),
-  ),
-)
+    async request =>
+      await app.fetch(request, { timeout: (_, seconds: number) => extendTimeout(seconds) }),
+  )
+})
 
 // The built web app, served last so every API route above wins. Absent in dev and the tests.
 serveWebApp(app, resolve(import.meta.dirname, "../../web/dist"))

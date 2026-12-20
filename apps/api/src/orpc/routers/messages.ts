@@ -12,7 +12,7 @@ import {
   workspaceInput,
 } from "../schemas"
 
-const readProcedure = authedProcedure.meta({ scope: "send", readOnly: true })
+const sendProcedure = authedProcedure.meta({ scope: "send" })
 
 const listMessagesInput = workspaceInput.extend({
   query: z
@@ -29,7 +29,7 @@ const listMessagesInput = workspaceInput.extend({
 })
 
 export const messagesRouter = {
-  list: readProcedure
+  list: sendProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/messages",
@@ -57,7 +57,7 @@ export const messagesRouter = {
       })
     }),
 
-  get: readProcedure
+  get: sendProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/messages/{messageId}",

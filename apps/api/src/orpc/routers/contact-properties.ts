@@ -35,7 +35,7 @@ const propertyIdInput = workspaceInput.extend({
 
 export const contactPropertiesRouter = {
   list: authedProcedure
-    .meta({ scope: "contacts", readOnly: true })
+    .meta({ scope: "contacts" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contact-properties",

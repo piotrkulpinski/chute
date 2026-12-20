@@ -1,7 +1,7 @@
 import type { rateMetric } from "./schema"
 import {
   blockKind,
-  blockAction,
+  blockRule,
   contactStatus,
   sesEnforcementStatus,
   eventType,
@@ -18,8 +18,8 @@ import {
 
 export const BLOCK_KINDS = blockKind.enumValues
 export type BlockKind = (typeof blockKind.enumValues)[number]
-export const BLOCK_ACTIONS = blockAction.enumValues
-export type BlockAction = (typeof blockAction.enumValues)[number]
+export const BLOCK_RULES = blockRule.enumValues
+export type BlockRule = (typeof blockRule.enumValues)[number]
 export const CONTACT_STATUSES = contactStatus.enumValues
 export type ContactStatus = (typeof contactStatus.enumValues)[number]
 export const SES_ENFORCEMENT_STATUSES = sesEnforcementStatus.enumValues

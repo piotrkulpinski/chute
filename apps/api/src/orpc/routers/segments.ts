@@ -40,8 +40,6 @@ import { contactStatus, workspaceInput } from "../schemas"
 
 const segmentsProcedure = authedProcedure.meta({ scope: "contacts" })
 
-const readProcedure = segmentsProcedure.meta({ readOnly: true })
-
 const propertyCondition = z.object({
   field: z.literal("property"),
   property: z.string().min(1).max(100).describe("A property name from the schema."),
@@ -185,7 +183,7 @@ async function getResolvedFilter(workspaceId: string, filter: SegmentFilter) {
 }
 
 export const segmentsRouter = {
-  list: readProcedure
+  list: segmentsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/segments",
@@ -198,7 +196,7 @@ export const segmentsRouter = {
     .output(z.object({ data: z.array(segmentOutput) }))
     .handler(async ({ context }) => ({ data: await listSegments(context.workspace.id) })),
 
-  get: readProcedure
+  get: segmentsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/segments/{segmentId}",
@@ -260,7 +258,6 @@ export const segmentsRouter = {
     }),
 
   update: segmentsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "PATCH",
       path: "/workspaces/{workspace}/segments/{segmentId}",
@@ -336,7 +333,7 @@ export const segmentsRouter = {
       return segment
     }),
 
-  getCount: readProcedure
+  getCount: segmentsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/segments/{segmentId}/count",
@@ -363,7 +360,7 @@ export const segmentsRouter = {
     }),
 
   // A POST, since the tree does not fit a query string. It changes nothing.
-  preview: readProcedure
+  preview: segmentsProcedure
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/segments/preview",
