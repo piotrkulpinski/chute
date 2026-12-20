@@ -29,7 +29,6 @@ function isRevocableBy(caller: Caller, scopes: readonly string[]) {
 
 export const apiKeysRouter = {
   list: adminProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/api-keys",

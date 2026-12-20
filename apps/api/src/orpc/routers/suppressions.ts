@@ -22,7 +22,7 @@ import {
 
 export const suppressionsRouter = {
   list: authedProcedure
-    .meta({ scope: "contacts", readOnly: true })
+    .meta({ scope: "contacts" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/suppressions",
@@ -57,7 +57,6 @@ export const suppressionsRouter = {
     }),
 
   create: adminProcedure
-    .meta({ idempotent: true })
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/suppressions",

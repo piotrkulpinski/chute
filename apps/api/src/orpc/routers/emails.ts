@@ -165,7 +165,7 @@ export const emailsRouter = {
       summary: "Send a transactional email",
       description: [
         "Stores the email and queues its send, then answers with the message before SES sees it.",
-        "Read the outcome with `getEmail`.",
+        "Read the outcome by its id.",
         "The recipient's address is checked first: one no mail server accepts, a domain without",
         "a mail server, a disposable email domain (checked only until the workspace delivered",
         "to the address once), or an address or domain blocked for every",
@@ -226,7 +226,6 @@ export const emailsRouter = {
     }),
 
   get: sendProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/emails/{emailId}",

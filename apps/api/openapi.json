@@ -30,6 +30,9 @@
         "operationId": "listWorkspaces",
         "summary": "List the workspaces the caller reaches",
         "description": "A person reaches every workspace. An API key reaches its own.",
+        "tags": [
+          "workspaces"
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -203,12 +206,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createWorkspace",
         "summary": "Create a workspace",
         "description": "Only a signed-in person may create one. An API key gets 403.",
+        "tags": [
+          "workspaces"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -390,13 +397,17 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}": {
       "get": {
         "operationId": "getWorkspace",
         "summary": "Get a workspace",
+        "tags": [
+          "workspaces"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -575,12 +586,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       },
       "patch": {
         "operationId": "updateWorkspace",
         "summary": "Change a workspace's name, slug, icon, domains, redirect, branding or layout",
         "description": "A field left out keeps its value. `branding` replaces the whole branding, and null clears it, as it does every domain and `confirmRedirectUrl`. A new public or marketing domain breaks the links in every email sent before from it. A domain may belong to one workspace only. Needs the `admin` scope.",
+        "tags": [
+          "workspaces"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -866,7 +881,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       }
     },
     "/workspaces/{workspace}/senders": {
@@ -874,6 +890,9 @@
         "operationId": "updateWorkspaceSenders",
         "summary": "Change the sender of each stream",
         "description": "Sets the `From` and reply-to of transactional and marketing email. A field left out keeps its value, and null clears it. Only a signed-in person may change them: a send may name any address on the sender's domain. An API key gets 403.",
+        "tags": [
+          "workspaces"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -1099,7 +1118,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "updateSenders"
       }
     },
     "/workspaces/{workspace}/api-keys": {
@@ -1107,6 +1127,9 @@
         "operationId": "listApiKeys",
         "summary": "List a workspace's API keys",
         "description": "Revoked keys included, newest first. Needs the `admin` scope.",
+        "tags": [
+          "apiKeys"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -1212,12 +1235,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createApiKey",
         "summary": "Create an API key",
         "description": "Answers the token once: only its hash is stored. Needs the `admin` scope. An API key may grant only scopes it holds, and never `broadcasts:approve`.",
+        "tags": [
+          "apiKeys"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -1359,7 +1386,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/api-keys/{apiKeyId}": {
@@ -1367,6 +1395,9 @@
         "operationId": "deleteApiKey",
         "summary": "Revoke an API key",
         "description": "The key stays listed with its revocation time. Needs the `admin` scope. An API key may revoke only keys whose scopes it holds itself.",
+        "tags": [
+          "apiKeys"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -1471,14 +1502,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/emails/send": {
       "post": {
         "operationId": "sendEmail",
         "summary": "Send a transactional email",
-        "description": "Stores the email and queues its send, then answers with the message before SES sees it. Read the outcome with `getEmail`. The recipient's address is checked first: one no mail server accepts, a domain without a mail server, a disposable email domain (checked only until the workspace delivered to the address once), or an address or domain blocked for every workspace answers 422 with the code `ADDRESS_REJECTED` and `data.reason` (`invalid_format`, `no_mail_host`, `disposable` or `blocked`). The email is stored `failed` with that `rejectReason`, its id in `data.messageId`, and never sent. Do not retry it: a repeat with the same `dedupeKey` answers the same 422. An address on the suppression list, or a contact not subscribed to the `topic` the body names, is stored as `skipped` with its `skipReason` and never sent. An unknown topic answers 400. A send with a `topic` carries `List-Unsubscribe` headers for one-click unsubscribe, and each `{{unsubscribe_url}}` in its bodies becomes the link to the recipient's unsubscribe page. It needs the workspace's public domain. A `scheduledAt` ahead holds the email `queued` until then, and the message carries it. Every check above runs when the request arrives, and the suppression list, the blocks and the topic are checked again at the send time. Needs the `send` scope.",
+        "description": "Stores the email and queues its send, then answers with the message before SES sees it. Read the outcome by its id. The recipient's address is checked first: one no mail server accepts, a domain without a mail server, a disposable email domain (checked only until the workspace delivered to the address once), or an address or domain blocked for every workspace answers 422 with the code `ADDRESS_REJECTED` and `data.reason` (`invalid_format`, `no_mail_host`, `disposable` or `blocked`). The email is stored `failed` with that `rejectReason`, its id in `data.messageId`, and never sent. Do not retry it: a repeat with the same `dedupeKey` answers the same 422. An address on the suppression list, or a contact not subscribed to the `topic` the body names, is stored as `skipped` with its `skipReason` and never sent. An unknown topic answers 400. A send with a `topic` carries `List-Unsubscribe` headers for one-click unsubscribe, and each `{{unsubscribe_url}}` in its bodies becomes the link to the recipient's unsubscribe page. It needs the workspace's public domain. A `scheduledAt` ahead holds the email `queued` until then, and the message carries it. Every check above runs when the request arrives, and the suppression list, the blocks and the topic are checked again at the send time. Needs the `send` scope.",
+        "tags": [
+          "emails"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -1847,7 +1882,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "send"
       }
     },
     "/workspaces/{workspace}/emails/{emailId}": {
@@ -1855,6 +1891,9 @@
         "operationId": "getEmail",
         "summary": "Get a sent email",
         "description": "Its status, and the reason when it `failed` or was `skipped`. Needs the `send` scope.",
+        "tags": [
+          "emails"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -2082,7 +2121,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       }
     },
     "/workspaces/{workspace}/messages": {
@@ -2090,6 +2130,9 @@
         "operationId": "listMessages",
         "summary": "List a workspace's messages",
         "description": "Newest first, one page at a time, with how many match across every page. Filter by stream, status and creation time, or search by id or recipient. Needs the `send` scope.",
+        "tags": [
+          "messages"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -2436,7 +2479,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       }
     },
     "/workspaces/{workspace}/messages/{messageId}": {
@@ -2444,6 +2488,9 @@
         "operationId": "getMessage",
         "summary": "Get a message with its events",
         "description": "The message and every SES event it collected, oldest first. The bodies come back only to a person signed in to the web app: an API key gets null, since a body may hold a live sign-in link. Needs the `send` scope.",
+        "tags": [
+          "messages"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -2756,7 +2803,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       }
     },
     "/workspaces/{workspace}/contacts": {
@@ -2764,6 +2812,9 @@
         "operationId": "listContacts",
         "summary": "List a workspace's contacts",
         "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. In a query string: `source[]=hero&source[]=footer` and `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -3062,12 +3113,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Answers 409 when the workspace has a contact with the address: use `upsertContact` to change one. Properties are checked against the workspace's schema. The address checks run as on a send: a refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`. Needs the `contacts` scope.",
+        "description": "Answers 409 when the workspace has a contact with the address: upsert the contact to change one. Properties are checked against the workspace's schema. The address checks run as on a send: a refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -3355,12 +3410,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       },
       "put": {
         "operationId": "upsertContact",
         "summary": "Create or update a contact by email",
         "description": "Creates the contact for the address, or updates the stored one: a field left out stays, a null clears it, and the properties merge. Repeating a call changes nothing. The status never changes here. A new contact's address is checked as on a send: a refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -3660,7 +3719,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "upsert"
       }
     },
     "/workspaces/{workspace}/contacts/export": {
@@ -3668,6 +3728,9 @@
         "operationId": "exportContacts",
         "summary": "Export contacts as CSV",
         "description": "Every contact the filters match, oldest first, as CSV text with one column per property. At most 50000 contacts: narrow a larger list with the filters. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -3816,7 +3879,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "export"
       }
     },
     "/workspaces/{workspace}/contacts/search": {
@@ -3824,6 +3888,9 @@
         "operationId": "searchContacts",
         "summary": "Find contacts by email",
         "description": "The contacts for up to 100 addresses, in the order asked. An address without a contact is left out. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -3989,7 +4056,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "search"
       }
     },
     "/workspaces/{workspace}/contacts/{contact}": {
@@ -3997,6 +4065,9 @@
         "operationId": "getContact",
         "summary": "Get a contact",
         "description": "By id or by email address. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4137,12 +4208,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       },
       "delete": {
         "operationId": "deleteContact",
         "summary": "Delete a contact",
         "description": "By id or by email address. The messages sent to it stay in the log. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4283,14 +4358,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/contacts/bulk": {
       "post": {
         "operationId": "bulkUpsertContacts",
         "summary": "Create or update up to 100 contacts",
-        "description": "Upserts up to 100 contacts in order, each as `upsertContact` does. A contact whose properties break the schema, or a new contact at an address the checks refuse (with its `reason`), is listed in `rejected` by its index, and the rest are still written. Needs the `contacts` scope.",
+        "description": "Upserts up to 100 contacts in order, each as the single upsert does. A contact whose properties break the schema, or a new contact at an address the checks refuse (with its `reason`), is listed in `rejected` by its index, and the rest are still written. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4569,7 +4648,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "bulkUpsert"
       }
     },
     "/workspaces/{workspace}/contacts/import": {
@@ -4577,6 +4657,9 @@
         "operationId": "importContacts",
         "summary": "Import contacts from CSV",
         "description": "Upserts a row per contact from CSV text with a header row, up to 10000 rows. `mapping` maps each column to `email`, `firstName`, `lastName`, `properties.<name>` or `skip`. Left out, a column named like a field or a property maps to it. An empty cell leaves the stored value as it is. Each bad row, a new contact at an address the checks refuse included (with its `reason`), is reported in `rejected` by its row number, the header being row 1, and the rest still import. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4691,14 +4774,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "import"
       }
     },
     "/workspaces/{workspace}/contacts/copy": {
       "post": {
         "operationId": "copyContacts",
         "summary": "Copy a list from another tool",
-        "description": "Moves a list from another tool into the workspace, from CSV text with a header row, up to 10000 rows. The mapping works as in `importContacts`, and a column may also map to `status` (`subscribed`, `unsubscribed`, `bounced` or `complained`, empty for `subscribed`) and `subscribedAt` (the signup time, as an ISO 8601 date). A copy only tightens: it never subscribes a stored contact or changes its fields or status, so the strictest state wins across calls and running one twice changes nothing. Each address gets one outcome: `suppressed` for a bounced or complained address, which adds that suppression as `createSuppression` does, even for a stored contact, and for a new address suppressed already; `unsubscribed` for an unsubscribed address, new or stored, which is opted out of `topics` (a new one is created `active`, so a notification topic still reaches it); `kept` for a subscribed address the workspace has a contact for; `rejected` for a bad row or a new address the checks refuse, with its row and `reason`; `created` for a new contact, `active`, subscribed to `topics`, with a consent of method `import` dated at its signup time (now without one). An address listed twice in one file counts once: the strictest status and the earliest signup time win. `dryRun` answers the same counts and writes nothing. Needs the `admin` scope, since a bounce suppresses the address in every workspace.",
+        "description": "Moves a list from another tool into the workspace, from CSV text with a header row, up to 10000 rows. The mapping works as in an import, and a column may also map to `status` (`subscribed`, `unsubscribed`, `bounced` or `complained`, empty for `subscribed`) and `subscribedAt` (the signup time, as an ISO 8601 date). A copy only tightens: it never subscribes a stored contact or changes its fields or status, so the strictest state wins across calls and running one twice changes nothing. Each address gets one outcome, counted in the answer. An address listed twice in one file counts once: the strictest status and the earliest signup time win. `dryRun` answers the same counts and writes nothing. Needs the `admin` scope, since a bounce suppresses the address in every workspace.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4779,22 +4866,26 @@
                     "created": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "New contacts, `active` and subscribed to `topics`, with a consent of method `import` dated at the signup time (now without one)."
                     },
                     "unsubscribed": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Unsubscribed addresses, new or stored, opted out of `topics`. A new one is created `active`, so a notification topic still reaches it."
                     },
                     "kept": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Subscribed addresses the workspace has a contact for."
                     },
                     "suppressed": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Bounced or complained addresses, which add that suppression as creating one does, even for a stored contact, and new addresses suppressed already."
                     },
                     "rejected": {
                       "type": "array",
@@ -4830,7 +4921,8 @@
                           "errors",
                           "row"
                         ]
-                      }
+                      },
+                      "description": "Bad rows, and new addresses the checks refuse, each with its row and `reason`."
                     }
                   },
                   "required": [
@@ -4845,14 +4937,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "copy"
       }
     },
     "/workspaces/{workspace}/contacts/subscribe": {
       "post": {
         "operationId": "subscribeContact",
         "summary": "Subscribe a contact, with or without double opt-in",
-        "description": "Call it after a person submits a signup form. With `doubleOptIn` true, the default, Chute emails a confirmation link, and the contact is subscribed to the topics only once the person opens it and presses the confirm button on the page, within 7 days. Opening the link alone confirms nothing. A new address is created as `pending`, and a pending contact that never confirms is deleted after 7 days. A stored contact keeps its fields and its status until it confirms, so a contact who unsubscribed can opt in again only by confirming. With `doubleOptIn` false, a new, pending or active contact is subscribed at once, and the consent is recorded with the method `api` and the evidence sent. A contact that unsubscribed (from everything or from a topic named), bounced or complained still gets the confirmation email instead. `result` says what happened: `subscribed` when the contact was subscribed at once (no email), `pending_confirmation` when the request was stored, with the email in `messageId`. An address gets one confirmation email an hour and three a week at most while it confirms none, whatever the topics: a request over that limit is stored as evidence and answers a null `messageId`, and the earlier link still works. `already_subscribed` when an active contact already gets every topic named (no email), and `suppressed` when the address is on a suppression list (no email, nothing stored). The address is checked first, as on a send: a refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`, and nothing is stored. Answers 400 for an unknown topic, or a workspace without a transactional sender or a public domain. Needs the `contacts` scope.",
+        "description": "Call it after a person submits a signup form. With `doubleOptIn` true, the default, Chute emails a confirmation link, and the contact is subscribed only once the person presses the confirm button on the linked page, within 7 days. Opening the link confirms nothing. A new address is created as `pending`, and a pending contact that never confirms is deleted after 7 days. A stored contact keeps its fields and its status until it confirms, so a contact who unsubscribed can opt in again only by confirming. With `doubleOptIn` false, a new, pending or active contact is subscribed at once, and the consent is recorded with the method `api` and the evidence sent. A contact that unsubscribed (from everything or from a topic named), bounced or complained still gets the confirmation email instead. The address is checked first, as on a send, and nothing is stored for a refused one: a refused address answers 422 with the code `ADDRESS_REJECTED` and `data.reason`. Answers 400 for an unknown topic, or a workspace without a transactional sender or a public domain. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -4994,7 +5090,8 @@
                         "already_subscribed",
                         "suppressed"
                       ],
-                      "type": "string"
+                      "type": "string",
+                      "description": "`subscribed`: subscribed at once, no email. `pending_confirmation`: stored, with the email in `messageId`. `already_subscribed`: an active contact already gets every topic named, no email. `suppressed`: the address is on a suppression list, no email and nothing stored."
                     },
                     "contact": {
                       "anyOf": [
@@ -5123,7 +5220,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The confirmation email, readable with `getEmail`. Null when none was sent, such as over the address's email limit or for `subscribed`."
+                      "description": "The confirmation email, readable by its id as a sent email. Null when none was sent: for `subscribed`, or over the limit of one confirmation email an hour and three a week to an address that confirms none."
                     }
                   },
                   "required": [
@@ -5217,14 +5314,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "subscribe"
       }
     },
     "/workspaces/{workspace}/contacts/{contact}/preferences-url": {
       "post": {
         "operationId": "createContactPreferencesUrl",
         "summary": "Get the link to a contact's preferences page",
-        "description": "The signed link to the page on the workspace's public domain where the contact manages every topic, the page an unsubscribe link in its emails opens. The link never expires. An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when the workspace has no public domain. Needs the `contacts` scope.",
+        "description": "The signed link to the page on the workspace's public domain where the contact manages every topic, the page an unsubscribe link in its emails opens. The link never expires. An address without a contact gets one, as when its subscriptions change. Answers 400 when the workspace has no public domain. Needs the `contacts` scope.",
+        "tags": [
+          "contacts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5267,7 +5368,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "createPreferencesUrl"
       }
     },
     "/workspaces/{workspace}/contact-sources": {
@@ -5275,6 +5377,9 @@
         "operationId": "listContactSources",
         "summary": "List a workspace's contact sources",
         "description": "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
+        "tags": [
+          "contactSources"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5309,7 +5414,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       }
     },
     "/workspaces/{workspace}/contact-properties": {
@@ -5317,6 +5423,9 @@
         "operationId": "listContactProperties",
         "summary": "List a workspace's contact properties",
         "description": "The schema every contact's `properties` is checked against, oldest first. Needs the `contacts` scope.",
+        "tags": [
+          "contactProperties"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5403,12 +5512,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createContactProperty",
         "summary": "Add a contact property",
         "description": "The name and the type are fixed once created. An `enum` property needs its options. Needs the `admin` scope.",
+        "tags": [
+          "contactProperties"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5532,7 +5645,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/contact-properties/{contactPropertyId}": {
@@ -5540,6 +5654,9 @@
         "operationId": "updateContactProperty",
         "summary": "Change a contact property",
         "description": "Changes the label, or an `enum` property's options. An option contacts still hold cannot be removed. Needs the `admin` scope.",
+        "tags": [
+          "contactProperties"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5651,12 +5768,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       },
       "delete": {
         "operationId": "deleteContactProperty",
         "summary": "Delete a contact property",
         "description": "Removes the property and its value from every contact. This cannot be undone. Needs the `admin` scope.",
+        "tags": [
+          "contactProperties"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5742,7 +5863,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/topics": {
@@ -5750,6 +5872,9 @@
         "operationId": "listTopics",
         "summary": "List a workspace's topics",
         "description": "Oldest first. Needs the `contacts` scope.",
+        "tags": [
+          "topics"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5841,12 +5966,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createTopic",
         "summary": "Add a topic",
         "description": "The key, the kind and the default are fixed once created. A marketing topic is always opt-in. Needs the `admin` scope.",
+        "tags": [
+          "topics"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -5972,7 +6101,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/topics/{topicId}": {
@@ -5980,6 +6110,9 @@
         "operationId": "updateTopic",
         "summary": "Change a topic",
         "description": "Changes the name or the description. Needs the `admin` scope.",
+        "tags": [
+          "topics"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -6100,12 +6233,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       },
       "delete": {
         "operationId": "deleteTopic",
         "summary": "Delete a topic",
         "description": "Hides the topic, and a send that names it afterwards answers 400. This cannot be undone. Every contact's choice is kept and the key stays taken, so no new topic can reuse it. Only a signed-in person may do this.",
+        "tags": [
+          "topics"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -6196,7 +6333,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/contacts/{contact}/subscriptions": {
@@ -6204,6 +6342,9 @@
         "operationId": "listSubscriptions",
         "summary": "List a contact's subscriptions",
         "description": "Every topic of the workspace with the contact's choice for it and whether a send with the topic reaches the contact. An address without a contact answers each topic's default and creates nothing. Needs the `contacts` scope.",
+        "tags": [
+          "subscriptions"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -6367,12 +6508,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "patch": {
         "operationId": "updateSubscriptions",
         "summary": "Change a contact's subscriptions",
-        "description": "Subscribes or unsubscribes the contact, topic by topic. A topic left out keeps its state. An address without a contact gets one, created `active` unless the address is suppressed. A contact that reported an email as spam or unsubscribed from everything cannot be subscribed again here: answers 409. Answers every topic as `listSubscriptions` does. Needs the `contacts` scope.",
+        "description": "Subscribes or unsubscribes the contact, topic by topic. A topic left out keeps its state. An address without a contact gets one, created `active` unless the address is suppressed. A contact that reported an email as spam or unsubscribed from everything cannot be subscribed again here: answers 409. Answers every topic, as the list does. Needs the `contacts` scope.",
+        "tags": [
+          "subscriptions"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -6577,7 +6722,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       }
     },
     "/workspaces/{workspace}/segments": {
@@ -6585,6 +6731,9 @@
         "operationId": "listSegments",
         "summary": "List a workspace's segments",
         "description": "By name. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -7056,12 +7205,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createSegment",
         "summary": "Add a segment",
         "description": "Saves a filter over the workspace's contacts: properties from the schema, topic subscriptions, status, signup date and last click, in groups that match all or any. A sort and a limit keep the first N, such as the newest 1,000 signups. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -7955,7 +8108,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/segments/{segmentId}": {
@@ -7963,6 +8117,9 @@
         "operationId": "getSegment",
         "summary": "Get a segment",
         "description": "Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -8447,12 +8604,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       },
       "patch": {
         "operationId": "updateSegment",
         "summary": "Change a segment",
         "description": "Changes the name, the description, the filter, the sort or the limit. A null clears the description, the sort or the limit. The filter, the sort and the limit answer 409 while a broadcast that names the segment awaits approval, is approved or scheduled, sends or is paused. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -9373,12 +9534,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       },
       "delete": {
         "operationId": "deleteSegment",
         "summary": "Delete a segment",
         "description": "Deletes the saved filter. Its contacts stay. Answers 409 while a broadcast that names the segment awaits approval, is approved or scheduled, sends or is paused. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -9863,7 +10028,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/segments/{segmentId}/count": {
@@ -9871,6 +10037,9 @@
         "operationId": "getSegmentCount",
         "summary": "Count a segment's contacts",
         "description": "How many contacts match now, and how many the segment keeps after its limit. Answers 409 when a property or a topic the segment names was deleted since: change the segment first. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -9922,7 +10091,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "getCount"
       }
     },
     "/workspaces/{workspace}/segments/preview": {
@@ -9930,6 +10100,9 @@
         "operationId": "previewSegment",
         "summary": "Count the contacts an unsaved filter matches",
         "description": "Checks a filter as a create would and counts its contacts without saving anything. Needs the `contacts` scope.",
+        "tags": [
+          "segments"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -10355,7 +10528,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "preview"
       }
     },
     "/workspaces/{workspace}/suppressions": {
@@ -10363,6 +10537,9 @@
         "operationId": "listSuppressions",
         "summary": "List a workspace's suppressed addresses",
         "description": "The workspace's own suppressions and the account-wide ones (`workspaceId` null), such as every permanent bounce. Newest first, one page at a time, with how many match across every page. Search by part of the address and filter by reason. Needs the `contacts` scope.",
+        "tags": [
+          "suppressions"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -10546,12 +10723,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createSuppression",
         "summary": "Suppress an address",
         "description": "Adds an address that bounced or complained elsewhere, such as in an app that sent through SES itself, with the same effects as one SES reports. A bounce is account-wide: every workspace stops sending to the address, and its contacts there become `bounced`. A complaint holds in this workspace only, marks the contact `complained` and unsubscribes it from every topic. A contact created later starts in that status. Answers 201 with a new suppression and 200 with the one the address already has, which takes the stronger reason: complaint over bounce over manual. Needs the `admin` scope.",
+        "tags": [
+          "suppressions"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -10770,7 +10951,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/suppressions/{suppressionId}": {
@@ -10778,6 +10960,9 @@
         "operationId": "deleteSuppression",
         "summary": "Remove a suppressed address",
         "description": "Lets the workspace send to the address again and logs who removed it and why. Removing an account-wide suppression lets every workspace send to it again. A bounced contact becomes active, in every workspace for an account-wide one. A complaint's opt-out stays: the contact stays complained, or is created complained when the address has none, so no topic counts it. Only a signed-in person may do this.",
+        "tags": [
+          "suppressions"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -10844,7 +11029,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/broadcasts": {
@@ -10852,6 +11038,9 @@
         "operationId": "listBroadcasts",
         "summary": "List a workspace's broadcasts",
         "description": "Newest first, one page at a time, without their bodies. Search by subject or topic name and filter by status. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -11181,12 +11370,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createBroadcast",
         "summary": "Draft a broadcast",
-        "description": "Stores a `draft`. Nothing is sent: test it with `sendBroadcastTest`, then ask for approval with `scheduleBroadcast`. Needs the `broadcasts:draft` scope.",
+        "description": "Stores a `draft`. Nothing is sent: send it as a test, then schedule it to ask for approval. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -11504,7 +11697,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}": {
@@ -11512,6 +11706,9 @@
         "operationId": "getBroadcast",
         "summary": "Get a broadcast",
         "description": "The broadcast with its body, how many contacts its topic reaches, and what still stops it from being scheduled. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -11782,12 +11979,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       },
       "patch": {
         "operationId": "updateBroadcast",
         "summary": "Change a broadcast",
         "description": "Changes a `draft`, or one `awaiting_approval`, which moves back to `draft`: a person approves only what was scheduled, so schedule it again after a change. A field left out keeps its value, and null clears it. Any other status answers 409. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12111,7 +12312,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "update"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/results": {
@@ -12119,6 +12321,9 @@
         "operationId": "getBroadcastResults",
         "summary": "Get a broadcast's results",
         "description": "What the broadcast's copies came to: recipients, sent, delivered, hard bounces, complaints, recipients who clicked, recipients who unsubscribed, failed and queued. All zero before it starts. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12219,7 +12424,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "getResults"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/preview": {
@@ -12227,6 +12433,9 @@
         "operationId": "getBroadcastPreview",
         "summary": "Preview a broadcast",
         "description": "The HTML and plain-text bodies in the workspace's layout, as a reader gets them but for the unsubscribe link each copy adds. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12287,7 +12496,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "getPreview"
       }
     },
     "/workspaces/{workspace}/broadcasts/preview": {
@@ -12295,6 +12505,9 @@
         "operationId": "previewBroadcast",
         "summary": "Preview content before it is stored",
         "description": "Renders a subject, preheader and body in the workspace's layout without storing anything, for an editor's live preview. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12386,7 +12599,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "preview"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/test": {
@@ -12394,6 +12608,9 @@
         "operationId": "sendBroadcastTest",
         "summary": "Send test copies of a broadcast",
         "description": "Sends the broadcast as it stands to up to 5 addresses through the marketing stream, without an unsubscribe link, in any status. Each address passes the suppression lists and the address checks: a refused one is stored `failed` with its `rejectReason`, a suppressed one `skipped`, and neither is sent. Read each outcome with `getEmail`. A workspace sends 20 test copies an hour at most, and more answer 429. Needs the workspace's marketing sender and the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12658,14 +12875,18 @@
               }
             }
           }
-        }
+        },
+        "x-action": "sendTest"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/schedule": {
       "post": {
         "operationId": "scheduleBroadcast",
         "summary": "Ask for a broadcast's approval",
-        "description": "Moves a `draft` to `awaiting_approval` and tells the alert channels. It sends only after a person approves it in the web app, at `scheduledAt` or at once without one. The workspace needs a marketing sender and domain, and the broadcast a topic and a body whose blocks all read: `getBroadcast` lists what is missing in `sendIssues`. Needs the `broadcasts:draft` scope.",
+        "description": "Moves a `draft` to `awaiting_approval` and tells the alert channels. It sends only after a person approves it in the web app, at `scheduledAt` or at once without one. The workspace needs a marketing sender and domain, and the broadcast a topic and a body whose blocks all read: the broadcast lists what is missing in `sendIssues`. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -12940,7 +13161,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "schedule"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/approve": {
@@ -12948,6 +13170,9 @@
         "operationId": "approveBroadcast",
         "summary": "Approve a broadcast",
         "description": "Approves a broadcast `awaiting_approval` in the version `updatedAt` names: one changed since answers 409. It moves to `scheduled` when `scheduledAt` is ahead, and to `approved`, to send at once, without one. A `scheduledAt` that passed answers 409, so a late approval never sends at a time nobody picked: move it back to a draft and schedule it again. Only a signed-in person may do this.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -13217,7 +13442,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "approve"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/cancel": {
@@ -13225,6 +13451,9 @@
         "operationId": "cancelBroadcast",
         "summary": "Cancel a broadcast",
         "description": "Ends a broadcast that has not started sending, or one that is paused. This cannot be undone. Only a signed-in person may do this.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -13473,7 +13702,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "cancel"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/dry-run": {
@@ -13481,6 +13711,9 @@
         "operationId": "getBroadcastDryRun",
         "summary": "Dry-run a broadcast's send",
         "description": "Walks the whole send against the database as it stands now, in any status, without writing anything or calling SES: the checks, who the topic and the segment select, who the send leaves out and why, the warm-up cap, the copy and each recipient's unsubscribe link. Answers the counts and the time the send takes at the marketing account's rate. Needs the `broadcasts:draft` scope.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -13570,7 +13803,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "Sendable contacts the warm-up cap leaves for a later cohort (`extendBroadcast`)."
+                      "description": "Sendable contacts the warm-up cap leaves for a later cohort."
                     },
                     "recipients": {
                       "type": "integer",
@@ -13610,7 +13843,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "getDryRun"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/extend": {
@@ -13618,6 +13852,9 @@
         "operationId": "extendBroadcast",
         "summary": "Send a broadcast to its next warm-up cohort",
         "description": "Raises the warm-up cap of a `sent` broadcast and approves the larger send: it moves back to `approved`, and the sender adds only contacts that hold no copy, up to the new cap in all, so nobody gets it twice. The cap must be above the recipients it reached, and a segment edited since the approval answers 409. Only a signed-in person may do this.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -13887,7 +14124,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "extend"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/pause": {
@@ -13895,6 +14133,9 @@
         "operationId": "pauseBroadcast",
         "summary": "Pause a broadcast",
         "description": "Stops a broadcast that is `sending`. Its queued copies wait until a person resumes it or cancels it. Only a signed-in person may do this.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -14143,7 +14384,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "pause"
       }
     },
     "/workspaces/{workspace}/broadcasts/{broadcastId}/resume": {
@@ -14151,6 +14393,9 @@
         "operationId": "resumeBroadcast",
         "summary": "Resume a paused broadcast",
         "description": "Sends the rest of a `paused` broadcast: its queued copies go out from where it stopped, and none twice. One that paused before its first copy starts as if just approved. Check first that SES sends again when SES paused it. Only a signed-in person may do this.",
+        "tags": [
+          "broadcasts"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -14399,7 +14644,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "resume"
       }
     },
     "/blocks": {
@@ -14407,6 +14653,9 @@
         "operationId": "listBlocks",
         "summary": "List blocked and allowed addresses and domains",
         "description": "The account's blocks and allows, which hold in every workspace, newest first, one page at a time, with how many match across every page. Search by part of the value and filter by action and kind. Needs the `admin` scope.",
+        "tags": [
+          "blocks"
+        ],
         "parameters": [
           {
             "name": "query",
@@ -14578,12 +14827,16 @@
               }
             }
           }
-        }
+        },
+        "x-action": "list"
       },
       "post": {
         "operationId": "createBlock",
         "summary": "Block or allow an address or a domain",
         "description": "A block stops every workspace from sending to the address, or to every address on the domain and its subdomains, and from storing one as a new contact. A send to it is stored `failed` and answers 422 with the reason `blocked`. Contacts already stored stay as they are. An allow lets the address or domain pass the disposable domain check, and a block still wins over it, and only a signed-in person may add one. Answers 201 with a new row and 200 with the one the value already has. Needs the `admin` scope.",
+        "tags": [
+          "blocks"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -14772,7 +15025,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "create"
       }
     },
     "/blocks/{blockId}": {
@@ -14780,6 +15034,9 @@
         "operationId": "deleteBlock",
         "summary": "Remove a block or an allow",
         "description": "A removed block lets every workspace send to the address or domain again. A removed allow puts it back under the disposable domain check. Only a signed-in person may do this.",
+        "tags": [
+          "blocks"
+        ],
         "parameters": [
           {
             "name": "blockId",
@@ -14864,7 +15121,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "delete"
       }
     },
     "/workspaces/{workspace}/overview": {
@@ -14872,6 +15130,9 @@
         "operationId": "getOverview",
         "summary": "Get a workspace's deliverability overview",
         "description": "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days, day by day, with the rates AWS judges an account by and where they stand against its review and pause lines. For a signed-in person, also the latest sending status, enforcement status and quota of each stream's SES account, which every workspace on the stream shares. Needs the `send` scope.",
+        "tags": [
+          "overview"
+        ],
         "parameters": [
           {
             "name": "workspace",
@@ -15108,7 +15369,8 @@
               }
             }
           }
-        }
+        },
+        "x-action": "get"
       }
     }
   }

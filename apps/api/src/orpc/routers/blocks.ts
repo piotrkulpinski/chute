@@ -16,8 +16,9 @@ import {
 // Blocks take precedence over allows across all workspaces.
 
 export const blocksRouter = {
+  // Off the MCP server: its `action` field collides with the grouped tools' `action` argument.
   list: adminProcedure
-    .meta({ readOnly: true })
+    .meta({ mcp: false })
     .route({
       method: "GET",
       path: "/blocks",
@@ -48,8 +49,9 @@ export const blocksRouter = {
       })
     }),
 
+  // Off the MCP server for the same reason as `list`.
   create: adminProcedure
-    .meta({ idempotent: true })
+    .meta({ mcp: false })
     .route({
       method: "POST",
       path: "/blocks",
