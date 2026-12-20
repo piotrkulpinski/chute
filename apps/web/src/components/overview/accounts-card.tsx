@@ -146,7 +146,7 @@ function AccountRows({ account }: AccountRowsProps) {
             </Badge>
           )}
           {!account.sendingEnabled && (
-            <Badge tone="danger" size="sm" dot>
+            <Badge tone="danger" variant="solid" size="sm" dot>
               Paused
             </Badge>
           )}
