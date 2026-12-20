@@ -63,15 +63,12 @@ function getExposure(
 }
 
 /**
- * Two fixes to the package's tools until it makes them: a write is not marked safe to repeat, as
- * Chute takes no `Idempotency-Key`, and a `.` or `..` path argument is refused, since a URL would
- * resolve it to a shorter path, such as an operation kept off the server.
+ * Refuses a `.` or `..` path argument, which a URL would resolve to a shorter path, such as an
+ * operation kept off the server.
  */
 function guardTool(tool: OpenApiTool): McpTool {
-  const { annotations } = tool
   return {
     ...tool,
-    annotations: annotations.readOnlyHint ? annotations : { ...annotations, idempotentHint: false },
     call: async (args, ...rest) =>
       tool.findRoute(args)?.pathParams.some(name => args[name] === "." || args[name] === "..")
         ? formatToolError("BAD_REQUEST", "An argument may not be `.` or `..`.")

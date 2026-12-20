@@ -24,7 +24,7 @@
     "@t3-oss/env-core": "^0.13.11",
     "@underpin/email": "^0.17.2",
     "@underpin/favicon": "^0.1.1",
-    "@underpin/mcp": "1.0.0",
+    "@underpin/mcp": "1.1.0",
     "@underpin/utils": "^3.8.3",
     "better-auth": "^1.7.29",
     "drizzle-orm": "1.0.0-rc.6",
