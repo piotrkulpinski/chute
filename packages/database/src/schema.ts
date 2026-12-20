@@ -51,7 +51,7 @@ function buildTimestamps() {
 }
 
 export const blockKind = pgEnum("block_kind", ["address", "domain"])
-export const blockAction = pgEnum("block_action", ["block", "allow"])
+export const blockRule = pgEnum("block_action", ["block", "allow"])
 export const broadcastStatus = pgEnum("broadcast_status", BROADCAST_STATUSES)
 export const consentMethod = pgEnum("consent_method", ["double_opt_in", "import", "api"])
 export const contactStatus = pgEnum("contact_status", [
@@ -297,7 +297,8 @@ export const blocks = snakeCase.table(
   "blocks",
   {
     id: primaryId("Block"),
-    action: blockAction().notNull().default("block"),
+    // Named `rule` in TypeScript and the API, so the MCP tools' own `action` argument stays free.
+    rule: blockRule("action").notNull().default("block"),
     kind: blockKind().notNull(),
     // A normalized address (`normalizeEmail`) or a lowercased domain.
     value: text().notNull(),
@@ -308,7 +309,7 @@ export const blocks = snakeCase.table(
     createdById: text().references(() => users.id, { onDelete: "set null" }),
   },
   table => [
-    uniqueIndex("blocks_action_kind_value_key").on(table.action, table.kind, table.value),
+    uniqueIndex("blocks_action_kind_value_key").on(table.rule, table.kind, table.value),
     index("blocks_created_at_idx").on(table.createdAt),
     index("blocks_created_by_id_idx").on(table.createdById),
   ],

@@ -16,7 +16,7 @@ import {
   WORKSPACE_SLUG_RULE,
 } from "@chute/core/workspaces"
 import {
-  BLOCK_ACTIONS,
+  BLOCK_RULES,
   BLOCK_KINDS,
   BOUNCE_TYPES,
   CONTACT_STATUSES,
@@ -377,15 +377,15 @@ export const suppressionOutput = z.object({
 
 export const blockKind = z.enum(BLOCK_KINDS)
 
-export const blockAction = z
-  .enum(BLOCK_ACTIONS)
+export const blockRule = z
+  .enum(BLOCK_RULES)
   .describe(
     "`block` stops every workspace from sending to it. `allow` lets it pass the disposable domain check, and a block still wins.",
   )
 
 export const blockOutput = z.object({
   id: z.string(),
-  action: blockAction,
+  rule: blockRule,
   kind: blockKind.describe("`address` for one address, `domain` for a domain and its subdomains."),
   value: z.string().describe("The address, or the domain."),
   note: z.string().nullable().describe("Why it was added."),

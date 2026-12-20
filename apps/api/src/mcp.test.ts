@@ -63,8 +63,8 @@ describe("the MCP tool list", () => {
     })
 
     for (const { count, bytes, tools } of lists) {
-      expect(count).toBe(21)
-      expect(bytes).toBeLessThanOrEqual(38_300)
+      expect(count).toBe(23)
+      expect(bytes).toBeLessThanOrEqual(40_600)
       expectDescriptionsWithin(tools)
       expectAnnotationsStated(tools)
     }
@@ -89,6 +89,8 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
       ["contact_properties_write", ["create", "update"], false],
       ["topics_write", ["create", "update"], false],
       ["suppressions_write", ["create"], false],
+      ["blocks_read", ["list"], true],
+      ["blocks_write", ["create"], false],
     ])
     expect(await listTools(sender.token)).toEqual([
       ["workspaces_read", ["list", "get"], true],

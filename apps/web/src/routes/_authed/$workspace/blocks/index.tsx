@@ -16,7 +16,7 @@ import { WorkspacePage } from "~/components/layout/workspace-page"
 import { TableTimeCell } from "~/components/table-time-cell"
 import { orpc } from "~/lib/api"
 import {
-  BLOCK_ACTIONS,
+  BLOCK_RULES,
   BLOCK_KINDS,
   BLOCKS_TABLE,
   type Block,
@@ -37,13 +37,13 @@ function getColumns(onRemove: (block: Block) => void) {
       header: "Address or domain",
       cell: ({ row }) => <TableCell className="font-medium">{row.original.value}</TableCell>,
     }),
-    COLUMN.accessor("action", {
-      header: "Action",
+    COLUMN.accessor("rule", {
+      header: "Rule",
       meta: { width: "8rem" },
       cell: ({ row }) => (
         <TableBadgeCell>
-          <Badge variant={row.original.action === "block" ? "solid" : "outline"} size="sm">
-            {BLOCK_ACTIONS[row.original.action]}
+          <Badge variant={row.original.rule === "block" ? "solid" : "outline"} size="sm">
+            {BLOCK_RULES[row.original.rule]}
           </Badge>
         </TableBadgeCell>
       ),
@@ -80,7 +80,7 @@ function getColumns(onRemove: (block: Block) => void) {
           <Button
             variant="secondary"
             size="sm"
-            aria-label={`Remove ${row.original.action}: ${row.original.value}`}
+            aria-label={`Remove ${row.original.rule}: ${row.original.value}`}
             onClick={() => onRemove(row.original)}
           >
             Remove…
@@ -161,7 +161,7 @@ function BlocksPage() {
         item={removing}
         title="Remove this entry?"
         description={block =>
-          block.action === "block"
+          block.rule === "block"
             ? `Every workspace may send to ${block.value} again, which can hurt the sending reputation they share.`
             : `${block.value} goes back under the disposable domain check, so a new address there is refused.`
         }

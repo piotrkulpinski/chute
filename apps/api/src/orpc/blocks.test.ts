@@ -9,7 +9,7 @@ import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } 
 
 interface BlockBody {
   id: string
-  action: string
+  rule: string
   kind: string
   value: string
   note: string | null
@@ -80,32 +80,32 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
     expect(refused.status).toBe(403)
   })
 
-  test("lets only a person allow a domain beside its block, and filters the list by action", async () => {
+  test("lets only a person allow a domain beside its block, and filters the list by rule", async () => {
     await using admin = await createAdmin()
     await using person = await signUpTestPerson()
     const domain = createTestDomain()
 
     const blocked = await admin.postBlock({ kind: "domain", value: domain })
-    const refused = await admin.postBlock({ action: "allow", kind: "domain", value: domain })
+    const refused = await admin.postBlock({ rule: "allow", kind: "domain", value: domain })
     const allowed = await requestRpc("blocks/create", person.cookie, {
-      action: "allow",
+      rule: "allow",
       kind: "domain",
       value: domain,
     })
-    const allows = await requestApp(`/v1/blocks?query=${domain}&action=allow`, {
+    const allows = await requestApp(`/v1/blocks?query=${domain}&rule=allow`, {
       token: admin.token,
     })
 
     try {
-      expect(blocked.body.action).toBe("block")
+      expect(blocked.body.rule).toBe("block")
       expect(refused.status).toBe(403)
       expect(allowed.status).toBe(200)
       expect(await allows.json()).toMatchObject({
         total: 1,
-        data: [{ action: "allow", kind: "domain", value: domain }],
+        data: [{ rule: "allow", kind: "domain", value: domain }],
       })
     } finally {
-      await db.delete(blocks).where(and(eq(blocks.value, domain), eq(blocks.action, "allow")))
+      await db.delete(blocks).where(and(eq(blocks.value, domain), eq(blocks.rule, "allow")))
     }
   })
 

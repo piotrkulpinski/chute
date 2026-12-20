@@ -14652,7 +14652,7 @@
       "get": {
         "operationId": "listBlocks",
         "summary": "List blocked and allowed addresses and domains",
-        "description": "The account's blocks and allows, which hold in every workspace, newest first, one page at a time, with how many match across every page. Search by part of the value and filter by action and kind. Needs the `admin` scope.",
+        "description": "The account's blocks and allows, which hold in every workspace, newest first, one page at a time, with how many match across every page. Search by part of the value and filter by rule and kind. Needs the `admin` scope.",
         "tags": [
           "blocks"
         ],
@@ -14669,7 +14669,7 @@
             "allowReserved": true
           },
           {
-            "name": "action",
+            "name": "rule",
             "in": "query",
             "schema": {
               "enum": [
@@ -14754,7 +14754,7 @@
                           "id": {
                             "type": "string"
                           },
-                          "action": {
+                          "rule": {
                             "enum": [
                               "block",
                               "allow"
@@ -14804,7 +14804,7 @@
                         },
                         "required": [
                           "id",
-                          "action",
+                          "rule",
                           "kind",
                           "value",
                           "note",
@@ -14844,7 +14844,7 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "action": {
+                  "rule": {
                     "enum": [
                       "block",
                       "allow"
@@ -14893,7 +14893,7 @@
                     "id": {
                       "type": "string"
                     },
-                    "action": {
+                    "rule": {
                       "enum": [
                         "block",
                         "allow"
@@ -14943,7 +14943,7 @@
                   },
                   "required": [
                     "id",
-                    "action",
+                    "rule",
                     "kind",
                     "value",
                     "note",
@@ -14964,7 +14964,7 @@
                     "id": {
                       "type": "string"
                     },
-                    "action": {
+                    "rule": {
                       "enum": [
                         "block",
                         "allow"
@@ -15014,7 +15014,7 @@
                   },
                   "required": [
                     "id",
-                    "action",
+                    "rule",
                     "kind",
                     "value",
                     "note",
@@ -15060,7 +15060,7 @@
                     "id": {
                       "type": "string"
                     },
-                    "action": {
+                    "rule": {
                       "enum": [
                         "block",
                         "allow"
@@ -15110,7 +15110,7 @@
                   },
                   "required": [
                     "id",
-                    "action",
+                    "rule",
                     "kind",
                     "value",
                     "note",

@@ -5,7 +5,7 @@ import { z } from "zod"
 import { adminProcedure, personProcedure } from "../procedures"
 import { getNotFoundError } from "../rejections"
 import {
-  blockAction,
+  blockRule,
   blockKind,
   blockOutput,
   getCreatedOrStoredOutput,
@@ -16,9 +16,7 @@ import {
 // Blocks take precedence over allows across all workspaces.
 
 export const blocksRouter = {
-  // Off the MCP server: its `action` field collides with the grouped tools' `action` argument.
   list: adminProcedure
-    .meta({ mcp: false })
     .route({
       method: "GET",
       path: "/blocks",
@@ -27,13 +25,13 @@ export const blocksRouter = {
       description: [
         "The account's blocks and allows, which hold in every workspace, newest first, one page at",
         "a time, with how many match across every page. Search by part of the value and filter by",
-        "action and kind. Needs the `admin` scope.",
+        "rule and kind. Needs the `admin` scope.",
       ].join(" "),
     })
     .input(
       z.object({
         query: z.string().trim().max(320).optional().describe("Part of the address or domain."),
-        action: blockAction.optional().describe("Only blocks, or only allows."),
+        rule: blockRule.optional().describe("Only blocks, or only allows."),
         kind: getEnumFilter(blockKind).describe("Only blocks of these kinds."),
         ...pageInput.shape,
       }),
@@ -42,16 +40,14 @@ export const blocksRouter = {
     .handler(async ({ input }) => {
       return await listBlocks({
         query: input.query,
-        action: input.action,
+        rule: input.rule,
         kinds: input.kind,
         page: input.page,
         perPage: input.perPage,
       })
     }),
 
-  // Off the MCP server for the same reason as `list`.
   create: adminProcedure
-    .meta({ mcp: false })
     .route({
       method: "POST",
       path: "/blocks",
@@ -70,7 +66,7 @@ export const blocksRouter = {
     .input(
       z
         .object({
-          action: blockAction.default("block"),
+          rule: blockRule.default("block"),
           kind: blockKind.describe("`address` for one address, `domain` for a whole domain."),
           value: z
             .string()
@@ -97,12 +93,12 @@ export const blocksRouter = {
     .handler(async ({ input, context }) => {
       // An allow weakens a check for every workspace, so only a person adds one, as only a person
       // removes a block.
-      if (input.action === "allow" && context.caller.kind !== "person") {
+      if (input.rule === "allow" && context.caller.kind !== "person") {
         throw new ORPCError("FORBIDDEN", { message: "Only a signed-in person may add an allow." })
       }
 
       const { block, created } = await createBlock({
-        action: input.action,
+        rule: input.rule,
         kind: input.kind,
         value: input.value,
         note: input.note,
