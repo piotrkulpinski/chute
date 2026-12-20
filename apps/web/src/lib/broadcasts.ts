@@ -84,12 +84,12 @@ export function broadcastsQuery(workspace: string, search: BroadcastsSearch) {
   })
 }
 
-export function broadcastQuery(workspace: string, id: string) {
-  return orpc.broadcasts.get.queryOptions({ input: { workspace, id } })
+export function broadcastQuery(workspace: string, broadcastId: string) {
+  return orpc.broadcasts.get.queryOptions({ input: { workspace, broadcastId } })
 }
 
-export function broadcastResultsQuery(workspace: string, id: string) {
-  return orpc.broadcasts.results.queryOptions({ input: { workspace, id } })
+export function broadcastResultsQuery(workspace: string, broadcastId: string) {
+  return orpc.broadcasts.getResults.queryOptions({ input: { workspace, broadcastId } })
 }
 
 export async function invalidateBroadcasts(queryClient: QueryClient) {

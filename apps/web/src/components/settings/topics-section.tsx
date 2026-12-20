@@ -171,7 +171,7 @@ function EditTopicForm({ workspace, topic, onDone }: EditTopicFormProps) {
       const saved = await submit(formApi, () =>
         update.mutateAsync({
           workspace: workspace.id,
-          id: topic.id,
+          topicId: topic.id,
           name: input.name,
           // An empty description field clears the description.
           description: input.description || null,
@@ -297,7 +297,7 @@ export function TopicsSection({ workspace }: TopicsSectionProps) {
         }
         action="Delete topic"
         onClose={() => setPendingDelete(null)}
-        onConfirm={topic => remove.mutateAsync({ workspace: workspace.id, id: topic.id })}
+        onConfirm={topic => remove.mutateAsync({ workspace: workspace.id, topicId: topic.id })}
       />
     </>
   )

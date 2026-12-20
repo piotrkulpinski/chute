@@ -1362,9 +1362,9 @@
         }
       }
     },
-    "/workspaces/{workspace}/api-keys/{id}": {
+    "/workspaces/{workspace}/api-keys/{apiKeyId}": {
       "delete": {
-        "operationId": "revokeApiKey",
+        "operationId": "deleteApiKey",
         "summary": "Revoke an API key",
         "description": "The key stays listed with its revocation time. Needs the `admin` scope. An API key may revoke only keys whose scopes it holds itself.",
         "parameters": [
@@ -1379,7 +1379,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "apiKeyId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1474,7 +1474,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/emails": {
+    "/workspaces/{workspace}/emails/send": {
       "post": {
         "operationId": "sendEmail",
         "summary": "Send a transactional email",
@@ -1850,7 +1850,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/emails/{id}": {
+    "/workspaces/{workspace}/emails/{emailId}": {
       "get": {
         "operationId": "getEmail",
         "summary": "Get a sent email",
@@ -1867,7 +1867,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "emailId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2439,7 +2439,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/messages/{id}": {
+    "/workspaces/{workspace}/messages/{messageId}": {
       "get": {
         "operationId": "getMessage",
         "summary": "Get a message with its events",
@@ -2456,7 +2456,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "messageId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2763,7 +2763,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List a workspace's contacts",
-        "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. Needs the `contacts` scope.",
+        "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. In a query string: `source[]=hero&source[]=footer` and `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`. Needs the `contacts` scope.",
         "parameters": [
           {
             "name": "workspace",
@@ -2842,7 +2842,7 @@
                   "maxLength": 100
                 }
               ],
-              "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
+              "description": "Match any selected source exactly: one source or a list."
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -2895,7 +2895,7 @@
                   "operator"
                 ]
               },
-              "description": "Property conditions, all of which must hold. In a query string: `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`."
+              "description": "Property conditions, all of which must hold."
             },
             "style": "deepObject",
             "explode": true,
@@ -3663,50 +3663,8 @@
         }
       }
     },
-    "/workspaces/{workspace}/contacts/sources": {
-      "get": {
-        "operationId": "listContactSources",
-        "summary": "List a workspace's contact sources",
-        "description": "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
-        "parameters": [
-          {
-            "name": "workspace",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The workspace's id or slug."
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/workspaces/{workspace}/contacts/export": {
-      "get": {
+      "post": {
         "operationId": "exportContacts",
         "summary": "Export contacts as CSV",
         "description": "Every contact the filters match, oldest first, as CSV text with one column per property. At most 50000 contacts: narrow a larger list with the filters. Needs the `contacts` scope.",
@@ -3720,135 +3678,119 @@
               "minLength": 1,
               "description": "The workspace's id or slug."
             }
-          },
-          {
-            "name": "query",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 320,
-              "description": "Part of the address or the name, or an id."
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "maxItems": 5,
-                  "items": {
-                    "enum": [
-                      "pending",
-                      "active",
-                      "unsubscribed",
-                      "bounced",
-                      "complained"
-                    ],
-                    "type": "string"
-                  }
-                },
-                {
-                  "enum": [
-                    "pending",
-                    "active",
-                    "unsubscribed",
-                    "bounced",
-                    "complained"
-                  ],
-                  "type": "string"
-                }
-              ],
-              "description": "Only contacts in one of these statuses."
-            },
-            "style": "deepObject",
-            "explode": true,
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  }
-                },
-                {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 100
-                }
-              ],
-              "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "name": "where",
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "maxItems": 20,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "property": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "A property name from the schema."
-                  },
-                  "operator": {
-                    "enum": [
-                      "eq",
-                      "neq",
-                      "gt",
-                      "gte",
-                      "lt",
-                      "lte",
-                      "contains",
-                      "exists",
-                      "notExists"
-                    ],
-                    "type": "string"
-                  },
-                  "value": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ],
-                    "description": "Read as the property's type. Left out for `exists` and `notExists`."
-                  }
-                },
-                "required": [
-                  "property",
-                  "operator"
-                ]
-              },
-              "description": "Property conditions, all of which must hold. In a query string: `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`."
-            },
-            "style": "deepObject",
-            "explode": true,
-            "allowEmptyValue": true,
-            "allowReserved": true
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "description": "Part of the address or the name, or an id."
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "enum": [
+                            "pending",
+                            "active",
+                            "unsubscribed",
+                            "bounced",
+                            "complained"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "enum": [
+                          "pending",
+                          "active",
+                          "unsubscribed",
+                          "bounced",
+                          "complained"
+                        ],
+                        "type": "string"
+                      }
+                    ],
+                    "description": "Only contacts in one of these statuses."
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    ],
+                    "description": "Match any selected source exactly: one source or a list."
+                  },
+                  "where": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "property": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "A property name from the schema."
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "contains",
+                            "exists",
+                            "notExists"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ],
+                          "description": "Read as the property's type. Left out for `exists` and `notExists`."
+                        }
+                      },
+                      "required": [
+                        "property",
+                        "operator"
+                      ]
+                    },
+                    "description": "Property conditions, all of which must hold."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -5278,6 +5220,98 @@
         }
       }
     },
+    "/workspaces/{workspace}/contacts/{contact}/preferences-url": {
+      "post": {
+        "operationId": "createContactPreferencesUrl",
+        "summary": "Get the link to a contact's preferences page",
+        "description": "The signed link to the page on the workspace's public domain where the contact manages every topic, the page an unsubscribe link in its emails opens. The link never expires. An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when the workspace has no public domain. Needs the `contacts` scope.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The workspace's id or slug."
+            }
+          },
+          {
+            "name": "contact",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The contact's id (`ct_…`) or email address."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace}/contact-sources": {
+      "get": {
+        "operationId": "listContactSources",
+        "summary": "List a workspace's contact sources",
+        "description": "Each source appears once, in alphabetical order. Needs the `contacts` scope.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The workspace's id or slug."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace}/contact-properties": {
       "get": {
         "operationId": "listContactProperties",
@@ -5501,7 +5535,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/contact-properties/{id}": {
+    "/workspaces/{workspace}/contact-properties/{contactPropertyId}": {
       "patch": {
         "operationId": "updateContactProperty",
         "summary": "Change a contact property",
@@ -5518,7 +5552,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "contactPropertyId",
             "in": "path",
             "required": true,
             "schema": {
@@ -5635,7 +5669,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "contactPropertyId",
             "in": "path",
             "required": true,
             "schema": {
@@ -5941,7 +5975,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/topics/{id}": {
+    "/workspaces/{workspace}/topics/{topicId}": {
       "patch": {
         "operationId": "updateTopic",
         "summary": "Change a topic",
@@ -5958,7 +5992,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "topicId",
             "in": "path",
             "required": true,
             "schema": {
@@ -6084,7 +6118,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "topicId",
             "in": "path",
             "required": true,
             "schema": {
@@ -6538,56 +6572,6 @@
                   },
                   "required": [
                     "data"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/workspaces/{workspace}/contacts/{contact}/preferences-url": {
-      "post": {
-        "operationId": "createPreferencesUrl",
-        "summary": "Get the link to a contact's preferences page",
-        "description": "The signed link to the page on the workspace's public domain where the contact manages every topic, the page an unsubscribe link in its emails opens. The link never expires. An address without a contact gets one, as in `updateSubscriptions`. Answers 400 when the workspace has no public domain. Needs the `contacts` scope.",
-        "parameters": [
-          {
-            "name": "workspace",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The workspace's id or slug."
-            }
-          },
-          {
-            "name": "contact",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "description": "The contact's id (`ct_…`) or email address."
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "format": "uri"
-                    }
-                  },
-                  "required": [
-                    "url"
                   ]
                 }
               }
@@ -7974,7 +7958,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/segments/{id}": {
+    "/workspaces/{workspace}/segments/{segmentId}": {
       "get": {
         "operationId": "getSegment",
         "summary": "Get a segment",
@@ -7991,7 +7975,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "segmentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -8481,7 +8465,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "segmentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -9407,7 +9391,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "segmentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -9882,9 +9866,9 @@
         }
       }
     },
-    "/workspaces/{workspace}/segments/{id}/count": {
+    "/workspaces/{workspace}/segments/{segmentId}/count": {
       "get": {
-        "operationId": "countSegment",
+        "operationId": "getSegmentCount",
         "summary": "Count a segment's contacts",
         "description": "How many contacts match now, and how many the segment keeps after its limit. Answers 409 when a property or a topic the segment names was deleted since: change the segment first. Needs the `contacts` scope.",
         "parameters": [
@@ -9899,7 +9883,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "segmentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -10789,9 +10773,9 @@
         }
       }
     },
-    "/workspaces/{workspace}/suppressions/{id}/remove": {
-      "post": {
-        "operationId": "removeSuppression",
+    "/workspaces/{workspace}/suppressions/{suppressionId}": {
+      "delete": {
+        "operationId": "deleteSuppression",
         "summary": "Remove a suppressed address",
         "description": "Lets the workspace send to the address again and logs who removed it and why. Removing an account-wide suppression lets every workspace send to it again. A bounced contact becomes active, in every workspace for an account-wide one. A complaint's opt-out stays: the contact stays complained, or is created complained when the address has none, so no topic counts it. Only a signed-in person may do this.",
         "parameters": [
@@ -10806,7 +10790,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "suppressionId",
             "in": "path",
             "required": true,
             "schema": {
@@ -11523,7 +11507,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}": {
       "get": {
         "operationId": "getBroadcast",
         "summary": "Get a broadcast",
@@ -11540,7 +11524,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -11816,7 +11800,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -12130,7 +12114,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/results": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/results": {
       "get": {
         "operationId": "getBroadcastResults",
         "summary": "Get a broadcast's results",
@@ -12147,7 +12131,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -12238,9 +12222,9 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/preview": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/preview": {
       "get": {
-        "operationId": "previewBroadcast",
+        "operationId": "getBroadcastPreview",
         "summary": "Preview a broadcast",
         "description": "The HTML and plain-text bodies in the workspace's layout, as a reader gets them but for the unsubscribe link each copy adds. Needs the `broadcasts:draft` scope.",
         "parameters": [
@@ -12255,7 +12239,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -12308,7 +12292,7 @@
     },
     "/workspaces/{workspace}/broadcasts/preview": {
       "post": {
-        "operationId": "renderBroadcastPreview",
+        "operationId": "previewBroadcast",
         "summary": "Preview content before it is stored",
         "description": "Renders a subject, preheader and body in the workspace's layout without storing anything, for an editor's live preview. Needs the `broadcasts:draft` scope.",
         "parameters": [
@@ -12405,7 +12389,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/test": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/test": {
       "post": {
         "operationId": "sendBroadcastTest",
         "summary": "Send test copies of a broadcast",
@@ -12422,7 +12406,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -12677,7 +12661,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/schedule": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/schedule": {
       "post": {
         "operationId": "scheduleBroadcast",
         "summary": "Ask for a broadcast's approval",
@@ -12694,7 +12678,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -12959,7 +12943,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/approve": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/approve": {
       "post": {
         "operationId": "approveBroadcast",
         "summary": "Approve a broadcast",
@@ -12976,7 +12960,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -13236,7 +13220,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/cancel": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/cancel": {
       "post": {
         "operationId": "cancelBroadcast",
         "summary": "Cancel a broadcast",
@@ -13253,7 +13237,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -13492,9 +13476,9 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/dry-run": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/dry-run": {
       "get": {
-        "operationId": "dryRunBroadcast",
+        "operationId": "getBroadcastDryRun",
         "summary": "Dry-run a broadcast's send",
         "description": "Walks the whole send against the database as it stands now, in any status, without writing anything or calling SES: the checks, who the topic and the segment select, who the send leaves out and why, the warm-up cap, the copy and each recipient's unsubscribe link. Answers the counts and the time the send takes at the marketing account's rate. Needs the `broadcasts:draft` scope.",
         "parameters": [
@@ -13509,7 +13493,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -13629,7 +13613,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/extend": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/extend": {
       "post": {
         "operationId": "extendBroadcast",
         "summary": "Send a broadcast to its next warm-up cohort",
@@ -13646,7 +13630,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -13906,7 +13890,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/pause": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/pause": {
       "post": {
         "operationId": "pauseBroadcast",
         "summary": "Pause a broadcast",
@@ -13923,7 +13907,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -14162,7 +14146,7 @@
         }
       }
     },
-    "/workspaces/{workspace}/broadcasts/{id}/resume": {
+    "/workspaces/{workspace}/broadcasts/{broadcastId}/resume": {
       "post": {
         "operationId": "resumeBroadcast",
         "summary": "Resume a paused broadcast",
@@ -14179,7 +14163,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "broadcastId",
             "in": "path",
             "required": true,
             "schema": {
@@ -14791,14 +14775,14 @@
         }
       }
     },
-    "/blocks/{id}": {
+    "/blocks/{blockId}": {
       "delete": {
-        "operationId": "removeBlock",
+        "operationId": "deleteBlock",
         "summary": "Remove a block or an allow",
         "description": "A removed block lets every workspace send to the address or domain again. A removed allow puts it back under the disposable domain check. Only a signed-in person may do this.",
         "parameters": [
           {
-            "name": "id",
+            "name": "blockId",
             "in": "path",
             "required": true,
             "schema": {

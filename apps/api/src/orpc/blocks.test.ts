@@ -120,7 +120,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
     const domain = createTestDomain()
     await admin.postBlock({ kind: "domain", value: domain })
 
-    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails`, {
+    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails/send`, {
       method: "POST",
       token,
       body: { to: `jane@${domain}`, subject: "Hello", text: "Hello" },
@@ -142,7 +142,7 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
       method: "DELETE",
       token: admin.token,
     })
-    const removed = await requestRpc("blocks/remove", person.cookie, { id: block.id })
+    const removed = await requestRpc("blocks/delete", person.cookie, { blockId: block.id })
 
     expect(refused.status).toBe(403)
     expect(removed.status).toBe(200)

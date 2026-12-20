@@ -163,7 +163,7 @@ function EditPropertyForm({ workspace, property, onDone }: EditPropertyFormProps
       const saved = await submit(formApi, () =>
         update.mutateAsync({
           workspace: workspace.id,
-          id: property.id,
+          contactPropertyId: property.id,
           label: input.label,
           options: isEnum ? parseOptions(input.options) : undefined,
         }),
@@ -306,7 +306,9 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
         }
         action="Delete property"
         onClose={() => setPendingDelete(null)}
-        onConfirm={property => remove.mutateAsync({ workspace: workspace.id, id: property.id })}
+        onConfirm={property =>
+          remove.mutateAsync({ workspace: workspace.id, contactPropertyId: property.id })
+        }
       />
     </>
   )

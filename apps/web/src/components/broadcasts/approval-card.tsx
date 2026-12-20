@@ -127,7 +127,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
                 onConfirm={() =>
                   approve.mutateAsync({
                     workspace,
-                    id: broadcast.id,
+                    broadcastId: broadcast.id,
                     updatedAt: broadcast.updatedAt,
                   })
                 }

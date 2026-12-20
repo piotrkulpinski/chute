@@ -121,7 +121,7 @@ function BlocksPage() {
     getCount: data => data.total,
   })
   const remove = useMutation(
-    orpc.blocks.remove.mutationOptions({
+    orpc.blocks.delete.mutationOptions({
       onSuccess: async () => {
         await invalidateBlocks(queryClient)
         toast.success("Removed")
@@ -167,7 +167,7 @@ function BlocksPage() {
         }
         action="Remove"
         onClose={() => setRemoving(null)}
-        onConfirm={block => remove.mutateAsync({ id: block.id })}
+        onConfirm={block => remove.mutateAsync({ blockId: block.id })}
       />
     </WorkspacePage>
   )

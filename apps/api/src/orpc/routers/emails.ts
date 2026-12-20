@@ -159,7 +159,7 @@ export const emailsRouter = {
   send: sendProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/emails",
+      path: "/workspaces/{workspace}/emails/send",
       successStatus: 202,
       operationId: "sendEmail",
       summary: "Send a transactional email",
@@ -229,18 +229,18 @@ export const emailsRouter = {
     .meta({ readOnly: true })
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/emails/{id}",
+      path: "/workspaces/{workspace}/emails/{emailId}",
       operationId: "getEmail",
       summary: "Get a sent email",
       description:
         "Its status, and the reason when it `failed` or was `skipped`. Needs the `send` scope.",
     })
-    .input(workspaceInput.extend({ id: z.string().min(1).describe("The message's id.") }))
+    .input(workspaceInput.extend({ emailId: z.string().min(1).describe("The message's id.") }))
     .use(workspaceMiddleware)
     .output(messageOutput)
     .handler(async ({ input, context }) => {
-      const message = await findMessage({ workspaceId: context.workspace.id, id: input.id })
-      if (!message) throw getNotFoundError("email", input.id)
+      const message = await findMessage({ workspaceId: context.workspace.id, id: input.emailId })
+      if (!message) throw getNotFoundError("email", input.emailId)
 
       return message
     }),

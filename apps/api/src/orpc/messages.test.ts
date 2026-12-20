@@ -74,7 +74,7 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/messages", 
   })
 })
 
-describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/messages/{id}", () => {
+describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/messages/{messageId}", () => {
   test("answers the message and its events, without the bodies a key may not read", async () => {
     await using reader = await createReader()
     const message = await createTestMessage(reader.workspace.id, {

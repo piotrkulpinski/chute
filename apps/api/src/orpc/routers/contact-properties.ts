@@ -30,7 +30,7 @@ const options = z
   )
 
 const propertyIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The property's id."),
+  contactPropertyId: z.string().min(1).describe("The property's id."),
 })
 
 export const contactPropertiesRouter = {
@@ -104,7 +104,7 @@ export const contactPropertiesRouter = {
   update: adminProcedure
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/contact-properties/{id}",
+      path: "/workspaces/{workspace}/contact-properties/{contactPropertyId}",
       operationId: "updateContactProperty",
       summary: "Change a contact property",
       description: [
@@ -122,11 +122,11 @@ export const contactPropertiesRouter = {
 
       const result = await updateContactProperty({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.contactPropertyId,
         label: input.label,
         options: input.options,
       })
-      if (!result) throw getNotFoundError("contact property", input.id)
+      if (!result) throw getNotFoundError("contact property", input.contactPropertyId)
       if ("notEnum" in result) {
         throw new ORPCError("BAD_REQUEST", { message: "Only an enum property takes options." })
       }
@@ -147,7 +147,7 @@ export const contactPropertiesRouter = {
     .meta({ mcp: false })
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/contact-properties/{id}",
+      path: "/workspaces/{workspace}/contact-properties/{contactPropertyId}",
       operationId: "deleteContactProperty",
       summary: "Delete a contact property",
       description: [
@@ -161,9 +161,9 @@ export const contactPropertiesRouter = {
     .handler(async ({ input, context }) => {
       const property = await deleteContactProperty({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.contactPropertyId,
       })
-      if (!property) throw getNotFoundError("contact property", input.id)
+      if (!property) throw getNotFoundError("contact property", input.contactPropertyId)
 
       return property
     }),

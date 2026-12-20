@@ -39,7 +39,7 @@ interface RemoveSuppressionFormProps {
 function RemoveSuppressionForm({ workspace, suppression, onDone }: RemoveSuppressionFormProps) {
   const queryClient = useQueryClient()
   const remove = useMutation(
-    orpc.suppressions.remove.mutationOptions({
+    orpc.suppressions.delete.mutationOptions({
       onSuccess: () => invalidateSuppressions(queryClient),
     }),
   )
@@ -50,7 +50,7 @@ function RemoveSuppressionForm({ workspace, suppression, onDone }: RemoveSuppres
     onSubmit: async ({ value, formApi }) => {
       const input = removeSuppressionSchema.parse(value)
       const removed = await submit(formApi, () =>
-        remove.mutateAsync({ workspace, id: suppression.id, note: input.note }),
+        remove.mutateAsync({ workspace, suppressionId: suppression.id, note: input.note }),
       )
       if (!removed) return
 

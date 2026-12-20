@@ -35,7 +35,7 @@ function ScheduleForm({ workspace, broadcastId, onDone }: ScheduleFormProps) {
       const scheduled = await submit(formApi, () =>
         schedule.mutateAsync({
           workspace,
-          id: broadcastId,
+          broadcastId,
           // A `datetime-local` value has no zone, so the browser reads it in the person's own.
           scheduledAt: value.when === "later" ? new Date(value.at) : null,
         }),

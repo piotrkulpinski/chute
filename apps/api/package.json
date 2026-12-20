@@ -35,6 +35,7 @@
   "devDependencies": {
     "@chute/tsconfig": "workspace:*",
     "@types/bun": "^1.4.5",
+    "@underpin/orpc": "0.1.0",
     "typescript": "^7.0.2"
   }
 }

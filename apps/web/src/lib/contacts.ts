@@ -149,7 +149,7 @@ export function contactsQuery(workspace: string, search: ContactsSearch) {
 }
 
 export function contactSourcesQuery(workspace: string) {
-  return orpc.contacts.sources.queryOptions({
+  return orpc.contactSources.list.queryOptions({
     input: { workspace },
     select: ({ data }) => data,
   })

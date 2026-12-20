@@ -148,7 +148,7 @@ const countOutput = z.object({
 })
 
 const segmentIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The segment's id."),
+  segmentId: z.string().min(1).describe("The segment's id."),
 })
 
 function getIssuesError(code: "BAD_REQUEST" | "CONFLICT", issues: SegmentIssue[]) {
@@ -201,7 +201,7 @@ export const segmentsRouter = {
   get: readProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "getSegment",
       summary: "Get a segment",
       description: "Needs the `contacts` scope.",
@@ -210,8 +210,8 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(segmentOutput)
     .handler(async ({ input, context }) => {
-      const segment = await findSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getNotFoundError("segment", input.id)
+      const segment = await findSegment({ workspaceId: context.workspace.id, id: input.segmentId })
+      if (!segment) throw getNotFoundError("segment", input.segmentId)
 
       return segment
     }),
@@ -263,7 +263,7 @@ export const segmentsRouter = {
     .meta({ idempotent: true })
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "updateSegment",
       summary: "Change a segment",
       description: [
@@ -288,20 +288,20 @@ export const segmentsRouter = {
       const workspaceId = context.workspace.id
       if (input.filter) await getResolvedFilter(workspaceId, input.filter)
       if (input.filter !== undefined || input.sort !== undefined || input.limit !== undefined) {
-        await assertSegmentNotHeld(workspaceId, input.id, "change who it selects")
+        await assertSegmentNotHeld(workspaceId, input.segmentId, "change who it selects")
       }
 
       try {
         const segment = await updateSegment({
           workspaceId,
-          id: input.id,
+          id: input.segmentId,
           name: input.name,
           description: input.description,
           filter: input.filter,
           sort: input.sort,
           limit: input.limit,
         })
-        if (!segment) throw getNotFoundError("segment", input.id)
+        if (!segment) throw getNotFoundError("segment", input.segmentId)
 
         return segment
       } catch (error) {
@@ -313,7 +313,7 @@ export const segmentsRouter = {
   delete: segmentsProcedure
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "deleteSegment",
       summary: "Delete a segment",
       description: [
@@ -326,18 +326,21 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(segmentOutput)
     .handler(async ({ input, context }) => {
-      await assertSegmentNotHeld(context.workspace.id, input.id, "be deleted")
-      const segment = await deleteSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getNotFoundError("segment", input.id)
+      await assertSegmentNotHeld(context.workspace.id, input.segmentId, "be deleted")
+      const segment = await deleteSegment({
+        workspaceId: context.workspace.id,
+        id: input.segmentId,
+      })
+      if (!segment) throw getNotFoundError("segment", input.segmentId)
 
       return segment
     }),
 
-  count: readProcedure
+  getCount: readProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/segments/{id}/count",
-      operationId: "countSegment",
+      path: "/workspaces/{workspace}/segments/{segmentId}/count",
+      operationId: "getSegmentCount",
       summary: "Count a segment's contacts",
       description: [
         "How many contacts match now, and how many the segment keeps after its limit.",
@@ -349,8 +352,11 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(countOutput)
     .handler(async ({ input, context }) => {
-      const result = await findSegmentQuery({ workspaceId: context.workspace.id, id: input.id })
-      if (!result) throw getNotFoundError("segment", input.id)
+      const result = await findSegmentQuery({
+        workspaceId: context.workspace.id,
+        id: input.segmentId,
+      })
+      if (!result) throw getNotFoundError("segment", input.segmentId)
       if ("issues" in result) throw getIssuesError("CONFLICT", result.issues)
 
       return await countSegmentContacts(result.query)

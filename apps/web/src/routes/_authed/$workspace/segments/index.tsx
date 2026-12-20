@@ -194,7 +194,9 @@ function SegmentsPage() {
         description={segment => `Deleting “${segment.name}” keeps all its contacts.`}
         action="Delete segment"
         onClose={() => setDeleting(null)}
-        onConfirm={segment => remove.mutateAsync({ workspace: workspace.id, id: segment.id })}
+        onConfirm={segment =>
+          remove.mutateAsync({ workspace: workspace.id, segmentId: segment.id })
+        }
       />
     </WorkspacePage>
   )

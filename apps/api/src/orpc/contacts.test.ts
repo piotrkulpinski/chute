@@ -213,7 +213,9 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
       { workspaceId: other.workspace.id, email: "eve@example.com", source: "import" },
     ])
 
-    const sources = await client.send("GET", "/sources")
+    const sources = await requestJson(`/v1/workspaces/${client.workspace.slug}/contact-sources`, {
+      token: client.token,
+    })
     expect(sources.body).toEqual({ data: ["footer", "hero"] })
   })
 
@@ -234,15 +236,17 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
       "cam@example.com",
     ])
 
-    const filter = "?source[]=hero&source[]=footer&status=active"
     const page = await client.send<{ data: ContactBody[]; total: number }>(
       "GET",
-      `${filter}&perPage=1`,
+      "?source[]=hero&source[]=footer&status=active&perPage=1",
     )
     expect(page.body.total).toBe(2)
     expect(page.body.data).toHaveLength(1)
 
-    const exported = await client.send<{ csv: string; count: number }>("GET", `/export${filter}`)
+    const exported = await client.send<{ csv: string; count: number }>("POST", "/export", {
+      source: ["hero", "footer"],
+      status: "active",
+    })
     expect(exported.body.count).toBe(2)
     expect(exported.body.csv).toContain("ann@example.com")
     expect(exported.body.csv).toContain("ben@example.com")
@@ -372,10 +376,9 @@ describe.skipIf(skipWithoutPostgres)("contact CSV import and export", () => {
     await client.send("PUT", "", { email: "a@example.com", properties: { plan: "pro", seats: 2 } })
     await client.send("PUT", "", { email: "b@example.com", properties: { plan: "free" } })
 
-    const { status, body } = await client.send<{ csv: string; count: number }>(
-      "GET",
-      "/export?where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro",
-    )
+    const { status, body } = await client.send<{ csv: string; count: number }>("POST", "/export", {
+      where: [{ property: "plan", operator: "eq", value: "pro" }],
+    })
 
     expect(status).toBe(200)
     expect(body.count).toBe(1)

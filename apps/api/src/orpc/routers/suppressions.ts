@@ -106,11 +106,11 @@ export const suppressionsRouter = {
 
   // Person-only, so off every API key and the MCP server: sending to an address that bounced or
   // complained risks the account's reputation, which a person decides and signs with a reason.
-  remove: personProcedure
+  delete: personProcedure
     .route({
-      method: "POST",
-      path: "/workspaces/{workspace}/suppressions/{id}/remove",
-      operationId: "removeSuppression",
+      method: "DELETE",
+      path: "/workspaces/{workspace}/suppressions/{suppressionId}",
+      operationId: "deleteSuppression",
       summary: "Remove a suppressed address",
       description: [
         "Lets the workspace send to the address again and logs who removed it and why. Removing",
@@ -123,7 +123,7 @@ export const suppressionsRouter = {
     })
     .input(
       workspaceInput.extend({
-        id: z.string().min(1).describe("The suppression's id."),
+        suppressionId: z.string().min(1).describe("The suppression's id."),
         note: z
           .string()
           .trim()
@@ -137,12 +137,12 @@ export const suppressionsRouter = {
     .handler(async ({ input, context }) => {
       const removal = await removeSuppression({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.suppressionId,
         note: input.note,
         userId: context.userId,
       })
-      if (!removal) throw getNotFoundError("suppression", input.id)
+      if (!removal) throw getNotFoundError("suppression", input.suppressionId)
 
-      return { id: input.id, email: removal.email }
+      return { id: input.suppressionId, email: removal.email }
     }),
 }

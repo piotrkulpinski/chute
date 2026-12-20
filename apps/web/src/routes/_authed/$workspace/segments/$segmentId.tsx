@@ -75,7 +75,7 @@ function SegmentPage() {
         description={item => `${item.name} is deleted. Its contacts stay.`}
         action="Delete segment"
         onClose={() => setPendingDelete(null)}
-        onConfirm={item => remove.mutateAsync({ workspace: workspace.id, id: item.id })}
+        onConfirm={item => remove.mutateAsync({ workspace: workspace.id, segmentId: item.id })}
       />
     </WorkspacePage>
   )
