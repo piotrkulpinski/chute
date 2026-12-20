@@ -44,7 +44,7 @@ const MAX_BULK_BODY_BYTES = 1024 * 1024
 const ROUTE_BODY_LIMITS = [
   {
     path: new RegExp(
-      `^(?:${OPENAPI_PREFIX}/workspaces/[^/]+/emails(?:/send)?|${RPC_PREFIX}/emails/send)$`,
+      `^(?:${OPENAPI_PREFIX}/workspaces/[^/]+/emails/send|${RPC_PREFIX}/emails/send)$`,
     ),
     maxSize: MAX_EMAIL_BODY_BYTES,
   },
@@ -179,14 +179,6 @@ app.use(`${RPC_PREFIX}/*`, limitApiBody)
 app.use(`${RPC_PREFIX}/*`, serveRouter(rpcHandler, RPC_PREFIX, true))
 
 app.use(`${OPENAPI_PREFIX}/*`, limitApiBody)
-
-// `@underpin/email` up to 0.18.0 posts every send here. Remove once every app sends to
-// `/emails/send`.
-app.post(`${OPENAPI_PREFIX}/workspaces/:workspace/emails`, async context => {
-  const url = new URL(context.req.url)
-  url.pathname += "/send"
-  return await app.fetch(new Request(url, context.req.raw), context.env)
-})
 
 app.use(`${OPENAPI_PREFIX}/*`, serveRouter(openApiHandler, OPENAPI_PREFIX, false))
 
