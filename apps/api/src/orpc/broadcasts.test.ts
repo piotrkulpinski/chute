@@ -613,19 +613,11 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       .set({ status: "sent", startedAt: new Date(), sentAt: new Date(), recipientCount: 1000 })
       .where(eq(broadcasts.id, created.body.id))
 
+    const broadcastId = created.body.id
     const byKey = await client.send("POST", `/${created.body.id}/extend`, { warmupCap: 3000 })
-    const tooSmall = await client.sendAsPerson("extend", {
-      broadcastId: created.body.id,
-      warmupCap: 1000,
-    })
-    const extended = await client.sendAsPerson("extend", {
-      broadcastId: created.body.id,
-      warmupCap: 3000,
-    })
-    const again = await client.sendAsPerson("extend", {
-      broadcastId: created.body.id,
-      warmupCap: 5000,
-    })
+    const tooSmall = await client.sendAsPerson("extend", { broadcastId, warmupCap: 1000 })
+    const extended = await client.sendAsPerson("extend", { broadcastId, warmupCap: 3000 })
+    const again = await client.sendAsPerson("extend", { broadcastId, warmupCap: 5000 })
 
     expect(byKey.status).toBe(403)
     expect(tooSmall.status).toBe(400)
@@ -662,18 +654,13 @@ describe.skipIf(skipWithoutPostgres)("broadcasts", () => {
       })
       .where(eq(broadcasts.id, created.body.id))
 
-    const changed = await client.sendAsPerson("extend", {
-      broadcastId: created.body.id,
-      warmupCap: 3000,
-    })
+    const broadcastId = created.body.id
+    const changed = await client.sendAsPerson("extend", { broadcastId, warmupCap: 3000 })
     await db
       .update(segments)
       .set({ updatedAt: new Date(approvedAt.getTime() - 1000) })
       .where(eq(segments.id, segment.id))
-    const unchanged = await client.sendAsPerson("extend", {
-      broadcastId: created.body.id,
-      warmupCap: 3000,
-    })
+    const unchanged = await client.sendAsPerson("extend", { broadcastId, warmupCap: 3000 })
 
     expect(changed.status).toBe(409)
     expect(unchanged.body).toMatchObject({ status: "approved", warmupCap: 3000 })

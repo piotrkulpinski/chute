@@ -109,15 +109,13 @@ const filterInput = workspaceInput.extend({
     .describe("Part of the address or the name, or an id."),
   status: getEnumFilter(contactStatus).describe("Only contacts in one of these statuses."),
   source: getListFilter(CONTACT_SOURCE).describe(
-    "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`.",
+    "Match any selected source exactly: one source or a list.",
   ),
   where: z
     .array(conditionInput)
     .max(20)
     .optional()
-    .describe(
-      "Property conditions, all of which must hold. In a query string: `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`.",
-    ),
+    .describe("Property conditions, all of which must hold."),
 })
 
 type FilterInput = z.infer<typeof filterInput>
@@ -268,6 +266,7 @@ export const contactsRouter = {
       description: [
         "Newest first, one page at a time, with how many match across every page.",
         "Filter by status, source or properties, or search by address or name.",
+        "In a query string: `source[]=hero&source[]=footer` and `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`.",
         "Needs the `contacts` scope.",
       ].join(" "),
     })

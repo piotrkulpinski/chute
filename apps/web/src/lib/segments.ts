@@ -90,12 +90,12 @@ export function segmentsQuery(workspace: string, search: SegmentsSearch) {
   })
 }
 
-export function segmentQuery(workspace: string, id: string) {
-  return orpc.segments.get.queryOptions({ input: { workspace, segmentId: id } })
+export function segmentQuery(workspace: string, segmentId: string) {
+  return orpc.segments.get.queryOptions({ input: { workspace, segmentId } })
 }
 
-export function segmentCountQuery(workspace: string, id: string) {
-  return orpc.segments.getCount.queryOptions({ input: { workspace, segmentId: id } })
+export function segmentCountQuery(workspace: string, segmentId: string) {
+  return orpc.segments.getCount.queryOptions({ input: { workspace, segmentId } })
 }
 
 export async function invalidateSegments(queryClient: QueryClient) {

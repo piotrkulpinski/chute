@@ -2763,7 +2763,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List a workspace's contacts",
-        "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. Needs the `contacts` scope.",
+        "description": "Newest first, one page at a time, with how many match across every page. Filter by status, source or properties, or search by address or name. In a query string: `source[]=hero&source[]=footer` and `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`. Needs the `contacts` scope.",
         "parameters": [
           {
             "name": "workspace",
@@ -2842,7 +2842,7 @@
                   "maxLength": 100
                 }
               ],
-              "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
+              "description": "Match any selected source exactly: one source or a list."
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -2895,7 +2895,7 @@
                   "operator"
                 ]
               },
-              "description": "Property conditions, all of which must hold. In a query string: `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`."
+              "description": "Property conditions, all of which must hold."
             },
             "style": "deepObject",
             "explode": true,
@@ -3737,7 +3737,7 @@
                         "maxLength": 100
                       }
                     ],
-                    "description": "Match any selected source exactly. Use `source=hero` or `source[]=hero&source[]=footer`."
+                    "description": "Match any selected source exactly: one source or a list."
                   },
                   "where": {
                     "type": "array",
@@ -3784,7 +3784,7 @@
                         "operator"
                       ]
                     },
-                    "description": "Property conditions, all of which must hold. In a query string: `where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro`."
+                    "description": "Property conditions, all of which must hold."
                   }
                 }
               }

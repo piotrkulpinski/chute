@@ -236,10 +236,9 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
       "cam@example.com",
     ])
 
-    const filter = "?source[]=hero&source[]=footer&status=active"
     const page = await client.send<{ data: ContactBody[]; total: number }>(
       "GET",
-      `${filter}&perPage=1`,
+      "?source[]=hero&source[]=footer&status=active&perPage=1",
     )
     expect(page.body.total).toBe(2)
     expect(page.body.data).toHaveLength(1)
