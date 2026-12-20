@@ -34,7 +34,7 @@ export async function getOpenApiSpec() {
     },
   })
   // MCP groups operations into tools by their router namespace (the tag) and leaf (`x-action`).
-  // Copied from Slype until `@underpin/mcp` tags them itself.
+  // Until `@underpin/mcp` tags them itself.
   const operations = new Map(
     listOperations(spec).map(({ operation }) => [operation.operationId, operation]),
   )

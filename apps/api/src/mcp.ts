@@ -4,7 +4,12 @@ import { findApiKeyByToken } from "@chute/database/api-keys"
 import { redactQueryError } from "@chute/database/errors"
 import { traverseContractProcedures } from "@orpc/server"
 import { createMcpEndpoint, formatToolError, type McpTool, refuse } from "@underpin/mcp"
-import { createOpenApiTools, type OpenApiTool, type ToolExposure } from "@underpin/mcp/openapi"
+import {
+  createOpenApiTools,
+  type OpenApiTool,
+  type OpenApiToolsOptions,
+  type ToolExposure,
+} from "@underpin/mcp/openapi"
 import { getOpenApiSpec, OPENAPI_PREFIX } from "./orpc/openapi"
 import type { ProcedureMeta } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
@@ -16,12 +21,12 @@ import { IMPORT_TIMEOUT_SECONDS } from "./orpc/routers/contacts"
  * workspace, scopes and body limits apply exactly as they do over HTTP.
  */
 
-interface McpSession {
-  token: string
+interface McpSession extends Pick<OpenApiToolsOptions, "token" | "fetchApi"> {
   scopes: ApiKeyScope[]
   workspaceId: string
-  fetchApi: (request: Request) => Promise<Response>
 }
+
+const UNAUTHORIZED = { headers: { "WWW-Authenticate": 'Bearer realm="mcp"' } }
 
 // The app answers the tools' requests in process, so the host only has to be a private one.
 const BASE_URL = `http://localhost${OPENAPI_PREFIX}`
@@ -41,23 +46,20 @@ traverseContractProcedures({ router: appRouter, path: [] }, ({ contract }) => {
 
 const DOCUMENT = getOpenApiSpec()
 
-function getExposure({ personOnly, mcp, scope }: ProcedureMeta, scopes: ApiKeyScope[]) {
+/**
+ * Whether the key's tools hold the operation. A procedure is an action unless it is person-only,
+ * needs a scope the key lacks or only a person may hold, or opts out with `mcp: false`.
+ */
+function getExposure(
+  { personOnly, mcp, scope }: ProcedureMeta,
+  scopes: ApiKeyScope[],
+): ToolExposure {
   if (personOnly) return { hidden: "Only a signed-in person may call it." }
   if (mcp === false) return { hidden: "Its procedure opts out with `mcp: false`." }
   if (scope && !(isAgentGrantable(scope) && hasScope(scopes, scope))) {
     return { hidden: `The key lacks the \`${scope}\` scope.` }
   }
   return "tool"
-}
-
-/**
- * Which operations the key's tools hold. A procedure is an action unless it is person-only,
- * needs a scope the key lacks or only a person may hold, or opts out with `mcp: false`.
- */
-function getMcpExposure(scopes: ApiKeyScope[]): Record<string, ToolExposure> {
-  return Object.fromEntries(
-    OPERATIONS.map(({ operationId, meta }) => [operationId, getExposure(meta, scopes)]),
-  )
 }
 
 /**
@@ -83,7 +85,9 @@ export const mcpEndpoint = createMcpEndpoint<McpSession>({
   tools: async ({ token, scopes, workspaceId, fetchApi }) =>
     createOpenApiTools({
       document: await DOCUMENT,
-      exposure: getMcpExposure(scopes),
+      exposure: Object.fromEntries(
+        OPERATIONS.map(({ operationId, meta }) => [operationId, getExposure(meta, scopes)]),
+      ),
       pathDefaults: { workspace: workspaceId },
       sharedParameters: ["workspace"],
       // A key lists only the actions its scopes allow, and the instructions describe a refused
@@ -107,11 +111,10 @@ export async function serveMcp(
   token: string | undefined,
   fetchApi: McpSession["fetchApi"],
 ) {
-  const challenge = { headers: { "WWW-Authenticate": 'Bearer realm="mcp"' } }
-  if (!token) return refuse("Send `Authorization: Bearer <API key>`.", challenge)
+  if (!token) return refuse("Send `Authorization: Bearer <API key>`.", UNAUTHORIZED)
 
   const apiKey = await findApiKeyByToken(token)
-  if (!apiKey) return refuse("This API key is not valid. Send a current one.", challenge)
+  if (!apiKey) return refuse("This API key is not valid. Send a current one.", UNAUTHORIZED)
 
   return await mcpEndpoint(request, {
     token,
