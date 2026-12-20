@@ -4,7 +4,7 @@ import { findApiKeyByToken } from "@chute/database/api-keys"
 import { redactQueryError } from "@chute/database/errors"
 import { traverseContractProcedures } from "@orpc/server"
 import { createMcpEndpoint, formatToolError, type McpTool, refuse } from "@underpin/mcp"
-import { createOpenApiTools, type ToolExposure } from "@underpin/mcp/openapi"
+import { createOpenApiTools, type OpenApiTool, type ToolExposure } from "@underpin/mcp/openapi"
 import { getOpenApiSpec, OPENAPI_PREFIX } from "./orpc/openapi"
 import type { ProcedureMeta } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
@@ -62,16 +62,16 @@ function getMcpExposure(scopes: ApiKeyScope[]): Record<string, ToolExposure> {
 
 /**
  * Two fixes to the package's tools until it makes them: a write is not marked safe to repeat, as
- * Chute takes no `Idempotency-Key`, and a `.` or `..` argument is refused, since a URL would
+ * Chute takes no `Idempotency-Key`, and a `.` or `..` path argument is refused, since a URL would
  * resolve it to a shorter path, such as an operation kept off the server.
  */
-function guardTool(tool: McpTool): McpTool {
+function guardTool(tool: OpenApiTool): McpTool {
   const { annotations } = tool
   return {
     ...tool,
     annotations: annotations.readOnlyHint ? annotations : { ...annotations, idempotentHint: false },
     call: async (args, ...rest) =>
-      Object.values(args).some(value => value === "." || value === "..")
+      tool.findRoute(args)?.pathParams.some(name => args[name] === "." || args[name] === "..")
         ? formatToolError("BAD_REQUEST", "An argument may not be `.` or `..`.")
         : await tool.call(args, ...rest),
   }
