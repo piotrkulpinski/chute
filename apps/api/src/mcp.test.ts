@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { createContactProperty } from "@chute/database/contact-properties"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
 import {
@@ -159,9 +160,57 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     })
   })
 
-  test.todo("takes an import as large as the REST API takes", () => {
-    // `@underpin/mcp` 1.0.0 reads at most 64 KB of an MCP request, while `/v1` takes an import's
-    // CSV up to `MAX_IMPORT_BODY_BYTES`. Once the package takes a body limit, send about 200 KB of
-    // CSV through `contacts_write` with `import` and expect every row created.
+  test("filters contacts by a property", async () => {
+    await using fixture = await createTestWorkspace()
+    const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
+    await createContactProperty({
+      workspaceId: fixture.workspace.id,
+      name: "plan",
+      type: "enum",
+      label: "Plan",
+      options: ["free", "pro"],
+    })
+    for (const [email, plan] of [
+      ["ann@example.com", "pro"],
+      ["ben@example.com", "free"],
+    ]) {
+      await sendRpc(token, "tools/call", {
+        name: "contacts_write",
+        arguments: { action: "upsert", email, properties: { plan } },
+      })
+    }
+
+    const { body } = await sendRpc(token, "tools/call", {
+      name: "contacts_read",
+      arguments: { action: "list", where: [{ property: "plan", operator: "eq", value: "pro" }] },
+    })
+
+    expect(JSON.parse(body.result?.content?.[0]?.text ?? "")).toMatchObject({
+      data: [{ email: "ann@example.com" }],
+      total: 1,
+    })
+  })
+
+  test("takes an import as large as the REST API takes", async () => {
+    await using fixture = await createTestWorkspace()
+    const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
+    // About 200 KB of CSV, far past the 64 KB a request on the default limit reads. The rows are
+    // few and the skipped cells long, so the body is large and the writes stay quick.
+    const rows = Array.from(
+      { length: 100 },
+      (_, index) => `user${index}@example.com,${"x".repeat(2000)}`,
+    )
+
+    const { status, body } = await sendRpc(token, "tools/call", {
+      name: "contacts_write",
+      arguments: {
+        action: "import",
+        csv: ["email,note", ...rows].join("\n"),
+        mapping: { email: "email", note: "skip" },
+      },
+    })
+
+    expect(status).toBe(200)
+    expect(JSON.parse(body.result?.content?.[0]?.text ?? "")).toMatchObject({ created: 100 })
   })
 })

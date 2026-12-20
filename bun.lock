@@ -36,7 +36,7 @@
         "@t3-oss/env-core": "^0.13.11",
         "@underpin/email": "^0.17.2",
         "@underpin/favicon": "^0.1.1",
-        "@underpin/mcp": "1.1.0",
+        "@underpin/mcp": "1.2.0",
         "@underpin/utils": "^3.8.3",
         "better-auth": "^1.7.29",
         "drizzle-orm": "1.0.0-rc.6",
@@ -788,7 +788,7 @@
 
     "@underpin/idempotency": ["@underpin/idempotency@0.1.0", "", {}, "sha512-ja9u/s+fmI+SCFARi+F0T4UONf8rw+IzSUVULBsCJgb2jqVM2aC9fZD+imno86wYY/4RAG5l02pCf2qNvrlE5w=="],
 
-    "@underpin/mcp": ["@underpin/mcp@1.1.0", "", { "dependencies": { "@underpin/idempotency": "^0.1.0", "tiny-lru": "^13.1.1" }, "peerDependencies": { "@better-auth/oauth-provider": "^1.7.29", "@modelcontextprotocol/client": "^2.5.0", "@modelcontextprotocol/server": "^2.4.0", "@orpc/openapi": "^1.17.0", "@orpc/server": "^1.17.2", "better-auth": "^1.7.29", "jose": "^6.2.15", "zod": "^4.6.7" }, "optionalPeers": ["@better-auth/oauth-provider", "@modelcontextprotocol/client", "@orpc/openapi", "@orpc/server", "better-auth", "jose", "zod"] }, "sha512-dGOt5eNbcrtBKJ1ezy8nMnxcHkp/cgpa5GEW80j5JQdBJ9Gs29C7HA5eaZBp9BjvJyqITKsFPz5VZGBfVnhh8w=="],
+    "@underpin/mcp": ["@underpin/mcp@1.2.0", "", { "dependencies": { "@underpin/idempotency": "^0.1.0", "tiny-lru": "^13.1.1" }, "peerDependencies": { "@better-auth/oauth-provider": "^1.7.29", "@modelcontextprotocol/client": "^2.5.0", "@modelcontextprotocol/server": "^2.4.0", "@orpc/openapi": "^1.17.0", "@orpc/server": "^1.17.2", "better-auth": "^1.7.29", "jose": "^6.2.15", "zod": "^4.6.7" }, "optionalPeers": ["@better-auth/oauth-provider", "@modelcontextprotocol/client", "@orpc/openapi", "@orpc/server", "better-auth", "jose", "zod"] }, "sha512-+J5NiCKOmtRp5QJoHco+4KlmMVFag0sdY12F6rPWk3Kj2pF7K3KNUCIzACq8MdK3WO/0yGlVkfaHFS1OTS32Sg=="],
 
     "@underpin/orpc": ["@underpin/orpc@0.1.0", "", { "peerDependencies": { "@orpc/server": "^1.17.2" } }, "sha512-eSGinkjMyXT6gkwWpWL0IdXyMXI0KAUYVlQ16FrKQjh26bXATD5nwQdZ+bM/JMRN6IiULtdAmDLqDr8VuRUT4w=="],
 

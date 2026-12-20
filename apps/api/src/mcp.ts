@@ -1,12 +1,12 @@
 import { type ApiKeyScope, hasScope, isAgentGrantable } from "@chute/core/api-keys"
+import { MAX_IMPORT_BODY_BYTES } from "@chute/core/contacts"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { findApiKeyByToken } from "@chute/database/api-keys"
 import { redactQueryError } from "@chute/database/errors"
 import { traverseContractProcedures } from "@orpc/server"
-import { createMcpEndpoint, formatToolError, type McpTool, refuse } from "@underpin/mcp"
+import { createMcpEndpoint, refuse } from "@underpin/mcp"
 import {
   createOpenApiTools,
-  type OpenApiTool,
   type OpenApiToolsOptions,
   type ToolExposure,
 } from "@underpin/mcp/openapi"
@@ -62,20 +62,6 @@ function getExposure(
   return "tool"
 }
 
-/**
- * Refuses a `.` or `..` path argument, which a URL would resolve to a shorter path, such as an
- * operation kept off the server.
- */
-function guardTool(tool: OpenApiTool): McpTool {
-  return {
-    ...tool,
-    call: async (args, ...rest) =>
-      tool.findRoute(args)?.pathParams.some(name => args[name] === "." || args[name] === "..")
-        ? formatToolError("BAD_REQUEST", "An argument may not be `.` or `..`.")
-        : await tool.call(args, ...rest),
-  }
-}
-
 export const mcpEndpoint = createMcpEndpoint<McpSession>({
   info: { name: PRODUCT_NAME, version: "1.0.0" },
   instructions: () => INSTRUCTIONS,
@@ -98,7 +84,9 @@ export const mcpEndpoint = createMcpEndpoint<McpSession>({
       token,
       // An import or a copy may run this long. Every other call ends well within it.
       deadlineMs: IMPORT_TIMEOUT_SECONDS * 1000,
-    }).map(guardTool),
+    }),
+  // The largest body `/v1` reads, an import's CSV.
+  maxRequestBodySize: MAX_IMPORT_BODY_BYTES,
   onError: error => console.error("MCP request failed", redactQueryError(error)),
 })
 

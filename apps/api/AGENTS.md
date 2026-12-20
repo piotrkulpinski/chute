@@ -46,12 +46,11 @@ The switcher loads the uploaded icon or the sender’s favicon from Postgres. Th
 ## MCP server
 
 - The server is `@underpin/mcp` with its OpenAPI adapter. Each router namespace gets at most two tools: `<namespace>_read` for the `GET` routes, read-only, and `<namespace>_write` for the rest, marked destructive. The `action` argument is the router leaf in snake_case, so `broadcasts_write` with `action: "send_test"` is `broadcasts.sendTest`. Rename an operation in the router, never only in MCP.
-- A procedure is an action unless it is person-only, needs a scope only a person may hold (`broadcasts:approve`), or sets `.meta({ mcp: false })` with a comment saying why (`getExposure` in `src/mcp.ts`). Blocks are off for now: their `action` field collides with the grouped tools' `action` argument.
+- A procedure is an action unless it is person-only, needs a scope only a person may hold (`broadcasts:approve`), or sets `.meta({ mcp: false })` with a comment saying why (`getExposure` in `src/mcp.ts`). Blocks are off: their `action` field collides with the grouped tools' `action` argument, and the field stays as the REST API names it.
 - `src/orpc/openapi.ts` tags each operation with its router namespace and its leaf as `x-action`, which the adapter groups by, until the package does this itself.
 - The server is built per request, and a key lists only the actions its scopes allow. Every tool defaults `workspace` to the key's own.
 - A tool call is a request to `/v1` with the caller's key, sent through the app in process (`app.fetch`), so the key, the scopes and the body limits apply exactly as over HTTP. A long call raises the MCP request's idle timeout.
-- The package reads at most 64 KB of an MCP request, so a large import or send goes through `/v1`. A call stops after `IMPORT_TIMEOUT_SECONDS`, the time an import may take.
-- `guardTool` in `src/mcp.ts` refuses a `.` or `..` path argument, which a URL would resolve to a shorter path such as an operation kept off the server.
+- The endpoint reads a request as large as `/v1` reads an import (`MAX_IMPORT_BODY_BYTES`), and a call stops after `IMPORT_TIMEOUT_SECONDS`, the time an import may take.
 - `mcp.test.ts` holds the `tools/list` budget for a key with every scope an agent may hold. Raise it only on purpose. A tool's description stays under 4,096 characters, where Claude Code cuts it.
 
 ## Jobs and sending
