@@ -48,7 +48,7 @@ async function listTools(token: string) {
   return tools.map(({ name, inputSchema, annotations }) => [
     name,
     inputSchema.properties.action.enum,
-    annotations.destructiveHint,
+    annotations.idempotentHint,
   ])
 }
 
@@ -76,25 +76,25 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     expect((await sendRpc("chute_unknown", "tools/list")).status).toBe(401)
   })
 
-  test("lists the actions the key's scopes allow, reads apart from writes", async () => {
+  test("lists the actions the key's scopes allow, and marks only reads safe to repeat", async () => {
     await using fixture = await createTestWorkspace()
     const admin = await createTestKey(fixture.workspace.id, ["admin"])
     const sender = await createTestKey(fixture.workspace.id, ["send"])
 
     expect(await listTools(admin.token)).toEqual([
-      ["workspaces_read", ["list", "get"], false],
-      ["api_keys_read", ["list"], false],
-      ["contacts_write", ["copy"], true],
-      ["contact_properties_write", ["create", "update"], true],
-      ["topics_write", ["create", "update"], true],
-      ["suppressions_write", ["create"], true],
+      ["workspaces_read", ["list", "get"], true],
+      ["api_keys_read", ["list"], true],
+      ["contacts_write", ["copy"], false],
+      ["contact_properties_write", ["create", "update"], false],
+      ["topics_write", ["create", "update"], false],
+      ["suppressions_write", ["create"], false],
     ])
     expect(await listTools(sender.token)).toEqual([
-      ["workspaces_read", ["list", "get"], false],
-      ["emails_read", ["get"], false],
-      ["emails_write", ["send"], true],
-      ["messages_read", ["list", "get"], false],
-      ["overview_read", ["get"], false],
+      ["workspaces_read", ["list", "get"], true],
+      ["emails_read", ["get"], true],
+      ["emails_write", ["send"], false],
+      ["messages_read", ["list", "get"], true],
+      ["overview_read", ["get"], true],
     ])
   })
 
@@ -103,9 +103,9 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     const { token } = await createTestKey(fixture.workspace.id, ["broadcasts:draft"])
 
     expect(await listTools(token)).toEqual([
-      ["workspaces_read", ["list", "get"], false],
-      ["broadcasts_read", ["list", "get", "get_results", "get_preview", "get_dry_run"], false],
-      ["broadcasts_write", ["create", "update", "preview", "send_test", "schedule"], true],
+      ["workspaces_read", ["list", "get"], true],
+      ["broadcasts_read", ["list", "get", "get_results", "get_preview", "get_dry_run"], true],
+      ["broadcasts_write", ["create", "update", "preview", "send_test", "schedule"], false],
     ])
   })
 
@@ -128,6 +128,18 @@ describe.skipIf(skipWithoutPostgres)("the MCP server", () => {
     })
     expect(refused.body.result?.isError).toBe(true)
     expect(refused.body.result?.content?.[0]?.text).toStartWith("NOT_FOUND:")
+  })
+
+  test("refuses a `..` argument, which would reach a shorter path", async () => {
+    await using fixture = await createTestWorkspace()
+    const { token } = await createTestKey(fixture.workspace.id, ["admin"])
+
+    const { body } = await sendRpc(token, "tools/call", {
+      name: "topics_write",
+      arguments: { action: "update", topicId: "..", name: "Renamed" },
+    })
+
+    expect(body.result?.content?.[0]?.text).toStartWith("BAD_REQUEST:")
   })
 
   test("answers a created suppression as the body `/v1` sends", async () => {

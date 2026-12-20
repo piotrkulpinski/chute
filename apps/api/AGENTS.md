@@ -50,7 +50,8 @@ The switcher loads the uploaded icon or the sender’s favicon from Postgres. Th
 - `src/orpc/openapi.ts` tags each operation with its router namespace and its leaf as `x-action`, which the adapter groups by. The snippet is Slype's, until the package does this itself.
 - The server is built per request, and a key lists only the actions its scopes allow. Every tool defaults `workspace` to the key's own.
 - A tool call is a request to `/v1` with the caller's key, sent through the app in process (`app.fetch`), so the key, the scopes and the body limits apply exactly as over HTTP. A long call raises the MCP request's idle timeout.
-- The package reads at most 64 KB of an MCP request and stops a call after 30 seconds, so a large import or send goes through `/v1`.
+- The package reads at most 64 KB of an MCP request, so a large import or send goes through `/v1`. A call stops after `IMPORT_TIMEOUT_SECONDS`, the time an import may take.
+- `guardTool` in `src/mcp.ts` marks a write tool not safe to repeat, since Chute takes no `Idempotency-Key`, and refuses a `.` or `..` argument, which a URL would resolve to a shorter path such as an operation kept off the server.
 - `mcp.test.ts` holds the `tools/list` budget for a key with every scope an agent may hold: 21 tools and 38,300 bytes. Raise it only on purpose. A tool's description stays under 4,096 characters, where Claude Code cuts it.
 
 ## Jobs and sending

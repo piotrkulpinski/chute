@@ -66,7 +66,7 @@ const MAX_SUBSCRIBE_TOPICS = 20
 
 // Bun closes a request that sends nothing for 10 seconds. An import writes up to 10,000 contacts
 // one after another, which takes longer, so an authenticated import gets this many seconds.
-const IMPORT_TIMEOUT_SECONDS = 180
+export const IMPORT_TIMEOUT_SECONDS = 180
 
 const contactsProcedure = authedProcedure.meta({ scope: "contacts" })
 

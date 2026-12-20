@@ -3,11 +3,12 @@ import { PRODUCT_NAME } from "@chute/core/product"
 import { findApiKeyByToken } from "@chute/database/api-keys"
 import { redactQueryError } from "@chute/database/errors"
 import { traverseContractProcedures } from "@orpc/server"
-import { createMcpEndpoint, refuse } from "@underpin/mcp"
+import { createMcpEndpoint, formatToolError, type McpTool, refuse } from "@underpin/mcp"
 import { createOpenApiTools, type ToolExposure } from "@underpin/mcp/openapi"
 import { getOpenApiSpec, OPENAPI_PREFIX } from "./orpc/openapi"
 import type { ProcedureMeta } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
+import { IMPORT_TIMEOUT_SECONDS } from "./orpc/routers/contacts"
 
 /**
  * The MCP server: the API's operations as grouped tools, for an agent holding an API key. A tool
@@ -59,6 +60,23 @@ function getMcpExposure(scopes: ApiKeyScope[]): Record<string, ToolExposure> {
   )
 }
 
+/**
+ * Two fixes to the package's tools until it makes them: a write is not marked safe to repeat, as
+ * Chute takes no `Idempotency-Key`, and a `.` or `..` argument is refused, since a URL would
+ * resolve it to a shorter path, such as an operation kept off the server.
+ */
+function guardTool(tool: McpTool): McpTool {
+  const { annotations } = tool
+  return {
+    ...tool,
+    annotations: annotations.readOnlyHint ? annotations : { ...annotations, idempotentHint: false },
+    call: async (args, ...rest) =>
+      Object.values(args).some(value => value === "." || value === "..")
+        ? formatToolError("BAD_REQUEST", "An argument may not be `.` or `..`.")
+        : await tool.call(args, ...rest),
+  }
+}
+
 export const mcpEndpoint = createMcpEndpoint<McpSession>({
   info: { name: PRODUCT_NAME, version: "1.0.0" },
   instructions: () => INSTRUCTIONS,
@@ -77,7 +95,9 @@ export const mcpEndpoint = createMcpEndpoint<McpSession>({
       fetchApi,
       baseUrl: BASE_URL,
       token,
-    }),
+      // An import or a copy may run this long. Every other call ends well within it.
+      deadlineMs: IMPORT_TIMEOUT_SECONDS * 1000,
+    }).map(guardTool),
   onError: error => console.error("MCP request failed", redactQueryError(error)),
 })
 
