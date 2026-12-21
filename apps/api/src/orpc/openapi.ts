@@ -1,9 +1,8 @@
 import { fileURLToPath } from "node:url"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { OpenAPIGenerator } from "@orpc/openapi"
-import { traverseContractProcedures } from "@orpc/server"
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4"
-import { listOperations } from "@underpin/mcp/openapi"
+import { tagOperations } from "@underpin/mcp/orpc"
 import { appRouter } from "./router"
 
 export const OPENAPI_PREFIX = "/v1"
@@ -34,15 +33,7 @@ export async function getOpenApiSpec() {
     },
   })
   // MCP groups operations into tools by their router namespace (the tag) and leaf (`x-action`).
-  // Until `@underpin/mcp` tags them itself.
-  const operations = new Map(
-    listOperations(spec).map(({ operation }) => [operation.operationId, operation]),
-  )
-  traverseContractProcedures({ router: appRouter, path: [] }, ({ contract, path }) => {
-    const operation = operations.get(contract["~orpc"].route.operationId)
-    if (operation) Object.assign(operation, { tags: path.slice(0, -1), "x-action": path.at(-1) })
-  })
-  return spec
+  return tagOperations(spec, appRouter)
 }
 
 export async function formatOpenApiSnapshot() {
