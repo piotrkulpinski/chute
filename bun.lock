@@ -36,7 +36,7 @@
         "@t3-oss/env-core": "^0.13.11",
         "@underpin/email": "^0.17.2",
         "@underpin/favicon": "^0.1.1",
-        "@underpin/mcp": "1.2.0",
+        "@underpin/mcp": "1.3.0",
         "@underpin/utils": "^3.8.3",
         "better-auth": "^1.7.29",
         "drizzle-orm": "1.0.0-rc.6",
@@ -48,7 +48,7 @@
       "devDependencies": {
         "@chute/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
-        "@underpin/orpc": "0.1.0",
+        "@underpin/orpc": "0.3.0",
         "typescript": "^7.0.2",
       },
     },
@@ -788,9 +788,9 @@
 
     "@underpin/idempotency": ["@underpin/idempotency@0.1.0", "", {}, "sha512-ja9u/s+fmI+SCFARi+F0T4UONf8rw+IzSUVULBsCJgb2jqVM2aC9fZD+imno86wYY/4RAG5l02pCf2qNvrlE5w=="],
 
-    "@underpin/mcp": ["@underpin/mcp@1.2.0", "", { "dependencies": { "@underpin/idempotency": "^0.1.0", "tiny-lru": "^13.1.1" }, "peerDependencies": { "@better-auth/oauth-provider": "^1.7.29", "@modelcontextprotocol/client": "^2.5.0", "@modelcontextprotocol/server": "^2.4.0", "@orpc/openapi": "^1.17.0", "@orpc/server": "^1.17.2", "better-auth": "^1.7.29", "jose": "^6.2.15", "zod": "^4.6.7" }, "optionalPeers": ["@better-auth/oauth-provider", "@modelcontextprotocol/client", "@orpc/openapi", "@orpc/server", "better-auth", "jose", "zod"] }, "sha512-+J5NiCKOmtRp5QJoHco+4KlmMVFag0sdY12F6rPWk3Kj2pF7K3KNUCIzACq8MdK3WO/0yGlVkfaHFS1OTS32Sg=="],
+    "@underpin/mcp": ["@underpin/mcp@1.3.0", "", { "dependencies": { "@underpin/idempotency": "^0.1.0", "@underpin/orpc": "^0.3.0", "tiny-lru": "^13.1.1" }, "peerDependencies": { "@better-auth/oauth-provider": "^1.7.29", "@modelcontextprotocol/client": "^2.5.0", "@modelcontextprotocol/server": "^2.4.0", "@orpc/openapi": "^1.17.0", "@orpc/server": "^1.17.2", "better-auth": "^1.7.29", "jose": "^6.2.15", "zod": "^4.6.7" }, "optionalPeers": ["@better-auth/oauth-provider", "@modelcontextprotocol/client", "@orpc/openapi", "@orpc/server", "better-auth", "jose", "zod"] }, "sha512-nYxucKVNPrBe1Dxwd0k/A+DidJA3gBVxSLIYwx17i4Ai6qaGnyeeI+m31qskj1rTYzja9sZfbJ0Ga3bpr0pZIA=="],
 
-    "@underpin/orpc": ["@underpin/orpc@0.1.0", "", { "peerDependencies": { "@orpc/server": "^1.17.2" } }, "sha512-eSGinkjMyXT6gkwWpWL0IdXyMXI0KAUYVlQ16FrKQjh26bXATD5nwQdZ+bM/JMRN6IiULtdAmDLqDr8VuRUT4w=="],
+    "@underpin/orpc": ["@underpin/orpc@0.3.0", "", { "peerDependencies": { "@orpc/server": "^1.17.2" } }, "sha512-aQwXsWQvF5IILEO62sXHKL5YAXkmaIwmnzsyARd+9+fe/w9FB3wToFx3VsYGtvS5xeWbzrDg9FR+mz2Dcb7FGw=="],
 
     "@underpin/ui": ["@underpin/ui@3.14.0", "", { "dependencies": { "@fontsource-variable/geist-mono": "^5.3.0", "@hugeicons/core-free-icons": "^4.4.0", "@hugeicons/react": "^1.1.10", "@tanstack/charts": "^1.5.0", "@underpin/utils": "^3.8.2", "d3-shape": "^3.2.1", "react-day-picker": "^10.0.2", "react-hotkeys-hook": "^5.4.0", "sonner": "^2.0.8", "tailwind-variants": "^4.1.0" }, "peerDependencies": { "@base-ui/react": "^1.9.0", "@dnd-kit/core": ">=6", "@dnd-kit/sortable": ">=10", "@dnd-kit/utilities": ">=3", "@tanstack/react-form": ">=1", "@tanstack/react-router": ">=1", "@tanstack/react-table": ">=9", "react": ">=19", "react-dom": ">=19", "tailwindcss": ">=4", "tailwindcss-animate": ">=1", "zod": ">=4" }, "optionalPeers": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities", "@tanstack/react-form", "@tanstack/react-router", "@tanstack/react-table", "zod"] }, "sha512-vrOJONov6O3KngnHHg9cxfKxOa1n6uBf6H8Hy/pggXuUc08kA1EWrurWrN6BW+BeJRwhnYa1puPdETpk6sDxwA=="],
 
