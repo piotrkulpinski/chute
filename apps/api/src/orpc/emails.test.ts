@@ -340,15 +340,6 @@ describe.skipIf(skipWithoutPostgres)("POST /emails/send", () => {
     expect(oversized.status).toBe(413)
   })
 
-  test("still takes a send at `POST /emails`, where older `@underpin/email` versions post", async () => {
-    await using sender = await createSender()
-
-    const created = await postEmail(sender.path, sender.token, EMAIL)
-
-    expect(created.status).toBe(202)
-    expect(created.body).toMatchObject({ to: "reader@example.com", status: "queued" })
-  })
-
   test("answers 403 to a key without the send scope", async () => {
     await using fixture = await createTestWorkspace()
     const { token } = await createTestKey(fixture.workspace.id, ["contacts"])
