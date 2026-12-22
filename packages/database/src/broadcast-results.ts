@@ -1,17 +1,33 @@
 import { randomUUID } from "node:crypto"
 import type { DeliverabilityCounts } from "@chute/core/deliverability"
-import { Prisma } from "./generated/client/client"
-import { db } from "./index"
+import {
+  and,
+  count,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notExists,
+  or,
+} from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
+import {
+  DELIVERY_COUNTS,
+  SENT_FILTER,
+  countMatchingMessages,
+  countMessagesWithEvent,
+} from "./deliverability"
+import { db, requireRow } from "./index"
+import { broadcasts, contacts, events, messages, subscriptions } from "./schema"
 
-/**
- * What a broadcast's copies came to: the counts its page, the API and the safety stop read, and
- * the clicks its redirect records. Each count but `clicked` and `unsubscribed` counts copies, and
- * a broadcast holds one copy per contact, so every figure is also a count of contacts.
- */
-
-/** A broadcast's results. */
-export interface BroadcastResults {
-  /** Copies frozen, one per recipient. */
+/** Each recipient gets one copy, so these counts also measure distinct contacts. */
+interface BroadcastResults {
+  /** Counts frozen copies, including those still queued. */
   recipients: number
   /** Copies SES accepted. */
   sent: number
@@ -29,7 +45,6 @@ export interface BroadcastResults {
   unsubscribed: number
   /** Copies SES refused, or that could not go out. */
   failed: number
-  /** Copies still waiting for an attempt. */
   queued: number
 }
 
@@ -41,88 +56,57 @@ interface ClickKey {
   linkIndex: number
 }
 
-interface ResultsRow {
-  recipients: bigint
-  sent: bigint
-  delivered: bigint
-  bounced: bigint
-  complained: bigint
-  clicked: bigint
-  unsubscribed: bigint
-  failed: bigint
-  queued: bigint
-}
-
-interface SafetyRow {
-  sends: bigint
-  deliveries: bigint
-  hardBounces: bigint
-  complaints: bigint
-}
-
-const SENT_STATUSES = Prisma.sql`('sent', 'delivered', 'bounced', 'complained')`
-
-/** Whether a copy, as `"Message"`, has an event of this type. */
-function hasEventSql(condition: Prisma.Sql) {
-  return Prisma.sql`EXISTS (
-    SELECT 1 FROM "Event" WHERE "Event"."messageId" = "Message"."id" AND ${condition}
-  )`
-}
-
-const DELIVERED = hasEventSql(Prisma.sql`"Event"."type" = 'delivery'`)
-const BOUNCED = hasEventSql(
-  Prisma.sql`"Event"."type" = 'bounce' AND "Event"."bounceType" = 'permanent'`,
-)
-const COMPLAINED = hasEventSql(Prisma.sql`"Event"."type" = 'complaint'`)
-const CLICKED = hasEventSql(Prisma.sql`"Event"."type" = 'click'`)
+const LATER_COPY = alias(messages, "later_copy")
 
 /**
  * Whether the copy's contact left its topic by their own hand after the copy went out, and no
  * later copy for the topic reached them first, so one unsubscribe counts for one broadcast.
  */
-const UNSUBSCRIBED = Prisma.sql`EXISTS (
-  SELECT 1 FROM "Subscription"
-  WHERE "Subscription"."contactId" = "Message"."contactId"
-    AND "Subscription"."topicId" = "Message"."topicId"
-    AND "Subscription"."status" = 'unsubscribed'
-    AND "Subscription"."source" IN ('one_click', 'preferences')
-    AND "Subscription"."changedAt" >= "Message"."sentAt"
-    AND NOT EXISTS (
-      SELECT 1 FROM "Message" AS "Later"
-      WHERE "Later"."contactId" = "Message"."contactId"
-        AND "Later"."topicId" = "Message"."topicId"
-        AND "Later"."sentAt" > "Message"."sentAt"
-        AND "Later"."sentAt" <= "Subscription"."changedAt"
-    )
-)`
+const UNSUBSCRIBED = exists(
+  db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.contactId, messages.contactId),
+        eq(subscriptions.topicId, messages.topicId),
+        eq(subscriptions.status, "unsubscribed"),
+        inArray(subscriptions.source, ["one_click", "preferences"]),
+        gte(subscriptions.changedAt, messages.sentAt),
+        notExists(
+          db
+            .select({ id: LATER_COPY.id })
+            .from(LATER_COPY)
+            .where(
+              and(
+                eq(LATER_COPY.contactId, messages.contactId),
+                eq(LATER_COPY.topicId, messages.topicId),
+                gt(LATER_COPY.sentAt, messages.sentAt),
+                lte(LATER_COPY.sentAt, subscriptions.changedAt),
+              ),
+            ),
+        ),
+      ),
+    ),
+)
 
-/** A broadcast's results, counted from its copies and their events. */
 export async function getBroadcastResults(broadcastId: string): Promise<BroadcastResults> {
-  const [row] = await db.$queryRaw<ResultsRow[]>`
-    SELECT
-      count(*) AS recipients,
-      count(*) FILTER (WHERE "status" IN ${SENT_STATUSES}) AS sent,
-      count(*) FILTER (WHERE ${DELIVERED}) AS delivered,
-      count(*) FILTER (WHERE ${BOUNCED}) AS bounced,
-      count(*) FILTER (WHERE ${COMPLAINED}) AS complained,
-      count(*) FILTER (WHERE ${CLICKED}) AS clicked,
-      count(*) FILTER (WHERE "sentAt" IS NOT NULL AND ${UNSUBSCRIBED}) AS unsubscribed,
-      count(*) FILTER (WHERE "status" = 'failed') AS failed,
-      count(*) FILTER (WHERE "status" = 'queued') AS queued
-    FROM "Message"
-    WHERE "broadcastId" = ${broadcastId}`
-
-  return {
-    recipients: Number(row?.recipients ?? 0),
-    sent: Number(row?.sent ?? 0),
-    delivered: Number(row?.delivered ?? 0),
-    bounced: Number(row?.bounced ?? 0),
-    complained: Number(row?.complained ?? 0),
-    clicked: Number(row?.clicked ?? 0),
-    unsubscribed: Number(row?.unsubscribed ?? 0),
-    failed: Number(row?.failed ?? 0),
-    queued: Number(row?.queued ?? 0),
-  }
+  return requireRow(
+    await db
+      .select({
+        recipients: count(),
+        sent: countMatchingMessages(SENT_FILTER),
+        delivered: DELIVERY_COUNTS.deliveries,
+        bounced: DELIVERY_COUNTS.hardBounces,
+        complained: DELIVERY_COUNTS.complaints,
+        clicked: countMessagesWithEvent("click"),
+        unsubscribed: countMatchingMessages(UNSUBSCRIBED),
+        failed: countMatchingMessages(eq(messages.status, "failed")),
+        queued: countMatchingMessages(eq(messages.status, "queued")),
+      })
+      .from(messages)
+      .where(eq(messages.broadcastId, broadcastId)),
+  )
 }
 
 /**
@@ -131,34 +115,28 @@ export async function getBroadcastResults(broadcastId: string): Promise<Broadcas
  * and complaints among them.
  */
 export async function getBroadcastSafetyCounts(broadcastId: string): Promise<DeliverabilityCounts> {
-  const [row] = await db.$queryRaw<SafetyRow[]>`
-    SELECT
-      count(*) AS sends,
-      count(*) FILTER (WHERE ${DELIVERED}) AS deliveries,
-      count(*) FILTER (WHERE ${BOUNCED}) AS "hardBounces",
-      count(*) FILTER (WHERE ${COMPLAINED}) AS complaints
-    FROM "Message"
-    WHERE "broadcastId" = ${broadcastId} AND "status" IN ${SENT_STATUSES}
-      AND "sentAt" >= COALESCE(
-        (SELECT "safetyStopFrom" FROM "Broadcast" WHERE "id" = ${broadcastId}),
-        '-infinity'::timestamp
-      )`
-
-  return {
-    sends: Number(row?.sends ?? 0),
-    deliveries: Number(row?.deliveries ?? 0),
-    hardBounces: Number(row?.hardBounces ?? 0),
-    complaints: Number(row?.complaints ?? 0),
-  }
+  return requireRow(
+    await db
+      .select(DELIVERY_COUNTS)
+      .from(messages)
+      .innerJoin(broadcasts, eq(broadcasts.id, messages.broadcastId))
+      .where(
+        and(
+          eq(messages.broadcastId, broadcastId),
+          SENT_FILTER,
+          isNotNull(messages.sentAt),
+          or(isNull(broadcasts.safetyStopFrom), gte(messages.sentAt, broadcasts.safetyStopFrom)),
+        ),
+      ),
+  )
 }
 
 /** The content links a broadcast's copies carry, in the order their tokens number them. */
 export async function getBroadcastLinks(broadcastId: string) {
-  const broadcast = await db.broadcast.findUnique({
-    where: { id: broadcastId },
-    select: { links: true },
-  })
-
+  const [broadcast] = await db
+    .select({ links: broadcasts.links })
+    .from(broadcasts)
+    .where(eq(broadcasts.id, broadcastId))
   return broadcast?.links ?? []
 }
 
@@ -167,17 +145,22 @@ export async function getBroadcastLinks(broadcastId: string) {
  * the broadcast lists no such link, so the redirect never forwards to a URL a copy did not carry.
  */
 export async function findBroadcastClick({ workspaceId, messageId, linkIndex }: ClickKey) {
-  const message = await db.message.findFirst({
-    where: { id: messageId, workspaceId, broadcastId: { not: null } },
-    select: { id: true, stream: true, contactId: true, broadcast: { select: { links: true } } },
-  })
-  const url = message?.broadcast?.links[linkIndex]
+  const [message] = await db
+    .select({
+      id: messages.id,
+      stream: messages.stream,
+      contactId: messages.contactId,
+      broadcast: { links: broadcasts.links },
+    })
+    .from(messages)
+    .innerJoin(broadcasts, eq(messages.broadcastId, broadcasts.id))
+    .where(and(eq(messages.id, messageId), eq(messages.workspaceId, workspaceId)))
+  const url = message?.broadcast.links[linkIndex]
   if (!message || url === undefined) return
 
   return { workspaceId, linkIndex, url, message }
 }
 
-/** A click a token named, as `findBroadcastClick` answers it. */
 type BroadcastClick = NonNullable<Awaited<ReturnType<typeof findBroadcastClick>>>
 
 /**
@@ -188,33 +171,34 @@ export async function recordBroadcastClick(
   { workspaceId, linkIndex, url, message }: BroadcastClick,
   now = new Date(),
 ) {
-  const event = db.event.create({
-    data: {
-      workspaceId,
-      messageId: message.id,
-      contactId: message.contactId,
-      // A click has no id from outside, and every click is its own event.
-      externalId: `click:${randomUUID()}`,
-      type: "click",
-      stream: message.stream,
-      payload: { url, linkIndex },
-      occurredAt: now,
-    },
-  })
+  const { contactId } = message
+  const event = {
+    workspaceId,
+    messageId: message.id,
+    contactId,
+    // A click has no id from outside, and every click is its own event.
+    externalId: `click:${randomUUID()}`,
+    type: "click" as const,
+    stream: message.stream,
+    payload: { url, linkIndex },
+    occurredAt: now,
+  }
 
-  if (message.contactId === null) {
-    await event
+  if (contactId === null) {
+    await db.insert(events).values(event)
     return
   }
 
-  await db.$transaction([
-    event,
-    db.contact.updateMany({
-      where: {
-        id: message.contactId,
-        OR: [{ lastClickedAt: null }, { lastClickedAt: { lt: now } }],
-      },
-      data: { lastClickedAt: now },
-    }),
-  ])
+  await db.transaction(async transaction => {
+    await transaction.insert(events).values(event)
+    await transaction
+      .update(contacts)
+      .set({ lastClickedAt: now })
+      .where(
+        and(
+          eq(contacts.id, contactId),
+          or(isNull(contacts.lastClickedAt), lt(contacts.lastClickedAt, now)),
+        ),
+      )
+  })
 }

@@ -1,15 +1,17 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { createFileRoute, Link, redirect as redirectTo, useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
 import { AuthCard } from "@underpin/ui/auth-card"
+import { AuthForm } from "@underpin/ui/auth-form"
 import { Button } from "@underpin/ui/button"
 import { Collapse } from "@underpin/ui/collapse"
 import { CopyButton } from "@underpin/ui/copy-button"
 import { DetailRow } from "@underpin/ui/detail-row"
+import { KeyIcon } from "@underpin/ui/icons"
 import { InlineAction } from "@underpin/ui/inline-action"
 import { TextLink } from "@underpin/ui/text-link"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
-import { AuthForm } from "~/components/auth/auth-form"
 import {
   codeSchema,
   finishTwoFactorSetup,
@@ -20,9 +22,10 @@ import {
   useSignOut,
 } from "~/lib/auth"
 import { downloadText } from "~/lib/download"
-import { submit, useAppForm } from "~/lib/forms"
-import { DownloadIcon, KeyIcon } from "~/lib/icons"
+import { submit } from "~/lib/forms"
+import { DownloadIcon } from "~/lib/icons"
 import { useDocumentTitle } from "~/lib/title"
+import { toastError } from "~/lib/toast"
 
 /**
  * Where a session from a password alone sets up two-factor sign-in. The API refuses every other
@@ -66,7 +69,7 @@ function SignOutFooter() {
             onClick={event => {
               // The session must end before the sign-in page loads, or it sends the reader back.
               event.preventDefault()
-              void signOut()
+              void signOut().catch(toastError)
             }}
           />
         }
@@ -121,7 +124,6 @@ interface CodeStepProps {
   onFinished: () => void
 }
 
-/** Pairs the app: its QR code, the key behind it for typing in, and the app's first code. */
 function CodeStep({ setup, onFinished }: CodeStepProps) {
   const [showKey, setShowKey] = useState(false)
   const setupKey = getSetupKey(setup.totpUri)

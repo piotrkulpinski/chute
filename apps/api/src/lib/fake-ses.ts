@@ -1,9 +1,7 @@
 import type { EmailMessage, EmailSendResult, EmailTransport } from "@underpin/email"
 
-/** A refusal the fake answers with, in the shape the SES transport answers one. */
 type FakeFailure = Exclude<EmailSendResult, { status: "accepted" }>
 
-/** An email the fake accepted, with the id it answered. */
 interface FakeSentEmail {
   messageId: string
   message: EmailMessage
@@ -19,7 +17,6 @@ interface FakeSesTransport extends EmailTransport {
 }
 
 interface FakeSesTransportOptions {
-  /** Names the stream the fake stands in for, in its log lines. */
   name?: string
   /** Prints one line per accepted email, so local dev shows what would have gone out. */
   log?: boolean

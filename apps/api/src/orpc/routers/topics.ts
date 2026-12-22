@@ -9,25 +9,20 @@ import {
   personProcedure,
   workspaceMiddleware,
 } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { topicKind, topicOutput, workspaceInput } from "../schemas"
-
-/** A workspace's topics: the categories a contact subscribes to and a send names. */
 
 const name = z.string().trim().min(1).max(100)
 
 const description = z.string().trim().min(1).max(500)
 
 const topicIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The topic's id."),
+  topicId: z.string().min(1).describe("The topic's id."),
 })
-
-function getMissingTopicError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No topic "${id}".` })
-}
 
 export const topicsRouter = {
   list: authedProcedure
-    .meta({ scope: "contacts", readOnly: true })
+    .meta({ scope: "contacts" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/topics",
@@ -102,7 +97,7 @@ export const topicsRouter = {
   update: adminProcedure
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/topics/{id}",
+      path: "/workspaces/{workspace}/topics/{topicId}",
       operationId: "updateTopic",
       summary: "Change a topic",
       description: "Changes the name or the description. Needs the `admin` scope.",
@@ -118,11 +113,11 @@ export const topicsRouter = {
     .handler(async ({ input, context }) => {
       const topic = await updateTopic({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.topicId,
         name: input.name,
         description: input.description,
       })
-      if (!topic) throw getMissingTopicError(input.id)
+      if (!topic) throw getNotFoundError("topic", input.topicId)
 
       return topic
     }),
@@ -132,7 +127,7 @@ export const topicsRouter = {
   delete: personProcedure
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/topics/{id}",
+      path: "/workspaces/{workspace}/topics/{topicId}",
       operationId: "deleteTopic",
       summary: "Delete a topic",
       description: [
@@ -145,8 +140,8 @@ export const topicsRouter = {
     .use(workspaceMiddleware)
     .output(topicOutput)
     .handler(async ({ input, context }) => {
-      const topic = await deleteTopic({ workspaceId: context.workspace.id, id: input.id })
-      if (!topic) throw getMissingTopicError(input.id)
+      const topic = await deleteTopic({ workspaceId: context.workspace.id, id: input.topicId })
+      if (!topic) throw getNotFoundError("topic", input.topicId)
 
       return topic
     }),

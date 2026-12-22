@@ -1,6 +1,4 @@
-import { Marked, type RendererObject, type Tokens } from "marked"
-import type { ReactNode } from "react"
-import type { LayoutBranding } from "./default-layout"
+import { Marked, type RendererObject } from "marked"
 
 /**
  * The Markdown of a broadcast as email HTML with inline styles, and as plain text. Raw HTML in
@@ -8,7 +6,6 @@ import type { LayoutBranding } from "./default-layout"
  * open, so a body written by an agent can never add a script, a form or a hidden element.
  */
 
-/** The colors and type a layout gives the Markdown and the blocks it renders. */
 export interface BroadcastTheme {
   fontFamily: string
   textColor: string
@@ -18,18 +15,6 @@ export interface BroadcastTheme {
   borderColor: string
   buttonColor: string
   buttonTextColor: string
-}
-
-/** What every broadcast layout takes. */
-export interface BroadcastLayoutProps {
-  /** The preheader: the line an inbox shows after the subject. */
-  preview?: string
-  branding: LayoutBranding
-  /** The reader's unsubscribe link, which the footer shows when given. */
-  unsubscribeUrl?: string
-  /** The broadcast's page on the marketing domain, which the footer links when given. */
-  webVersionUrl?: string
-  children: ReactNode
 }
 
 /**
@@ -50,7 +35,6 @@ const ESCAPES: Record<string, string> = {
   "'": "&#39;",
 }
 
-/** The text with every character HTML reads as markup escaped. */
 function escapeHtml(text: string) {
   return text.replaceAll(/[&<>"']/g, character => ESCAPES[character] ?? character)
 }
@@ -144,8 +128,8 @@ function createHtmlRenderer(theme: BroadcastTheme, trackLink?: TrackLink): Rende
       const body = items.map(item => this.listitem(item)).join("")
       return `<${tag} style="${formatStyle(style)}">\n${body}</${tag}>\n`
     },
-    listitem(item: Tokens.ListItem) {
-      return `<li style="margin:0 0 6px">${this.parser.parse(item.tokens, Boolean(item.loose))}</li>\n`
+    listitem(item) {
+      return `<li style="margin:0 0 6px">${this.parser.parse(item.tokens, item.loose)}</li>\n`
     },
     blockquote({ tokens }) {
       const style = {

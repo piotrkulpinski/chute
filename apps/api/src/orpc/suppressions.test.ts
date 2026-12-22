@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import { contacts, suppressionRemovals, suppressions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { eq } from "drizzle-orm"
+import { createTestKey, requestApp, requestRpc, signUpTestPerson } from "../test-api"
 
 interface SuppressionBody {
   id: string
@@ -17,7 +20,6 @@ interface SuppressionsBody {
   total: number
 }
 
-/** Posts a suppression as an API key. */
 async function postSuppression(workspace: string, token: string, body: Record<string, unknown>) {
   return await requestApp(`/v1/workspaces/${workspace}/suppressions`, {
     method: "POST",
@@ -30,11 +32,13 @@ async function postSuppression(workspace: string, token: string, body: Record<st
 async function createFixture() {
   return await createTestWorkspace(async fixture => {
     const workspaceId = fixture.workspace.id
-    await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status: "bounced" },
-    })
-    const suppression = await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
+    await db
+      .insert(contacts)
+      .values({ workspaceId, email: "reader@example.com", status: "bounced" })
+    const suppression = await insertTestRow(suppressions, {
+      workspaceId,
+      email: "reader@example.com",
+      reason: "bounce",
     })
 
     return { ...fixture, suppression }
@@ -47,28 +51,35 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     const { token } = await createTestKey(fixture.workspace.id, ["admin", "contacts", "send"])
 
     const response = await requestApp(
-      `/v1/workspaces/${fixture.workspace.slug}/suppressions/${fixture.suppression.id}/remove`,
-      { method: "POST", token, body: { note: "Fixed" } },
+      `/v1/workspaces/${fixture.workspace.slug}/suppressions/${fixture.suppression.id}`,
+      { method: "DELETE", token, body: { note: "Fixed" } },
     )
 
     expect(response.status).toBe(403)
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(1)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, fixture.workspace.id))).toBe(
+      1,
+    )
   })
 
   test("refuses a removal without a reason", async () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestApp("/rpc/suppressions/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { workspace: fixture.workspace.id, id: fixture.suppression.id, note: "  " } },
+    const response = await requestRpc("suppressions/delete", person.cookie, {
+      workspace: fixture.workspace.id,
+      suppressionId: fixture.suppression.id,
+      note: "  ",
     })
 
     expect(response.status).toBe(400)
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(1)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, fixture.workspace.id))).toBe(
+      1,
+    )
     expect(
-      await db.suppressionRemoval.count({ where: { workspaceId: fixture.workspace.id } }),
+      await db.$count(
+        suppressionRemovals,
+        eq(suppressionRemovals.workspaceId, fixture.workspace.id),
+      ),
     ).toBe(0)
   })
 
@@ -76,22 +87,21 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     await using fixture = await createFixture()
     await using person = await signUpTestPerson()
 
-    const response = await requestApp("/rpc/suppressions/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: {
-        json: {
-          workspace: fixture.workspace.id,
-          id: fixture.suppression.id,
-          note: "Mailbox fixed",
-        },
-      },
+    const response = await requestRpc("suppressions/delete", person.cookie, {
+      workspace: fixture.workspace.id,
+      suppressionId: fixture.suppression.id,
+      note: "Mailbox fixed",
     })
 
     expect(response.status).toBe(200)
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, fixture.workspace.id))).toBe(
+      0,
+    )
     expect(
-      await db.suppressionRemoval.findMany({ where: { workspaceId: fixture.workspace.id } }),
+      await db
+        .select()
+        .from(suppressionRemovals)
+        .where(eq(suppressionRemovals.workspaceId, fixture.workspace.id)),
     ).toEqual([
       expect.objectContaining({
         email: "reader@example.com",
@@ -126,7 +136,9 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     })
 
     expect(response.status).toBe(403)
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, fixture.workspace.id))).toBe(
+      0,
+    )
   })
 
   test("refuses to create a suppression in another workspace", async () => {
@@ -140,7 +152,7 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     })
 
     expect(response.status).toBe(404)
-    expect(await db.suppression.count({ where: { workspaceId: other.workspace.id } })).toBe(0)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, other.workspace.id))).toBe(0)
   })
 
   test("refuses an invalid address, a manual reason and an empty note", async () => {
@@ -160,7 +172,9 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     ])
 
     expect(responses.map(response => response.status)).toEqual([400, 400, 400, 400])
-    expect(await db.suppression.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(suppressions, eq(suppressions.workspaceId, fixture.workspace.id))).toBe(
+      0,
+    )
   })
 
   test("answers 201 with a new suppression, lowercased, and 200 with it on a repeat", async () => {
@@ -183,9 +197,9 @@ describe.skipIf(skipWithoutPostgres)("suppressions", () => {
     })
     expect(repeated.status).toBe(200)
     expect((await repeated.json()) as SuppressionBody).toEqual(createdBody)
-    expect(await db.suppression.count({ where: { sourceWorkspaceId: fixture.workspace.id } })).toBe(
-      1,
-    )
+    expect(
+      await db.$count(suppressions, eq(suppressions.sourceWorkspaceId, fixture.workspace.id)),
+    ).toBe(1)
   })
 
   test("lists the suppression it created, with no note when none was sent", async () => {

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Dialog, DialogContent, useDialogValue } from "@underpin/ui/dialog"
+import { useAppForm } from "@underpin/ui/app-form"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormItemDialog } from "~/components/form-item-dialog"
 import { orpc } from "~/lib/api"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import {
   invalidateSuppressions,
   removeSuppressionSchema,
@@ -38,7 +39,7 @@ interface RemoveSuppressionFormProps {
 function RemoveSuppressionForm({ workspace, suppression, onDone }: RemoveSuppressionFormProps) {
   const queryClient = useQueryClient()
   const remove = useMutation(
-    orpc.suppressions.remove.mutationOptions({
+    orpc.suppressions.delete.mutationOptions({
       onSuccess: () => invalidateSuppressions(queryClient),
     }),
   )
@@ -49,7 +50,7 @@ function RemoveSuppressionForm({ workspace, suppression, onDone }: RemoveSuppres
     onSubmit: async ({ value, formApi }) => {
       const input = removeSuppressionSchema.parse(value)
       const removed = await submit(formApi, () =>
-        remove.mutateAsync({ workspace, id: suppression.id, note: input.note }),
+        remove.mutateAsync({ workspace, suppressionId: suppression.id, note: input.note }),
       )
       if (!removed) return
 
@@ -87,26 +88,16 @@ interface RemoveSuppressionDialogProps {
   onClose: () => void
 }
 
-/** Asks for the reason a suppression is removed, then removes it. */
 export function RemoveSuppressionDialog({
   workspace,
   suppression,
   onClose,
 }: RemoveSuppressionDialogProps) {
-  const shown = useDialogValue(suppression)
-
   return (
-    <Dialog open={suppression !== null} onOpenChange={open => !open && onClose()}>
-      <DialogContent>
-        {shown && (
-          <RemoveSuppressionForm
-            key={shown.id}
-            workspace={workspace}
-            suppression={shown}
-            onDone={onClose}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormItemDialog item={suppression} onClose={onClose}>
+      {shown => (
+        <RemoveSuppressionForm workspace={workspace} suppression={shown} onDone={onClose} />
+      )}
+    </FormItemDialog>
   )
 }

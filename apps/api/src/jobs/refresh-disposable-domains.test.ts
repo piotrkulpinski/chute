@@ -8,12 +8,10 @@ import {
 
 const LIST_URL = "https://list.example/domains.txt"
 
-/** A list file with this many domains. */
 function createList(count: number) {
   return Array.from({ length: count }, (_, index) => `throwaway-${index}.example`).join("\n")
 }
 
-/** A fetch that answers the text with the status, and a store that records what it got. */
 function createFakes(text: string, status = 200) {
   const stored: (readonly string[])[] = []
 

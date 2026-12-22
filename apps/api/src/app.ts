@@ -16,13 +16,13 @@ import {
   isUngatedPath,
 } from "./lib/public-host"
 import { serveWebApp } from "./lib/web-app"
+import { serveWorkspaceIcon } from "./lib/workspace-icon"
 import { serveMcp } from "./mcp"
 import { OPENAPI_PREFIX } from "./orpc/openapi"
-import { findBearerToken } from "./orpc/procedures"
+import { findBearerToken, type ProcedureContext } from "./orpc/procedures"
 import { appRouter } from "./orpc/router"
 import { servePublicRequest } from "./public/routes"
 
-/** The prefix the web app's RPC client calls. */
 const RPC_PREFIX = "/rpc"
 
 /**
@@ -41,10 +41,11 @@ const MAX_EMAIL_BODY_BYTES = 2 * 1024 * 1024
 /** The largest body a bulk upsert reads: 100 contacts, each with its properties. */
 const MAX_BULK_BODY_BYTES = 1024 * 1024
 
-/** The routes on `/v1` and on `/rpc` that read more than the default, with their limits. */
 const ROUTE_BODY_LIMITS = [
   {
-    path: new RegExp(`^(?:${OPENAPI_PREFIX}/workspaces/[^/]+/emails|${RPC_PREFIX}/emails/send)$`),
+    path: new RegExp(
+      `^(?:${OPENAPI_PREFIX}/workspaces/[^/]+/emails/send|${RPC_PREFIX}/emails/send)$`,
+    ),
     maxSize: MAX_EMAIL_BODY_BYTES,
   },
   {
@@ -83,7 +84,6 @@ const ROUTE_LIMITS = ROUTE_BODY_LIMITS.map(({ path, maxSize }) => ({
   limit: createBodyLimit(maxSize),
 }))
 
-/** The API's limit: a route's own where it has one, the default everywhere else. */
 async function limitApiBody(...[context, next]: Parameters<MiddlewareHandler>) {
   const route = ROUTE_LIMITS.find(({ path }) => path.test(context.req.path))
   return await (route?.limit ?? limitBody)(context, next)
@@ -104,9 +104,28 @@ interface ServerEnv {
   Bindings: { timeout?: (request: Request, seconds: number) => void }
 }
 
-/** Raises the idle timeout of this request, when a Bun server serves it. */
 function getTimeoutExtender(context: Context<ServerEnv>) {
   return (seconds: number) => context.env?.timeout?.(context.req.raw, seconds)
+}
+
+function serveRouter(
+  handler: RPCHandler<ProcedureContext> | OpenAPIHandler<ProcedureContext>,
+  prefix: `/${string}`,
+  acceptsSession: boolean,
+): MiddlewareHandler<ServerEnv> {
+  return async (context, next) => {
+    const { matched, response } = await handler.handle(context.req.raw, {
+      prefix,
+      context: {
+        headers: context.req.raw.headers,
+        acceptsSession,
+        extendTimeout: getTimeoutExtender(context),
+      },
+    })
+
+    if (matched) return context.newResponse(response.body, response)
+    await next()
+  }
 }
 
 export const app = new Hono<ServerEnv>()
@@ -145,45 +164,34 @@ app.get("/metrics", context => {
 // changes how Hono matches the route, and Better Auth then answers 404.
 app.on(["GET", "POST"], "/api/auth/*", limitBody, context => auth.handler(context.req.raw))
 
+app.get("/api/workspaces/:id/icon", async context => {
+  const headers = context.req.raw.headers
+  const session = headers.has("authorization") ? null : await auth.api.getSession({ headers })
+  if (!session?.user.twoFactorEnabled) {
+    return context.body(null, 404, { "Cache-Control": "no-store" })
+  }
+
+  return await serveWorkspaceIcon(context.req.param("id"), context.req.query("v"))
+})
+
 app.use(`${RPC_PREFIX}/*`, limitApiBody)
 
-app.use(`${RPC_PREFIX}/*`, async (context, next) => {
-  const { matched, response } = await rpcHandler.handle(context.req.raw, {
-    prefix: RPC_PREFIX,
-    context: {
-      headers: context.req.raw.headers,
-      acceptsSession: true,
-      extendTimeout: getTimeoutExtender(context),
-    },
-  })
-
-  if (matched) return context.newResponse(response.body, response)
-  await next()
-})
+app.use(`${RPC_PREFIX}/*`, serveRouter(rpcHandler, RPC_PREFIX, true))
 
 app.use(`${OPENAPI_PREFIX}/*`, limitApiBody)
 
-app.use(`${OPENAPI_PREFIX}/*`, async (context, next) => {
-  const { matched, response } = await openApiHandler.handle(context.req.raw, {
-    prefix: OPENAPI_PREFIX,
-    context: {
-      headers: context.req.raw.headers,
-      acceptsSession: false,
-      extendTimeout: getTimeoutExtender(context),
-    },
-  })
+app.use(`${OPENAPI_PREFIX}/*`, serveRouter(openApiHandler, OPENAPI_PREFIX, false))
 
-  if (matched) return context.newResponse(response.body, response)
-  await next()
-})
-
-app.all("/mcp", context =>
-  serveMcp(
+// A tool call goes through the app in process, and a long one raises the MCP request's timeout.
+app.all("/mcp", context => {
+  const extendTimeout = getTimeoutExtender(context)
+  return serveMcp(
     context.req.raw,
     findBearerToken(context.req.header("authorization") ?? null),
-    getTimeoutExtender(context),
-  ),
-)
+    async request =>
+      await app.fetch(request, { timeout: (_, seconds: number) => extendTimeout(seconds) }),
+  )
+})
 
 // The built web app, served last so every API route above wins. Absent in dev and the tests.
 serveWebApp(app, resolve(import.meta.dirname, "../../web/dist"))

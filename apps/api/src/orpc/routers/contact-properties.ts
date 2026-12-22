@@ -15,9 +15,8 @@ import { isUniqueViolation } from "@chute/database/errors"
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { adminProcedure, authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { contactPropertyOutput, contactPropertyType, workspaceInput } from "../schemas"
-
-/** A workspace's contact property schema: the fields a contact's `properties` may hold. */
 
 const label = z.string().trim().min(1).max(100)
 
@@ -31,16 +30,12 @@ const options = z
   )
 
 const propertyIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The property's id."),
+  contactPropertyId: z.string().min(1).describe("The property's id."),
 })
-
-function getMissingPropertyError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No contact property "${id}".` })
-}
 
 export const contactPropertiesRouter = {
   list: authedProcedure
-    .meta({ scope: "contacts", readOnly: true })
+    .meta({ scope: "contacts" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/contact-properties",
@@ -109,7 +104,7 @@ export const contactPropertiesRouter = {
   update: adminProcedure
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/contact-properties/{id}",
+      path: "/workspaces/{workspace}/contact-properties/{contactPropertyId}",
       operationId: "updateContactProperty",
       summary: "Change a contact property",
       description: [
@@ -127,11 +122,11 @@ export const contactPropertiesRouter = {
 
       const result = await updateContactProperty({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.contactPropertyId,
         label: input.label,
         options: input.options,
       })
-      if (!result) throw getMissingPropertyError(input.id)
+      if (!result) throw getNotFoundError("contact property", input.contactPropertyId)
       if ("notEnum" in result) {
         throw new ORPCError("BAD_REQUEST", { message: "Only an enum property takes options." })
       }
@@ -152,7 +147,7 @@ export const contactPropertiesRouter = {
     .meta({ mcp: false })
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/contact-properties/{id}",
+      path: "/workspaces/{workspace}/contact-properties/{contactPropertyId}",
       operationId: "deleteContactProperty",
       summary: "Delete a contact property",
       description: [
@@ -166,9 +161,9 @@ export const contactPropertiesRouter = {
     .handler(async ({ input, context }) => {
       const property = await deleteContactProperty({
         workspaceId: context.workspace.id,
-        id: input.id,
+        id: input.contactPropertyId,
       })
-      if (!property) throw getMissingPropertyError(input.id)
+      if (!property) throw getNotFoundError("contact property", input.contactPropertyId)
 
       return property
     }),

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { DAY_MS, HOUR_MS } from "@underpin/utils"
+import { inArray } from "drizzle-orm"
 import {
   findOpenRateAlert,
   markRateAlertNotified,
@@ -11,8 +12,10 @@ import {
   resolveRateAlert,
 } from "./deliverability"
 import { db } from "./index"
+import { sesAccountSnapshots } from "./schema"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow } from "./test-rows"
 import { createTestWorkspace } from "./test-workspace"
 
 const DAY_ONE = new Date("2026-11-02T09:00:00Z")
@@ -34,7 +37,7 @@ describe.skipIf(skipWithoutPostgres)("listDailyCounts", () => {
     await createTestMessage(id, {
       status: "complained",
       createdAt: DAY_ONE,
-      events: [DELIVERY, COMPLAINT],
+      events: [DELIVERY, { ...COMPLAINT, occurredAt: WINDOW.until }],
     })
     // Two bounce events for one message still count as one hard bounce.
     await createTestMessage(id, {
@@ -98,8 +101,9 @@ describe.skipIf(skipWithoutPostgres)("listWorkspaceStreamCounts", () => {
     await using fixture = await createTestWorkspace()
     const id = fixture.workspace.id
 
-    await createTestMessage(id, { createdAt: DAY_ONE, events: [DELIVERY] })
+    await createTestMessage(id, { createdAt: DAY_ONE, events: [DELIVERY, DELIVERY] })
     await createTestMessage(id, { status: "bounced", createdAt: DAY_TWO, events: [HARD_BOUNCE] })
+    await createTestMessage(id, { status: "sent", createdAt: DAY_TWO })
 
     const totals = await listWorkspaceStreamCounts(WINDOW)
     expect(totals.filter(total => total.workspaceId === id)).toEqual([
@@ -107,7 +111,7 @@ describe.skipIf(skipWithoutPostgres)("listWorkspaceStreamCounts", () => {
         workspaceId: id,
         workspaceName: fixture.workspace.name,
         stream: "transactional",
-        sends: 2,
+        sends: 3,
         deliveries: 1,
         hardBounces: 1,
         complaints: 0,
@@ -166,8 +170,10 @@ describe.skipIf(skipWithoutPostgres)("SES account snapshots", () => {
     // Ahead of any snapshot another run stored, so this test's rows are the latest.
     const later = new Date(Date.now() + DAY_MS)
     const older = await recordSesAccountSnapshot(status)
-    const newer = await db.sesAccountSnapshot.create({
-      data: { ...status, enforcementStatus: "probation", checkedAt: later },
+    const newer = await insertTestRow(sesAccountSnapshots, {
+      ...status,
+      enforcementStatus: "probation",
+      checkedAt: later,
     })
 
     try {
@@ -175,7 +181,9 @@ describe.skipIf(skipWithoutPostgres)("SES account snapshots", () => {
       expect(latest.find(snapshot => snapshot.stream === "marketing")).toEqual(newer)
       expect(older.id).toStartWith("sesacct_")
     } finally {
-      await db.sesAccountSnapshot.deleteMany({ where: { id: { in: [older.id, newer.id] } } })
+      await db
+        .delete(sesAccountSnapshots)
+        .where(inArray(sesAccountSnapshots.id, [older.id, newer.id]))
     }
   })
 })

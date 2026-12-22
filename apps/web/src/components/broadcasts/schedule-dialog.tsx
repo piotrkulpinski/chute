@@ -1,14 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
-import { DisabledReason } from "@underpin/ui/disabled-reason"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { invalidateBroadcasts, scheduleSchema } from "~/lib/broadcasts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 
 interface ScheduleFormProps {
   workspace: string
@@ -36,7 +35,7 @@ function ScheduleForm({ workspace, broadcastId, onDone }: ScheduleFormProps) {
       const scheduled = await submit(formApi, () =>
         schedule.mutateAsync({
           workspace,
-          id: broadcastId,
+          broadcastId,
           // A `datetime-local` value has no zone, so the browser reads it in the person's own.
           scheduledAt: value.when === "later" ? new Date(value.at) : null,
         }),
@@ -80,25 +79,10 @@ interface ScheduleButtonProps {
   disabledReason?: string
 }
 
-/** The Schedule button and the dialog it opens. */
 export function ScheduleButton({ workspace, broadcastId, disabledReason }: ScheduleButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <DisabledReason reason={disabledReason}>
-        <Button onClick={() => setOpen(true)}>Schedule…</Button>
-      </DisabledReason>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <ScheduleForm
-            workspace={workspace}
-            broadcastId={broadcastId}
-            onDone={() => setOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button>Schedule…</Button>} disabledReason={disabledReason}>
+      {close => <ScheduleForm workspace={workspace} broadcastId={broadcastId} onDone={close} />}
+    </FormDialogButton>
   )
 }

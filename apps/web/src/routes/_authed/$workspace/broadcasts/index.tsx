@@ -1,32 +1,34 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
+import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { PlusIcon } from "@underpin/ui/icons"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
+import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
 import { figureColumn } from "@underpin/ui/table-columns"
-import { ViewPicker } from "@underpin/ui/view-picker"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { formatNumber } from "@underpin/utils"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
+import { BroadcastsToolbar } from "~/components/broadcasts/broadcasts-toolbar"
 import { WorkspacePage } from "~/components/layout/workspace-page"
+import { TableTimeCell } from "~/components/table-time-cell"
 import {
   type BroadcastSummary,
-  type BroadcastView,
+  BROADCAST_VIEW_STATUSES,
   BROADCASTS_TABLE,
   broadcastsQuery,
   broadcastsSearchSchema,
   formatSendTime,
-  VIEW_OPTIONS,
 } from "~/lib/broadcasts"
-import { BroadcastsIcon, PlusIcon } from "~/lib/icons"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { BroadcastsIcon } from "~/lib/icons"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<BroadcastSummary>()
+const COLUMN = createDataTableColumnHelper<BroadcastSummary>()
 
-const COLUMNS = column.columns([
-  column.accessor("subject", {
+const COLUMNS = COLUMN.columns([
+  COLUMN.accessor("subject", {
     header: "Subject",
     cell: ({ row: { original: broadcast } }) => (
       <TableIdentityCell
@@ -35,7 +37,7 @@ const COLUMNS = column.columns([
       />
     ),
   }),
-  column.accessor("status", {
+  COLUMN.accessor("status", {
     header: "Status",
     meta: { width: "11rem" },
     cell: ({ row }) => (
@@ -44,26 +46,30 @@ const COLUMNS = column.columns([
       </TableBadgeCell>
     ),
   }),
-  column.accessor("scheduledAt", {
+  COLUMN.accessor("scheduledAt", {
     header: "Sends",
     meta: { width: figureColumn("10rem"), priority: "medium" },
     cell: ({ row }) => <TableCell>{formatSendTime(row.original)}</TableCell>,
   }),
-  column.accessor("updatedAt", {
+  COLUMN.accessor("updatedAt", {
     header: "Updated",
-    meta: { width: figureColumn("10rem"), priority: "low" },
-    cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.updatedAt)}</TableDateCell>,
+    meta: { width: TABLE_TIME_WIDTH, priority: "low" },
+    cell: ({ row }) => <TableTimeCell linked date={row.original.updatedAt} />,
   }),
 ])
 
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/")({
   validateSearch: broadcastsSearchSchema,
   beforeLoad: ({ location, params, search }) => {
-    if (BROADCASTS_TABLE.hasUnreadablePage(location.search)) {
+    if (search.view || BROADCASTS_TABLE.hasUnreadablePage(location.search)) {
       throw redirect({
         to: "/$workspace/broadcasts",
         params,
-        search: { ...search, page: undefined },
+        search: {
+          ...search,
+          view: undefined,
+          status: search.status ?? (search.view && BROADCAST_VIEW_STATUSES[search.view]),
+        },
         replace: true,
       })
     }
@@ -75,19 +81,21 @@ function BroadcastsPage() {
   const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const router = useRouter()
-  const navigate = useNavigate({ from: Route.fullPath })
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
-  useDocumentTitle(`Broadcasts · ${workspace.name}`)
+  const workspace = useWorkspace()
+  useWorkspaceTitle("Broadcasts")
 
-  const broadcasts = useQuery({
-    ...broadcastsQuery(workspace.id, search),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
+  const broadcasts = useQuery(broadcastsQuery(workspace.id, search))
+  const tableProps = { table: BROADCASTS_TABLE, search, query: broadcasts }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
   })
 
   return (
     <WorkspacePage
       title="Broadcasts"
+      count={count}
       description="Newsletters to a topic's subscribers. Each one sends only after a person approves it."
       actions={
         <Button
@@ -98,21 +106,11 @@ function BroadcastsPage() {
         </Button>
       }
     >
-      <ViewPicker<BroadcastView>
-        aria-label="Show"
-        value={search.view ?? "all"}
-        defaultValue="all"
-        options={VIEW_OPTIONS}
-        onChange={view => void navigate({ search: { view, page: undefined } })}
-        className="self-start"
-      />
-
       <RouterPagedDataTable
         aria-label="Broadcasts"
         columns={COLUMNS}
-        table={BROADCASTS_TABLE}
-        search={search}
-        query={broadcasts}
+        {...tableProps}
+        toolbar={context => <BroadcastsToolbar {...context} />}
         getRowId={broadcast => broadcast.id}
         getRowHref={broadcast =>
           router.buildLocation({
@@ -128,9 +126,8 @@ function BroadcastsPage() {
           description: "Draft one here, or let an agent draft one through the API.",
         }}
         filtered={{
-          title: "No broadcast in this view",
-          hint: "Pick another view above.",
-          clearLabel: "Show all",
+          title: "No broadcasts match",
+          clearLabel: "Clear filters",
         }}
       />
     </WorkspacePage>

@@ -30,6 +30,7 @@ import {
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { contactStatus, workspaceInput } from "../schemas"
 
 /**
@@ -38,8 +39,6 @@ import { contactStatus, workspaceInput } from "../schemas"
  */
 
 const segmentsProcedure = authedProcedure.meta({ scope: "contacts" })
-
-const readProcedure = segmentsProcedure.meta({ readOnly: true })
 
 const propertyCondition = z.object({
   field: z.literal("property"),
@@ -147,12 +146,8 @@ const countOutput = z.object({
 })
 
 const segmentIdInput = workspaceInput.extend({
-  id: z.string().min(1).describe("The segment's id."),
+  segmentId: z.string().min(1).describe("The segment's id."),
 })
-
-function getMissingSegmentError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No segment "${id}".` })
-}
 
 function getIssuesError(code: "BAD_REQUEST" | "CONFLICT", issues: SegmentIssue[]) {
   return new ORPCError(code, { message: formatSegmentIssues(issues), data: { issues } })
@@ -188,7 +183,7 @@ async function getResolvedFilter(workspaceId: string, filter: SegmentFilter) {
 }
 
 export const segmentsRouter = {
-  list: readProcedure
+  list: segmentsProcedure
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/segments",
@@ -201,10 +196,10 @@ export const segmentsRouter = {
     .output(z.object({ data: z.array(segmentOutput) }))
     .handler(async ({ context }) => ({ data: await listSegments(context.workspace.id) })),
 
-  get: readProcedure
+  get: segmentsProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "getSegment",
       summary: "Get a segment",
       description: "Needs the `contacts` scope.",
@@ -213,8 +208,8 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(segmentOutput)
     .handler(async ({ input, context }) => {
-      const segment = await findSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getMissingSegmentError(input.id)
+      const segment = await findSegment({ workspaceId: context.workspace.id, id: input.segmentId })
+      if (!segment) throw getNotFoundError("segment", input.segmentId)
 
       return segment
     }),
@@ -263,10 +258,9 @@ export const segmentsRouter = {
     }),
 
   update: segmentsProcedure
-    .meta({ idempotent: true })
     .route({
       method: "PATCH",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "updateSegment",
       summary: "Change a segment",
       description: [
@@ -291,20 +285,20 @@ export const segmentsRouter = {
       const workspaceId = context.workspace.id
       if (input.filter) await getResolvedFilter(workspaceId, input.filter)
       if (input.filter !== undefined || input.sort !== undefined || input.limit !== undefined) {
-        await assertSegmentNotHeld(workspaceId, input.id, "change who it selects")
+        await assertSegmentNotHeld(workspaceId, input.segmentId, "change who it selects")
       }
 
       try {
         const segment = await updateSegment({
           workspaceId,
-          id: input.id,
+          id: input.segmentId,
           name: input.name,
           description: input.description,
           filter: input.filter,
           sort: input.sort,
           limit: input.limit,
         })
-        if (!segment) throw getMissingSegmentError(input.id)
+        if (!segment) throw getNotFoundError("segment", input.segmentId)
 
         return segment
       } catch (error) {
@@ -316,7 +310,7 @@ export const segmentsRouter = {
   delete: segmentsProcedure
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/segments/{id}",
+      path: "/workspaces/{workspace}/segments/{segmentId}",
       operationId: "deleteSegment",
       summary: "Delete a segment",
       description: [
@@ -329,18 +323,21 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(segmentOutput)
     .handler(async ({ input, context }) => {
-      await assertSegmentNotHeld(context.workspace.id, input.id, "be deleted")
-      const segment = await deleteSegment({ workspaceId: context.workspace.id, id: input.id })
-      if (!segment) throw getMissingSegmentError(input.id)
+      await assertSegmentNotHeld(context.workspace.id, input.segmentId, "be deleted")
+      const segment = await deleteSegment({
+        workspaceId: context.workspace.id,
+        id: input.segmentId,
+      })
+      if (!segment) throw getNotFoundError("segment", input.segmentId)
 
       return segment
     }),
 
-  count: readProcedure
+  getCount: segmentsProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/segments/{id}/count",
-      operationId: "countSegment",
+      path: "/workspaces/{workspace}/segments/{segmentId}/count",
+      operationId: "getSegmentCount",
       summary: "Count a segment's contacts",
       description: [
         "How many contacts match now, and how many the segment keeps after its limit.",
@@ -352,15 +349,18 @@ export const segmentsRouter = {
     .use(workspaceMiddleware)
     .output(countOutput)
     .handler(async ({ input, context }) => {
-      const result = await findSegmentQuery({ workspaceId: context.workspace.id, id: input.id })
-      if (!result) throw getMissingSegmentError(input.id)
+      const result = await findSegmentQuery({
+        workspaceId: context.workspace.id,
+        id: input.segmentId,
+      })
+      if (!result) throw getNotFoundError("segment", input.segmentId)
       if ("issues" in result) throw getIssuesError("CONFLICT", result.issues)
 
       return await countSegmentContacts(result.query)
     }),
 
   // A POST, since the tree does not fit a query string. It changes nothing.
-  preview: readProcedure
+  preview: segmentsProcedure
     .route({
       method: "POST",
       path: "/workspaces/{workspace}/segments/preview",

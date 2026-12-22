@@ -1,8 +1,9 @@
 import { GetAccountCommand, type GetAccountResponse, SESv2Client } from "@aws-sdk/client-sesv2"
 import type { SesAccountSnapshotInput } from "@chute/database/deliverability"
+import { type Stream, STREAMS } from "@chute/database/enums"
+import { isKeyInObject } from "@underpin/utils"
 import { env, findReaderKeyPair } from "../env"
 
-/** What one stream's SES account answers about itself, before it is stored. */
 type SesAccountStatus = Omit<SesAccountSnapshotInput, "stream" | "region">
 
 /**
@@ -10,7 +11,7 @@ type SesAccountStatus = Omit<SesAccountSnapshotInput, "stream" | "region">
  * drive it with a fake and never reach AWS.
  */
 export interface SesAccount {
-  stream: SesAccountSnapshotInput["stream"]
+  stream: Stream
   region: string
   getStatus(): Promise<SesAccountStatus>
 }
@@ -29,8 +30,8 @@ const ENFORCEMENT_STATUSES = {
 
 /** Reads the stored form of SES's enforcement status. A status SES adds later is `unknown`. */
 export function parseEnforcementStatus(value: string | undefined) {
-  if (value !== undefined && Object.hasOwn(ENFORCEMENT_STATUSES, value)) {
-    return ENFORCEMENT_STATUSES[value as keyof typeof ENFORCEMENT_STATUSES]
+  if (value !== undefined && isKeyInObject(value, ENFORCEMENT_STATUSES)) {
+    return ENFORCEMENT_STATUSES[value]
   }
 
   return "unknown" as const
@@ -49,12 +50,11 @@ export function parseAccountResponse(response: GetAccountResponse): SesAccountSt
 }
 
 interface SesAccountOptions {
-  stream: SesAccount["stream"]
+  stream: Stream
   region: string
   client: SesV2Sender
 }
 
-/** An account read through the SES v2 `GetAccount` call. */
 export function createSesAccount({ stream, region, client }: SesAccountOptions): SesAccount {
   return {
     stream,
@@ -74,12 +74,12 @@ export function getSesAccounts(): SesAccount[] {
   const regions = {
     transactional: env.TRANSACTIONAL_SES_REGION,
     marketing: env.MARKETING_SES_REGION,
-  } satisfies Record<SesAccount["stream"], string | undefined>
+  } satisfies Record<Stream, string | undefined>
 
-  return Object.entries(regions).flatMap(([name, region]) => {
+  return STREAMS.flatMap(stream => {
+    const region = regions[stream]
     if (region === undefined) return []
 
-    const stream = name as SesAccount["stream"]
     const client = new SESv2Client({ region, credentials: findReaderKeyPair(env, stream) })
     return [createSesAccount({ stream, region, client })]
   })

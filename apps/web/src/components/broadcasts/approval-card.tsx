@@ -1,14 +1,14 @@
 import { ORPCError } from "@orpc/client"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { DisabledReason } from "@underpin/ui/disabled-reason"
-import { FactsCard } from "@underpin/ui/facts-card"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { formatDateTime, formatNumber, toError } from "@underpin/utils"
 import { type ReactNode, useState } from "react"
 import { toast } from "sonner"
 import { BroadcastStatusBadge } from "~/components/broadcasts/broadcast-status-badge"
+import { RecordFacts } from "~/components/record-facts"
 import { orpc } from "~/lib/api"
 import {
   type Broadcast,
@@ -34,7 +34,6 @@ function formatReach({ topicSubscribers, warmupCap }: Broadcast) {
   return `${formatNumber(warmupCap)} of ${formatNumber(topicSubscribers)}`
 }
 
-/** Who the approval dialog says the broadcast goes to. */
 function formatAudience(broadcast: Broadcast) {
   const reach = formatReach(broadcast)
   const audience = reach ? `at most ${reach} of the topic's subscribers` : "the topic's subscribers"
@@ -42,11 +41,7 @@ function formatAudience(broadcast: Broadcast) {
   return broadcast.segmentId ? `${audience}, narrowed by a segment` : audience
 }
 
-/**
- * What a person checks before a broadcast goes out (its topic, reach, warm-up cap, segment and
- * time), what still stops it, and the Approve button for one that waits for approval. Approving
- * names the version shown, so a change made since refuses it.
- */
+/** Approval applies only to the version the person reviewed. */
 export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
@@ -67,13 +62,13 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
    */
   async function handleApproveError(error: unknown) {
     if (!(error instanceof ORPCError) || error.code !== "CONFLICT") {
-      toastError(error as Error)
+      toastError(toError(error))
       return
     }
 
     setConfirming(false)
     await invalidateBroadcasts(queryClient)
-    const current = await queryClient.fetchQuery(broadcastQuery(workspace, broadcast.id))
+    const current = await queryClient.query(broadcastQuery(workspace, broadcast.id))
     const isChanged = current.updatedAt.getTime() !== broadcast.updatedAt.getTime()
 
     toastFailure(
@@ -84,7 +79,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
   }
 
   const isWaiting = broadcast.status === "awaiting_approval"
-  const blocked = broadcast.sendIssues.length > 0
+  const isBlocked = broadcast.sendIssues.length > 0
   const isLate =
     broadcast.scheduledAt !== null && new Date(broadcast.scheduledAt).getTime() <= openedAt
   const approveReason =
@@ -106,13 +101,9 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {blocked && (
-        <Callout tone="warning">
-          <CalloutText>{broadcast.sendIssues.join(" ")}</CalloutText>
-        </Callout>
-      )}
+      {isBlocked && <Callout tone="warning" message={broadcast.sendIssues.join(" ")} />}
 
-      <FactsCard
+      <RecordFacts
         title={isWaiting ? "Waiting for your approval" : "Send details"}
         description={
           isWaiting
@@ -136,7 +127,7 @@ export function ApprovalCard({ workspace, broadcast }: ApprovalCardProps) {
                 onConfirm={() =>
                   approve.mutateAsync({
                     workspace,
-                    id: broadcast.id,
+                    broadcastId: broadcast.id,
                     updatedAt: broadcast.updatedAt,
                   })
                 }

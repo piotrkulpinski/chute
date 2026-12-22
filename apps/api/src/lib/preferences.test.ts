@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import { contacts, subscriptions } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { eq } from "drizzle-orm"
 import { createPublicClient } from "../test-public"
 import { canSubscribe, savePreferences } from "./preferences"
 
@@ -18,18 +20,19 @@ describe("canSubscribe", () => {
 describe.skipIf(skipWithoutPostgres)("savePreferences", () => {
   test("turns nothing on when the contact opted out while the form was open", async () => {
     await using client = await createPublicClient()
-    await db.subscription.create({
-      data: {
-        workspaceId: client.workspaceId,
-        contactId: client.contact.id,
-        topicId: client.report.id,
-        status: "unsubscribed",
-        source: "one_click",
-      },
+    await db.insert(subscriptions).values({
+      workspaceId: client.workspaceId,
+      contactId: client.contact.id,
+      topicId: client.report.id,
+      status: "unsubscribed",
+      source: "one_click",
     })
     // The page read the contact as active, then a complaint arrived before the save.
-    const contactAsRead = { ...client.contact, status: "active" }
-    await db.contact.update({ where: { id: client.contact.id }, data: { status: "complained" } })
+    const contactAsRead = { ...client.contact, status: "active" as const }
+    await db
+      .update(contacts)
+      .set({ status: "complained" })
+      .where(eq(contacts.id, client.contact.id))
 
     const result = await savePreferences({
       workspaceId: client.workspaceId,

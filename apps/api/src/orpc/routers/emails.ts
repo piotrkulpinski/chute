@@ -10,12 +10,18 @@ import {
 import { findTopicByKey } from "@chute/database/topics"
 import type { findWorkspace } from "@chute/database/workspaces"
 import { ORPCError } from "@orpc/server"
+import { DAY_MS } from "@underpin/utils"
 import { z } from "zod"
-import { enqueueSendEmail } from "../../jobs/send-email"
+import { enqueueSendEmail, MAX_SCHEDULE_DAYS } from "../../jobs/send-email"
 import { findRejectReason } from "../../lib/address-checks"
 import { hasUnsubscribePlaceholder } from "../../lib/unsubscribe-links"
 import { authedProcedure, workspaceMiddleware } from "../procedures"
-import { ADDRESS_REJECTED_ERRORS, getAddressRejectedError } from "../rejections"
+import {
+  ADDRESS_REJECTED_ERRORS,
+  getAddressRejectedError,
+  getNotFoundError,
+  getUnknownTopicError,
+} from "../rejections"
 import { mailbox, messageOutput, workspaceInput } from "../schemas"
 
 type SenderWorkspace = Pick<
@@ -60,9 +66,7 @@ async function getSender(workspace: SenderWorkspace, requested: string | undefin
  */
 async function getTopic(workspace: SenderWorkspace, key: string) {
   const topic = await findTopicByKey(workspace.id, key)
-  if (!topic) {
-    throw new ORPCError("BAD_REQUEST", { message: `The workspace has no topic "${key}".` })
-  }
+  if (!topic) throw getUnknownTopicError(key)
 
   if (workspace.publicDomain === null) {
     throw new ORPCError("BAD_REQUEST", {
@@ -125,6 +129,16 @@ const sendEmailInput = workspaceInput
       .describe(
         "A topic key. The email is skipped unless the contact is subscribed to the topic. An address without a contact gets the topic's default, and a contact when it is sent.",
       ),
+    scheduledAt: z.coerce
+      .date()
+      .refine(
+        date => date.getTime() <= Date.now() + MAX_SCHEDULE_DAYS * DAY_MS,
+        `Pick a \`scheduledAt\` at most ${MAX_SCHEDULE_DAYS} days ahead.`,
+      )
+      .optional()
+      .describe(
+        `When to send, as an ISO 8601 date-time at most ${MAX_SCHEDULE_DAYS} days ahead. A time that passed sends at once.`,
+      ),
   })
   .strict()
   .refine(input => input.html !== undefined || input.text !== undefined, {
@@ -145,13 +159,13 @@ export const emailsRouter = {
   send: sendProcedure
     .route({
       method: "POST",
-      path: "/workspaces/{workspace}/emails",
+      path: "/workspaces/{workspace}/emails/send",
       successStatus: 202,
       operationId: "sendEmail",
       summary: "Send a transactional email",
       description: [
         "Stores the email and queues its send, then answers with the message before SES sees it.",
-        "Read the outcome with `getEmail`.",
+        "Read the outcome by its id.",
         "The recipient's address is checked first: one no mail server accepts, a domain without",
         "a mail server, a disposable email domain (checked only until the workspace delivered",
         "to the address once), or an address or domain blocked for every",
@@ -163,8 +177,10 @@ export const emailsRouter = {
         "body names, is stored as `skipped` with its `skipReason` and never sent. An unknown",
         "topic answers 400. A send with a `topic` carries `List-Unsubscribe` headers for",
         "one-click unsubscribe, and each `{{unsubscribe_url}}` in its bodies becomes the link to",
-        "the recipient's unsubscribe page. It needs the workspace's public domain. Needs the",
-        "`send` scope.",
+        "the recipient's unsubscribe page. It needs the workspace's public domain.",
+        "A `scheduledAt` ahead holds the email `queued` until then, and the message carries",
+        "it. Every check above runs when the request arrives, and the suppression list, the",
+        "blocks and the topic are checked again at the send time. Needs the `send` scope.",
       ].join(" "),
     })
     .errors(ADDRESS_REJECTED_ERRORS)
@@ -197,6 +213,11 @@ export const emailsRouter = {
         dedupeKey: input.dedupeKey,
         topic,
         rejectReason,
+        // A time that passed sends at once, so only a time ahead counts as scheduled.
+        scheduledAt:
+          input.scheduledAt && input.scheduledAt.getTime() > Date.now()
+            ? input.scheduledAt
+            : undefined,
         enqueue: enqueueSendEmail,
       })
 
@@ -207,19 +228,18 @@ export const emailsRouter = {
   get: sendProcedure
     .route({
       method: "GET",
-      path: "/workspaces/{workspace}/emails/{id}",
+      path: "/workspaces/{workspace}/emails/{emailId}",
       operationId: "getEmail",
       summary: "Get a sent email",
       description:
         "Its status, and the reason when it `failed` or was `skipped`. Needs the `send` scope.",
     })
-    .meta({ readOnly: true })
-    .input(workspaceInput.extend({ id: z.string().min(1).describe("The message's id.") }))
+    .input(workspaceInput.extend({ emailId: z.string().min(1).describe("The message's id.") }))
     .use(workspaceMiddleware)
     .output(messageOutput)
     .handler(async ({ input, context }) => {
-      const message = await findMessage({ workspaceId: context.workspace.id, id: input.id })
-      if (!message) throw new ORPCError("NOT_FOUND", { message: `No email "${input.id}".` })
+      const message = await findMessage({ workspaceId: context.workspace.id, id: input.emailId })
+      if (!message) throw getNotFoundError("email", input.emailId)
 
       return message
     }),

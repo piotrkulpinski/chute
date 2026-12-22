@@ -6,7 +6,7 @@ import { overviewOutput, workspaceInput } from "../schemas"
 
 export const overviewRouter = {
   get: authedProcedure
-    .meta({ scope: "send", readOnly: true })
+    .meta({ scope: "send" })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/overview",

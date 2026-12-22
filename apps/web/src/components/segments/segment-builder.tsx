@@ -16,6 +16,7 @@ import {
 } from "@chute/core/segments"
 import { Button } from "@underpin/ui/button"
 import { DatePicker } from "@underpin/ui/date-picker"
+import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
 import { Input } from "@underpin/ui/input"
 import { NumberInput } from "@underpin/ui/number-input"
 import {
@@ -31,7 +32,6 @@ import {
 import { cn } from "@underpin/ui/variants"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { CONTACT_STATUSES, type ContactStatus, formatDay, getOperatorLabel } from "~/lib/contacts"
-import { DeleteIcon, PlusIcon } from "~/lib/icons"
 import {
   type ConditionSubject,
   DATE_FIELD_LABELS,
@@ -54,7 +54,6 @@ interface MenuSelectProps {
   value: string
   groups: MenuGroup[]
   onChange: (value: string) => void
-  /** What the menu shows before a value is picked. */
   placeholder?: string
   className?: string
 }
@@ -67,7 +66,6 @@ const STATUS_OPERATOR_ITEMS = { in: "is", notIn: "is not" }
 
 const BOOLEAN_ITEMS = { true: "Yes", false: "No" }
 
-/** A compact menu for one part of a condition row, named for a screen reader by `label`. */
 function MenuSelect({ label, value, groups, onChange, placeholder, className }: MenuSelectProps) {
   const labels = Object.assign({}, ...groups.map(group => group.items)) as Record<string, string>
 
@@ -106,7 +104,6 @@ interface StatusSelectProps {
   onChange: (values: ContactStatus[]) => void
 }
 
-/** The statuses a status condition names, several at once. */
 function StatusSelect({ values, onChange }: StatusSelectProps) {
   const labels = Object.fromEntries(
     Object.entries(CONTACT_STATUSES).map(([status, copy]) => [status, copy.label]),
@@ -140,7 +137,6 @@ interface ConditionValueProps {
   onChange: (condition: SegmentCondition) => void
 }
 
-/** The value part of a condition row, in the control its subject and operator take. */
 function ConditionValue({ condition, properties, onChange }: ConditionValueProps) {
   if (condition.field === "topic") return
 
@@ -153,10 +149,11 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
     )
   }
 
+  if (condition.operator === "exists" || condition.operator === "notExists") return
+  const value = condition.value === undefined ? "" : String(condition.value)
+
   if (condition.field === "property") {
-    if (condition.operator === "exists" || condition.operator === "notExists") return
     const property = properties.find(candidate => candidate.name === condition.property)
-    const value = condition.value === undefined ? "" : String(condition.value)
 
     if (property?.type === "enum" || property?.type === "boolean") {
       const items =
@@ -198,9 +195,6 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
     )
   }
 
-  if (condition.operator === "exists" || condition.operator === "notExists") return
-  const value = condition.value === undefined ? "" : String(condition.value)
-
   if (isDaysCondition(condition)) {
     return (
       <span className="flex items-center gap-2 text-ink-muted text-sm">
@@ -230,6 +224,32 @@ function ConditionValue({ condition, properties, onChange }: ConditionValueProps
   )
 }
 
+function getOperatorItems(
+  condition: SegmentCondition,
+  properties: readonly ContactProperty[],
+): Record<string, string> {
+  if (condition.field === "topic") return TOPIC_OPERATOR_ITEMS
+  if (condition.field === "status") return STATUS_OPERATOR_ITEMS
+
+  if (condition.field === "property") {
+    const type = properties.find(property => property.name === condition.property)?.type ?? "string"
+    return Object.fromEntries(
+      getContactPropertyOperators(type).map(operator => [
+        operator,
+        getOperatorLabel(operator, type),
+      ]),
+    )
+  }
+
+  const { field } = condition
+  return Object.fromEntries(
+    getSegmentDateOperators(field).map(operator => [
+      operator,
+      getDateOperatorLabel(field, operator),
+    ]),
+  )
+}
+
 interface ConditionRowProps {
   condition: SegmentCondition
   properties: readonly ContactProperty[]
@@ -239,7 +259,6 @@ interface ConditionRowProps {
   onRemove: () => void
 }
 
-/** One condition: what it filters by, how it compares, the value, and its remove button. */
 function ConditionRow({
   condition,
   properties,
@@ -278,28 +297,9 @@ function ConditionRow({
     })
   }
 
-  let operatorItems: Record<string, string>
-  if (condition.field === "topic") operatorItems = TOPIC_OPERATOR_ITEMS
-  else if (condition.field === "status") operatorItems = STATUS_OPERATOR_ITEMS
-  else if (condition.field === "property") {
-    const type = properties.find(property => property.name === condition.property)?.type ?? "string"
-    operatorItems = Object.fromEntries(
-      getContactPropertyOperators(type).map(operator => [
-        operator,
-        getOperatorLabel(operator, type),
-      ]),
-    )
-  } else {
-    const { field } = condition
-    operatorItems = Object.fromEntries(
-      getSegmentDateOperators(field).map(operator => [
-        operator,
-        getDateOperatorLabel(field, operator),
-      ]),
-    )
-  }
+  let operatorItems = getOperatorItems(condition, properties)
 
-  // An operator its property's type no longer takes still shows, so the row says what it held.
+  // Keep obsolete operators visible so people can see what the saved filter specified.
   if (!(condition.operator in operatorItems)) {
     operatorItems = { ...operatorItems, [condition.operator]: condition.operator }
   }
@@ -315,9 +315,13 @@ function ConditionRow({
     }
 
     const next = operator as SegmentDateOperator
-    const isSameKind = isRelativeDateOperator(next) === isRelativeDateOperator(condition.operator)
-    const value = isSameKind ? condition.value : isRelativeDateOperator(next) ? DEFAULT_DAYS : ""
-    onChange({ ...condition, operator: next, value })
+    const isRelative = isRelativeDateOperator(next)
+    if (isRelative === isRelativeDateOperator(condition.operator)) {
+      onChange({ ...condition, operator: next })
+      return
+    }
+
+    onChange({ ...condition, operator: next, value: isRelative ? DEFAULT_DAYS : "" })
   }
 
   return (
@@ -360,7 +364,6 @@ interface MatchLineProps {
   onChange: (match: SegmentMatch) => void
 }
 
-/** "Contacts that match all of these", with the word that decides it as a menu. */
 function MatchLine({ match, lead, onChange }: MatchLineProps) {
   return (
     <div className="flex items-center gap-2 text-sm">
@@ -377,7 +380,6 @@ function MatchLine({ match, lead, onChange }: MatchLineProps) {
   )
 }
 
-/** The issues the API found, keyed by the path of the item they belong to. */
 function groupIssues(issues: readonly SegmentIssue[]) {
   const byPath = new Map<string, string[]>()
   for (const issue of issues) {
@@ -387,12 +389,10 @@ function groupIssues(issues: readonly SegmentIssue[]) {
   return byPath
 }
 
-/** Every item but the one at `index`. */
 function removeAt<T>(items: readonly T[], index: number) {
   return items.filter((_, position) => position !== index)
 }
 
-/** The items with the one at `index` replaced. */
 function replaceAt<T>(items: readonly T[], index: number, item: T) {
   return items.map((current, position) => (position === index ? item : current))
 }
@@ -401,7 +401,6 @@ interface SegmentBuilderProps {
   value: SegmentFilter
   properties: readonly ContactProperty[]
   topics: readonly Topic[]
-  /** What the API refused in the tree, each at its path. */
   issues: readonly SegmentIssue[]
   onChange: (value: SegmentFilter) => void
 }
@@ -493,15 +492,17 @@ export function SegmentBuilder({
                     conditions: replaceAt(item.conditions, nestedIndex, next),
                   })
                 }
-                onRemove={() =>
+                onRemove={() => {
                   // A group without conditions matches nobody, so its last condition takes it along.
-                  item.conditions.length === 1
-                    ? onChange({ ...value, conditions: removeAt(value.conditions, index) })
-                    : updateGroup(index, {
-                        ...item,
-                        conditions: removeAt(item.conditions, nestedIndex),
-                      })
-                }
+                  if (item.conditions.length === 1) {
+                    onChange({ ...value, conditions: removeAt(value.conditions, index) })
+                    return
+                  }
+                  updateGroup(index, {
+                    ...item,
+                    conditions: removeAt(item.conditions, nestedIndex),
+                  })
+                }}
               />
             ))}
 

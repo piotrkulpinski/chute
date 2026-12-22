@@ -1,83 +1,58 @@
-import type { QueryClient } from "@tanstack/react-query"
-import { createDataTableSearch } from "@underpin/ui/data-table-search"
+import { keepPreviousData, type QueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
+import { getEnumValues, isOneOf } from "~/lib/enums"
 
-/** One suppressed address as the list shows it. */
 export type Suppression = AppOutputs["suppressions"]["list"]["data"][number]
 
 type SuppressionReason = Suppression["reason"]
 
-/** Each reason as the list and its filter name it. */
 export const SUPPRESSION_REASONS = {
   bounce: "Hard bounce",
   complaint: "Spam complaint",
   manual: "Added by hand",
 } as const satisfies Record<SuppressionReason, string>
 
-const REASON_VALUES = Object.keys(SUPPRESSION_REASONS) as [
-  SuppressionReason,
-  ...SuppressionReason[],
-]
+const REASON_VALUES = getEnumValues(SUPPRESSION_REASONS)
 
 export const REASON_OPTIONS = REASON_VALUES.map(value => ({
   value,
   label: SUPPRESSION_REASONS[value],
 }))
 
-function isReason(value: string): value is SuppressionReason {
-  return (REASON_VALUES as readonly string[]).includes(value)
-}
-
-/** The list's search params: the page and its size, the search, and the reason filter. */
-export const SUPPRESSIONS_TABLE = createDataTableSearch({
-  perPage: 50,
-  perPageOptions: [25, 50, 100],
+export const SUPPRESSIONS_TABLE = createPagedTableSearch({
   readFilters: ({ reason }: { reason?: SuppressionReason[] }) => ({ reason: reason ?? [] }),
   writeFilters: filters => {
-    const reasons = filters.reason?.filter(isReason) ?? []
+    const reasons = filters.reason?.filter(reason => isOneOf(REASON_VALUES, reason)) ?? []
     return { reason: reasons.length > 0 ? reasons : undefined }
   },
 })
 
-/** The route's search schema: the table's params and the reason filter, a stale value dropped. */
 export const suppressionsSearchSchema = SUPPRESSIONS_TABLE.schema.extend({
-  // One reason arrives as a plain value (`?reason=bounce`), several as an array.
-  reason: z
-    .union([z.array(z.enum(REASON_VALUES)), z.enum(REASON_VALUES).transform(reason => [reason])])
-    .optional()
-    .catch(undefined),
+  reason: getEnumListParam(REASON_VALUES),
 })
 
 type SuppressionsSearch = z.infer<typeof suppressionsSearchSchema>
 
-function getListSuppressionsInput(
-  workspace: string,
-  search: SuppressionsSearch,
-): AppInputs["suppressions"]["list"] {
+export function suppressionsQuery(workspace: string, search: SuppressionsSearch) {
   const state = SUPPRESSIONS_TABLE.read(search)
-
-  return {
+  const input: AppInputs["suppressions"]["list"] = {
     workspace,
-    page: state.page ?? 1,
-    perPage: state.perPage ?? 50,
+    ...getPageInput(state),
     query: state.search,
     reason: search.reason,
   }
-}
 
-/** The page of suppressions the list's URL names. */
-export function suppressionsQuery(workspace: string, search: SuppressionsSearch) {
   return orpc.suppressions.list.queryOptions({
-    input: getListSuppressionsInput(workspace, search),
+    input,
+    placeholderData: keepPreviousData,
+    select: ({ data, total }) => ({ items: data, total }),
   })
 }
 
-/**
- * A removal stales the list and the contacts, since it makes a bounced or complained contact
- * active again.
- */
+// Lifting a bounce can reactivate contacts. Lifting a complaint preserves their opt-out.
 export async function invalidateSuppressions(queryClient: QueryClient) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: orpc.suppressions.key() }),

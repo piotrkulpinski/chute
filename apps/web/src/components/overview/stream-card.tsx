@@ -1,8 +1,9 @@
 import { formatRate } from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
-import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
-import { StatStrip, StatStripItem } from "@underpin/ui/stat-strip"
+import { Card, CardHeader } from "@underpin/ui/card"
+import { StatStripItem } from "@underpin/ui/stat-strip"
 import { formatNumber } from "@underpin/utils"
+import { CardMetrics } from "~/components/card-metrics"
 import { MESSAGE_STREAMS } from "~/lib/messages"
 import {
   formatThresholds,
@@ -26,50 +27,57 @@ function LevelBadge({ level }: LevelBadgeProps) {
 }
 
 interface StreamCardProps {
-  stream: StreamOverview
+  stream: StreamOverview["stream"]
+  metrics: StreamOverview | undefined
 }
 
 /**
  * One stream over the period: what went out, what arrived, and the two rates AWS judges the
  * account by, each against its review and pause lines.
  */
-export function StreamCard({ stream }: StreamCardProps) {
-  const name = MESSAGE_STREAMS[stream.stream]
+export function StreamCard({ stream, metrics }: StreamCardProps) {
+  const name = MESSAGE_STREAMS[stream]
+  const hasSends = metrics && metrics.sends > 0
 
   return (
-    <Card>
+    <Card aria-busy={!metrics}>
       <CardHeader
         size="panel"
         title={name}
         description={
-          stream.stream === "transactional"
+          stream === "transactional"
             ? "Sign-in links, receipts and other mail an app sends one at a time."
             : "Newsletters and other mail sent to a list."
         }
-        className="px-5 pt-4"
       />
-      <CardPanel size="none" className="border-t-0 p-1">
-        <StatStrip variant="plain">
-          <StatStripItem label="Sends" value={formatNumber(stream.sends)} hint="Accepted by SES" />
-          <StatStripItem
-            label="Delivered"
-            value={stream.sends > 0 ? formatRate(stream.deliveryRate) : "–"}
-            hint={`${formatNumber(stream.deliveries)} reached the mail server`}
-          />
-          <StatStripItem
-            label={METRIC_LABELS.bounce}
-            value={stream.sends > 0 ? formatRate(stream.bounceRate) : "–"}
-            hint={formatThresholds("bounce")}
-            trend={stream.sends > 0 && <LevelBadge level={stream.bounceLevel} />}
-          />
-          <StatStripItem
-            label={METRIC_LABELS.complaint}
-            value={stream.sends > 0 ? formatRate(stream.complaintRate) : "–"}
-            hint={formatThresholds("complaint")}
-            trend={stream.sends > 0 && <LevelBadge level={stream.complaintLevel} />}
-          />
-        </StatStrip>
-      </CardPanel>
+      <CardMetrics>
+        <StatStripItem
+          loading={!metrics}
+          label="Sends"
+          value={metrics && formatNumber(metrics.sends)}
+          hint="Accepted by SES"
+        />
+        <StatStripItem
+          loading={!metrics}
+          label="Delivered"
+          value={hasSends ? formatRate(metrics.deliveryRate) : "–"}
+          hint={metrics && `${formatNumber(metrics.deliveries)} reached the mail server`}
+        />
+        <StatStripItem
+          loading={!metrics}
+          label={METRIC_LABELS.bounce}
+          value={hasSends ? formatRate(metrics.bounceRate) : "–"}
+          hint={formatThresholds("bounce")}
+          trend={hasSends && <LevelBadge level={metrics.bounceLevel} />}
+        />
+        <StatStripItem
+          loading={!metrics}
+          label={METRIC_LABELS.complaint}
+          value={hasSends ? formatRate(metrics.complaintRate) : "–"}
+          hint={formatThresholds("complaint")}
+          trend={hasSends && <LevelBadge level={metrics.complaintLevel} />}
+        />
+      </CardMetrics>
     </Card>
   )
 }

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import {
-  isFontFamily,
   formatWorkspaceSlug,
+  getWorkspaceBranding,
   isAccentColor,
+  isFontFamily,
   isHttpsUrl,
   isPublicDomain,
   isWorkspaceSlug,
@@ -51,16 +52,13 @@ describe("isWorkspaceSlug", () => {
 })
 
 describe("formatWorkspaceSlug", () => {
-  test("lowercases a name", () => {
-    expect(formatWorkspaceSlug("Acme")).toBe("acme")
-  })
-
-  test("joins words with hyphens and drops punctuation", () => {
-    expect(formatWorkspaceSlug("  Dev Suite, Inc.  ")).toBe("dev-suite-inc")
-  })
-
-  test("transliterates accented letters", () => {
-    expect(formatWorkspaceSlug("Café Zürich")).toBe("cafe-zuerich")
+  test.each([
+    ["Acme", "acme"],
+    ["  Dev Suite, Inc.  ", "dev-suite-inc"],
+    ["Café Zürich", "cafe-zuerich"],
+    ["!!!", ""],
+  ])("formats %p as %p", (name, slug) => {
+    expect(formatWorkspaceSlug(name)).toBe(slug)
   })
 
   test("cuts a long name to 48 characters without a trailing hyphen", () => {
@@ -68,10 +66,6 @@ describe("formatWorkspaceSlug", () => {
 
     expect(slug).toBe("a".repeat(47))
     expect(isWorkspaceSlug(slug)).toBe(true)
-  })
-
-  test("returns an empty string for a name without letters or digits", () => {
-    expect(formatWorkspaceSlug("!!!")).toBe("")
   })
 })
 
@@ -175,6 +169,27 @@ describe("isFontFamily", () => {
     expect(isFontFamily("Inter; color: red")).toBe(false)
     expect(isFontFamily("url(https://example.com/font)")).toBe(false)
     expect(isFontFamily("")).toBe(false)
+  })
+})
+
+describe("getWorkspaceBranding", () => {
+  test("keeps the name the branding sets", () => {
+    expect(
+      getWorkspaceBranding({
+        name: "Acme",
+        branding: { name: "Acme Weekly", accentColor: "#0f766e" },
+      }),
+    ).toEqual({ name: "Acme Weekly", accentColor: "#0f766e" })
+  })
+
+  test("falls back to the workspace's name", () => {
+    expect(
+      getWorkspaceBranding({ name: "Acme", branding: { logoUrl: "https://acme.test/logo.png" } }),
+    ).toEqual({
+      name: "Acme",
+      logoUrl: "https://acme.test/logo.png",
+    })
+    expect(getWorkspaceBranding({ name: "Acme", branding: null })).toEqual({ name: "Acme" })
   })
 })
 

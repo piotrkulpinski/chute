@@ -3,6 +3,7 @@ import { createApiKey, findApiKey, listApiKeys, revokeApiKey } from "@chute/data
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { adminProcedure, type Caller, workspaceMiddleware } from "../procedures"
+import { getNotFoundError } from "../rejections"
 import { apiKeyOutput, apiKeyScope, workspaceInput } from "../schemas"
 
 /**
@@ -26,13 +27,8 @@ function isRevocableBy(caller: Caller, scopes: readonly string[]) {
   return scopes.every(scope => isApiKeyScope(scope) && hasScope(caller.apiKey.scopes, scope))
 }
 
-function getMissingKeyError(id: string) {
-  return new ORPCError("NOT_FOUND", { message: `No API key "${id}".` })
-}
-
 export const apiKeysRouter = {
   list: adminProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}/api-keys",
@@ -85,25 +81,25 @@ export const apiKeysRouter = {
 
   // Off the MCP server: ending a credential is a change a person makes on purpose, through the
   // web app or a direct API call, never a side step of an agent's task.
-  revoke: adminProcedure
+  delete: adminProcedure
     .meta({ mcp: false })
     .route({
       method: "DELETE",
-      path: "/workspaces/{workspace}/api-keys/{id}",
-      operationId: "revokeApiKey",
+      path: "/workspaces/{workspace}/api-keys/{apiKeyId}",
+      operationId: "deleteApiKey",
       summary: "Revoke an API key",
       description: [
         "The key stays listed with its revocation time. Needs the `admin` scope.",
         "An API key may revoke only keys whose scopes it holds itself.",
       ].join(" "),
     })
-    .input(workspaceInput.extend({ id: z.string().min(1).describe("The key's id.") }))
+    .input(workspaceInput.extend({ apiKeyId: z.string().min(1).describe("The key's id.") }))
     .use(workspaceMiddleware)
     .output(apiKeyOutput)
     .handler(async ({ input, context }) => {
-      const reference = { workspaceId: context.workspace.id, id: input.id }
+      const reference = { workspaceId: context.workspace.id, id: input.apiKeyId }
       const target = await findApiKey(reference)
-      if (!target) throw getMissingKeyError(input.id)
+      if (!target) throw getNotFoundError("API key", input.apiKeyId)
 
       if (!isRevocableBy(context.caller, target.scopes)) {
         throw new ORPCError("FORBIDDEN", {
@@ -113,7 +109,7 @@ export const apiKeysRouter = {
 
       // The key can still go between the lookup and the write, when its workspace is deleted.
       const apiKey = await revokeApiKey(reference)
-      if (!apiKey) throw getMissingKeyError(input.id)
+      if (!apiKey) throw getNotFoundError("API key", input.apiKeyId)
 
       return apiKey
     }),

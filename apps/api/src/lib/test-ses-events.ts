@@ -1,19 +1,14 @@
 import { parseMailbox } from "@chute/core/email"
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import type { EventQueue, QueueMessage } from "./event-queue"
 
-/**
- * SES event payloads for tests, in the shapes Amazon SES documents for event publishing
- * ("Examples of event data that Amazon SES publishes to Amazon SNS"). Every address is a fake
- * one on `example.com`, and every account id and ARN is a placeholder.
- */
+// These fixtures follow the event formats Amazon SES publishes to SNS.
 
 interface MailOptions {
   sesMessageId: string
   /** Chute's message id, sent as the `message_id` tag. */
   messageId?: string
   to?: string
-  /** The sender's address. */
   from?: string
 }
 
@@ -62,12 +57,10 @@ function buildMail({ sesMessageId, messageId, to = RECIPIENT, from = SENDER }: M
   }
 }
 
-/** A `Send` event: SES accepted the email. */
 export function buildSendEvent(options: MailOptions) {
   return { eventType: "Send", mail: buildMail(options), send: {} }
 }
 
-/** A `Delivery` event: the receiving server accepted the email. */
 export function buildDeliveryEvent(options: MailOptions, timestamp = "2026-12-03T10:00:02.000Z") {
   return {
     eventType: "Delivery",
@@ -113,7 +106,6 @@ export function buildBounceEvent(
   }
 }
 
-/** A `Complaint` event: the recipient marked the email as spam. */
 export function buildComplaintEvent(options: MailOptions) {
   return {
     eventType: "Complaint",

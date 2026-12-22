@@ -1,40 +1,41 @@
-import { createDataTableSearch } from "@underpin/ui/data-table-search"
-import type { Tone } from "@underpin/ui/tone"
+import { keepPreviousData } from "@tanstack/react-query"
 import { DAY_MS } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppInputs, AppOutputs } from "~/lib/api-contract"
+import { createPagedTableSearch, getEnumListParam, getPageInput } from "~/lib/data-tables"
+import { getEnumValues, isOneOf } from "~/lib/enums"
+import type { ToneLabel } from "~/lib/tone"
 
-/** One message as the log lists it. */
 export type Message = AppOutputs["messages"]["list"]["data"][number]
 
-/** One message with its bodies and events, as its page shows it. */
 export type MessageDetail = AppOutputs["messages"]["get"]
 
 export type MessageStatus = Message["status"]
 
-export type MessageStream = Message["stream"]
+type MessageStream = Message["stream"]
 
 type MessageEvent = MessageDetail["events"][number]
 
-interface StatusCopy {
-  label: string
-  tone: Tone
-}
-
-/**
- * Each status as a badge shows it: a delivery green, a bounce, complaint or failure red, and a
- * skip amber, since it was the suppression list doing its job.
- */
-export const MESSAGE_STATUSES = {
+// Sending succeeds when SES accepts the message. Delivery is a separate event.
+const MESSAGE_STATUSES = {
   queued: { label: "Queued", tone: "neutral" },
-  sent: { label: "Sent", tone: "neutral" },
+  sent: { label: "Sent", tone: "success" },
   delivered: { label: "Delivered", tone: "success" },
   bounced: { label: "Bounced", tone: "danger" },
   complained: { label: "Complained", tone: "danger" },
   failed: { label: "Failed", tone: "danger" },
   skipped: { label: "Skipped", tone: "warning" },
-} as const satisfies Record<MessageStatus, StatusCopy>
+} as const satisfies Record<MessageStatus, ToneLabel>
+
+export function getMessageStatusLabel({
+  status,
+  scheduledAt,
+}: Pick<Message, "status" | "scheduledAt">): ToneLabel {
+  if (status === "queued" && scheduledAt !== null) return { label: "Scheduled", tone: "success" }
+
+  return MESSAGE_STATUSES[status]
+}
 
 export const MESSAGE_STREAMS = {
   transactional: "Transactional",
@@ -51,9 +52,9 @@ const SENT_PERIODS = {
 
 type SentPeriod = keyof typeof SENT_PERIODS
 
-const STATUS_VALUES = Object.keys(MESSAGE_STATUSES) as [MessageStatus, ...MessageStatus[]]
-const STREAM_VALUES = Object.keys(MESSAGE_STREAMS) as [MessageStream, ...MessageStream[]]
-const SENT_VALUES = Object.keys(SENT_PERIODS) as [SentPeriod, ...SentPeriod[]]
+const STATUS_VALUES = getEnumValues(MESSAGE_STATUSES)
+const STREAM_VALUES = getEnumValues(MESSAGE_STREAMS)
+const SENT_VALUES = getEnumValues(SENT_PERIODS)
 
 export const STATUS_OPTIONS = STATUS_VALUES.map(value => ({
   value,
@@ -76,17 +77,7 @@ interface MessageFilterSearch {
   sent?: SentPeriod
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: string): value is T {
-  return (values as readonly string[]).includes(value)
-}
-
-/**
- * The log's search params: the page and its size, the search, and the three filters, each in a
- * param of its own so a link to "bounced in the last 7 days" reads as such.
- */
-export const MESSAGES_TABLE = createDataTableSearch({
-  perPage: 50,
-  perPageOptions: [25, 50, 100],
+export const MESSAGES_TABLE = createPagedTableSearch({
   readFilters: ({ stream, status, sent }: MessageFilterSearch) => ({
     stream: stream ? [stream] : [],
     status: status ?? [],
@@ -105,63 +96,47 @@ export const MESSAGES_TABLE = createDataTableSearch({
   },
 })
 
-/** The route's search schema: the table's params and the filters, a stale value dropped. */
 export const messagesSearchSchema = MESSAGES_TABLE.schema.extend({
   stream: z.enum(STREAM_VALUES).optional().catch(undefined),
-  // One status arrives as a plain value (`?status=bounced`), several as an array.
-  status: z
-    .union([z.array(z.enum(STATUS_VALUES)), z.enum(STATUS_VALUES).transform(status => [status])])
-    .optional()
-    .catch(undefined),
+  status: getEnumListParam(STATUS_VALUES),
   sent: z.enum(SENT_VALUES).optional().catch(undefined),
 })
 
 type MessagesSearch = z.infer<typeof messagesSearchSchema>
 
-/** The list request for the log's URL. */
-function getListMessagesInput(
-  workspace: string,
-  search: MessagesSearch,
-  now: number,
-): AppInputs["messages"]["list"] {
+/** Keep `now` fixed across renders so the time window and query key stay stable. */
+export function messagesQuery(workspace: string, search: MessagesSearch, now: number) {
   const state = MESSAGES_TABLE.read(search)
-
-  return {
+  const input: AppInputs["messages"]["list"] = {
     workspace,
-    page: state.page ?? 1,
-    perPage: state.perPage ?? 50,
+    ...getPageInput(state),
     query: state.search,
     stream: search.stream,
     status: search.status,
     since: search.sent ? new Date(now - SENT_PERIODS[search.sent].ms) : undefined,
   }
+
+  return orpc.messages.list.queryOptions({
+    input,
+    placeholderData: keepPreviousData,
+    select: ({ data, total }) => ({ items: data, total }),
+  })
 }
 
-/**
- * The page of messages the log's URL names. `now` is fixed for the page's life, so the time
- * filter names one window and the query key holds still between renders.
- */
-export function messagesQuery(workspace: string, search: MessagesSearch, now: number) {
-  return orpc.messages.list.queryOptions({ input: getListMessagesInput(workspace, search, now) })
+export function messageQuery(workspace: string, messageId: string) {
+  return orpc.messages.get.queryOptions({ input: { workspace, messageId } })
 }
 
-/** One message with its bodies and events. */
-export function messageQuery(workspace: string, id: string) {
-  return orpc.messages.get.queryOptions({ input: { workspace, id } })
-}
-
-/** One line of a message's timeline. */
-export interface TimelineEntry {
+export interface TimelineEntry extends ToneLabel {
+  type: "queued" | "sent" | "skipped" | "failed" | MessageEvent["type"]
   id: string
-  label: string
-  tone: Tone
   /** SES's finer reason or the stored one, under the label. */
   detail?: string
   date: Date
 }
 
 // A transient bounce may still deliver later, so it reads as a warning, not a failure.
-function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date"> {
+function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date" | "type"> {
   const detail = event.subType ?? undefined
 
   if (event.type === "delivery") return { label: "Delivered", tone: "success", detail }
@@ -179,12 +154,13 @@ function getEventEntry(event: MessageEvent): Omit<TimelineEntry, "id" | "date"> 
  */
 export function getTimeline(message: MessageDetail): TimelineEntry[] {
   const entries: TimelineEntry[] = [
-    { id: "created", label: "Queued", tone: "neutral", date: message.createdAt },
+    { id: "created", type: "queued", ...MESSAGE_STATUSES.queued, date: message.createdAt },
   ]
 
   if (message.status === "skipped" || message.status === "failed") {
     entries.push({
       id: message.status,
+      type: message.status,
       ...MESSAGE_STATUSES[message.status],
       detail: message.statusReason ?? undefined,
       date: message.status === "skipped" ? message.createdAt : message.updatedAt,
@@ -193,11 +169,22 @@ export function getTimeline(message: MessageDetail): TimelineEntry[] {
   }
 
   if (message.sentAt) {
-    entries.push({ id: "sent", label: "Accepted by SES", tone: "neutral", date: message.sentAt })
+    entries.push({
+      id: "sent",
+      type: "sent",
+      label: "Accepted by SES",
+      tone: MESSAGE_STATUSES.sent.tone,
+      date: message.sentAt,
+    })
   }
 
   for (const event of message.events) {
-    entries.push({ id: event.id, ...getEventEntry(event), date: event.occurredAt })
+    entries.push({
+      id: event.id,
+      type: event.type,
+      ...getEventEntry(event),
+      date: event.occurredAt,
+    })
   }
 
   return entries

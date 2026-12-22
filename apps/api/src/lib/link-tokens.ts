@@ -19,30 +19,25 @@ import { fromUnix, toUnix } from "@underpin/utils"
  *   copy carried.
  */
 
-/** What a confirmation token names: one consent request, and when its link stops working. */
-export interface ConfirmTarget {
+interface ConfirmTarget {
   consentId: string
   expiresAt: Date
 }
 
-/** What an unsubscribe token names: the contact, and the topic its email was sent for. */
-export interface UnsubscribeTarget {
+interface UnsubscribeTarget {
   contactId: string
   topicId: string
 }
 
-/** What a preferences token names: the contact whose topics the page manages. */
-export interface PreferencesTarget {
+interface PreferencesTarget {
   contactId: string
 }
 
-/** What a web version token names: the broadcast whose copy the page shows. */
-export interface WebVersionTarget {
+interface WebVersionTarget {
   broadcastId: string
 }
 
-/** What a click token names: the copy a reader clicked in, and which of its links. */
-export interface ClickTarget {
+interface ClickTarget {
   messageId: string
   linkIndex: number
 }
@@ -123,7 +118,6 @@ export function createUnsubscribeToken(secret: string, { contactId, topicId }: U
   return signToken(secret, "unsubscribe", [contactId, topicId])
 }
 
-/** The target of an unsubscribe token this secret signed, or undefined for any other string. */
 export function verifyUnsubscribeToken(
   secret: string,
   token: string,
@@ -137,12 +131,10 @@ export function verifyUnsubscribeToken(
   return { contactId, topicId }
 }
 
-/** Signs the token of a preferences link. */
 export function createPreferencesToken(secret: string, { contactId }: PreferencesTarget) {
   return signToken(secret, "preferences", [contactId])
 }
 
-/** The target of a preferences token this secret signed, or undefined for any other string. */
 export function verifyPreferencesToken(
   secret: string,
   token: string,
@@ -156,12 +148,10 @@ export function verifyPreferencesToken(
   return { contactId }
 }
 
-/** Signs the token of a broadcast's web version link. */
 export function createWebVersionToken(secret: string, { broadcastId }: WebVersionTarget) {
   return signToken(secret, "web", [broadcastId])
 }
 
-/** The target of a web version token this secret signed, or undefined for any other string. */
 export function verifyWebVersionToken(secret: string, token: string): WebVersionTarget | undefined {
   const fields = readToken(secret, "web", token)
   if (fields?.length !== 1) return
@@ -172,12 +162,10 @@ export function verifyWebVersionToken(secret: string, token: string): WebVersion
   return { broadcastId }
 }
 
-/** Signs the token of a tracked link in a broadcast's copy. */
 export function createClickToken(secret: string, { messageId, linkIndex }: ClickTarget) {
   return signToken(secret, "click", [messageId, linkIndex])
 }
 
-/** The target of a click token this secret signed, or undefined for any other string. */
 export function verifyClickToken(secret: string, token: string): ClickTarget | undefined {
   const fields = readToken(secret, "click", token)
   if (fields?.length !== 2) return

@@ -1,17 +1,31 @@
-import { formatWorkspaceSlug, isWorkspaceSlug, WORKSPACE_SLUG_RULE } from "@chute/core/workspaces"
+import {
+  findWorkspaceSenderDomain,
+  formatWorkspaceSlug,
+  isWorkspaceSlug,
+  WORKSPACE_ICON_MAX_BYTES,
+  WORKSPACE_SLUG_RULE,
+} from "@chute/core/workspaces"
 import { isUniqueViolation } from "@chute/database/errors"
 import {
   createWorkspace,
-  findWorkspace,
   findWorkspaceByHost,
+  getWorkspaceIconStatus,
   listWorkspaces,
   updateWorkspace,
+  updateWorkspaceSenders,
 } from "@chute/database/workspaces"
 import { BROADCAST_LAYOUT_KEYS } from "@chute/layouts/broadcast-email"
 import { ORPCError } from "@orpc/server"
+import { findImageType } from "@underpin/favicon"
 import { z } from "zod"
 import { isPrivateHost } from "../../lib/public-host"
-import { authedProcedure, personProcedure, workspaceMiddleware } from "../procedures"
+import { fetchWorkspaceFavicon } from "../../lib/workspace-icon"
+import {
+  adminProcedure,
+  authedProcedure,
+  personProcedure,
+  workspaceMiddleware,
+} from "../procedures"
 import {
   confirmRedirectUrl,
   mailbox,
@@ -23,7 +37,19 @@ import {
   workspaceSlug,
 } from "../schemas"
 
-const workspaceName = z.string().trim().min(1).max(100)
+const WORKSPACE_NAME = z.string().trim().min(1).max(100)
+
+const WORKSPACE_WITH_ICON = workspaceOutput.extend({
+  hasIcon: z.boolean().describe("The workspace has an uploaded icon or a saved sender favicon."),
+})
+
+const ICON_TYPES = new Set(["image/png", "image/jpeg", "image/webp"])
+
+const WORKSPACE_ICON = z
+  .base64()
+  .max(4 * Math.ceil(WORKSPACE_ICON_MAX_BYTES / 3))
+  .transform(value => Uint8Array.fromBase64(value))
+  .refine(bytes => ICON_TYPES.has(findImageType(bytes) ?? ""), "Use a PNG, JPEG or WebP image.")
 
 const SLUG_TAKEN = "Another workspace has this slug."
 
@@ -73,7 +99,6 @@ async function findDomainConflict(workspaceId: string, input: DomainInput) {
 
 export const workspacesRouter = {
   list: authedProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces",
@@ -81,16 +106,15 @@ export const workspacesRouter = {
       summary: "List the workspaces the caller reaches",
       description: "A person reaches every workspace. An API key reaches its own.",
     })
-    .output(z.object({ data: z.array(workspaceOutput) }))
+    .output(z.object({ data: z.array(WORKSPACE_WITH_ICON) }))
     .handler(async ({ context }) => {
-      if (context.caller.kind === "person") return { data: await listWorkspaces() }
+      const { caller } = context
+      if (caller.kind === "person") return { data: await listWorkspaces() }
 
-      const workspace = await findWorkspace(context.caller.apiKey.workspaceId)
-      return { data: workspace ? [workspace] : [] }
+      return { data: await listWorkspaces({ onlyId: caller.apiKey.workspaceId }) }
     }),
 
   get: authedProcedure
-    .meta({ readOnly: true })
     .route({
       method: "GET",
       path: "/workspaces/{workspace}",
@@ -99,8 +123,11 @@ export const workspacesRouter = {
     })
     .input(workspaceInput)
     .use(workspaceMiddleware)
-    .output(workspaceOutput)
-    .handler(({ context }) => context.workspace),
+    .output(WORKSPACE_WITH_ICON.extend({ hasCustomIcon: z.boolean() }))
+    .handler(async ({ context }) => ({
+      ...context.workspace,
+      ...(await getWorkspaceIconStatus(context.workspace.id)),
+    })),
 
   create: personProcedure
     .route({
@@ -113,7 +140,7 @@ export const workspacesRouter = {
     })
     .input(
       z.object({
-        name: workspaceName,
+        name: WORKSPACE_NAME,
         slug: workspaceSlug.optional().describe("Derived from the name when left out."),
       }),
     )
@@ -139,13 +166,13 @@ export const workspacesRouter = {
   // Off the MCP server: a new slug breaks every app and URL that names the old one, and a new
   // public domain breaks every link in the emails already sent, so a person changes them on
   // purpose rather than an agent on the way to something else.
-  update: authedProcedure
-    .meta({ scope: "admin", mcp: false })
+  update: adminProcedure
+    .meta({ mcp: false })
     .route({
       method: "PATCH",
       path: "/workspaces/{workspace}",
       operationId: "updateWorkspace",
-      summary: "Change a workspace's name, slug, domains, redirect, branding or layout",
+      summary: "Change a workspace's name, slug, icon, domains, redirect, branding or layout",
       description: [
         "A field left out keeps its value. `branding` replaces the whole branding, and null",
         "clears it, as it does every domain and `confirmRedirectUrl`. A new public or",
@@ -155,12 +182,17 @@ export const workspacesRouter = {
     })
     .input(
       workspaceInput.extend({
-        name: workspaceName.optional(),
+        name: WORKSPACE_NAME.optional(),
         slug: workspaceSlug.optional(),
         publicDomain: publicDomain.nullable().optional(),
         marketingDomain: marketingDomain.nullable().optional(),
         confirmRedirectUrl: confirmRedirectUrl.nullable().optional(),
         branding: workspaceBranding.nullable().optional(),
+        icon: WORKSPACE_ICON.nullable()
+          .optional()
+          .describe(
+            `A base64-encoded PNG, JPEG or WebP up to ${WORKSPACE_ICON_MAX_BYTES / 1024} KiB. Null restores the sender’s favicon.`,
+          ),
         layoutKey: z
           .enum(BROADCAST_LAYOUT_KEYS)
           .nullable()
@@ -185,6 +217,7 @@ export const workspacesRouter = {
           marketingDomain: input.marketingDomain,
           confirmRedirectUrl: input.confirmRedirectUrl,
           branding: input.branding,
+          icon: input.icon,
           layoutKey: input.layoutKey,
         })
       } catch (error) {
@@ -235,12 +268,23 @@ export const workspacesRouter = {
     .use(workspaceMiddleware)
     .output(workspaceOutput)
     .handler(async ({ input, context }) => {
-      return await updateWorkspace({
-        id: context.workspace.id,
-        transactionalFrom: input.transactionalFrom,
-        transactionalReplyTo: input.transactionalReplyTo,
-        marketingFrom: input.marketingFrom,
-        marketingReplyTo: input.marketingReplyTo,
+      const { workspace } = context
+      const { workspace: _reference, ...senders } = input
+      const {
+        transactionalFrom = workspace.transactionalFrom,
+        marketingFrom = workspace.marketingFrom,
+      } = senders
+      const domain = findWorkspaceSenderDomain({ transactionalFrom, marketingFrom })
+      const saved = await updateWorkspaceSenders(workspace, {
+        ...senders,
+        favicon:
+          domain === findWorkspaceSenderDomain(workspace)
+            ? undefined
+            : await fetchWorkspaceFavicon(domain),
       })
+      if (!saved) {
+        throw new ORPCError("CONFLICT", { message: "The sender changed. Reload and try again." })
+      }
+      return saved
     }),
 }

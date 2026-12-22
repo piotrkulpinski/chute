@@ -7,28 +7,27 @@ import {
 import type { CONTACT_IMPORT_FIELDS } from "@chute/core/contacts"
 import { parseCsv } from "@chute/core/csv"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import {
-  Dialog,
   DialogBody,
   DialogClose,
-  DialogContent,
   DialogFooter,
   DialogHeader,
+  FormDialogBody,
 } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
 import { formatNumber, getErrorMessage } from "@underpin/utils"
 import { type ChangeEvent, useRef, useState } from "react"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { type ContactProperty, contactPropertiesQuery } from "~/lib/contact-properties"
 import { type ContactImportResult, invalidateContacts } from "~/lib/contacts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { UploadIcon } from "~/lib/icons"
 import type { Workspace } from "~/lib/workspaces"
 
-/** How many refused rows the result lists before it sums up the rest. */
 const SHOWN_REJECTIONS = 50
 
 const FIELD_LABELS: Record<(typeof CONTACT_IMPORT_FIELDS)[number], string> = {
@@ -37,14 +36,12 @@ const FIELD_LABELS: Record<(typeof CONTACT_IMPORT_FIELDS)[number], string> = {
   lastName: "Last name",
 }
 
-/** A file read for import: its text, and the columns its header names. */
 interface CsvFile {
   name: string
   text: string
   headers: string[]
 }
 
-/** The targets a column may map to: skip, a contact field, or a property. */
 function getTargetItems(properties: ContactProperty[]) {
   return {
     skip: "Skip this column",
@@ -55,12 +52,10 @@ function getTargetItems(properties: ContactProperty[]) {
   }
 }
 
-/** A column's label in the mapping form. A column with an empty header gets its number. */
 function formatColumnLabel(header: string, index: number) {
   return header === "" ? `Column ${index + 1}` : header
 }
 
-/** Reads a picked file, or says why it cannot be imported. */
 async function readCsvFile(file: File): Promise<CsvFile | { error: string }> {
   if (file.size > MAX_IMPORT_CSV_BYTES) {
     return {
@@ -91,7 +86,6 @@ interface MappingFormProps {
   onImported: (result: ContactImportResult) => void
 }
 
-/** The second step: what each column of the file maps to, then the import. */
 function MappingForm({ workspace, file, properties, onImported }: MappingFormProps) {
   const queryClient = useQueryClient()
   const targetItems = getTargetItems(properties)
@@ -139,7 +133,6 @@ interface ImportResultProps {
   result: ContactImportResult
 }
 
-/** The last step: how many contacts were added and updated, and each row that was refused. */
 function ImportResult({ result }: ImportResultProps) {
   const { created, updated, rejected } = result
   const hidden = rejected.length - SHOWN_REJECTIONS
@@ -153,29 +146,28 @@ function ImportResult({ result }: ImportResultProps) {
         />
 
         {rejected.length > 0 && (
-          <Callout tone="warning">
-            <CalloutText>
-              Fix these rows and import the file again. The other rows are saved.
-            </CalloutText>
-          </Callout>
-        )}
+          <>
+            <Callout
+              tone="warning"
+              message="Fix these rows and import the file again. The other rows are saved."
+            />
 
-        {rejected.length > 0 && (
-          <ul className="flex max-h-72 flex-col overflow-y-auto text-sm">
-            {rejected.slice(0, SHOWN_REJECTIONS).map(rejection => (
-              <li key={rejection.row} className="flex gap-3 border-t py-2 first:border-t-0">
-                <span className="w-14 shrink-0 text-ink-muted tabular-nums">
-                  Row {rejection.row}
-                </span>
-                <span className="min-w-0 break-words">{rejection.errors.join(" ")}</span>
-              </li>
-            ))}
-            {hidden > 0 && (
-              <li className="border-t py-2 text-ink-muted">
-                And {formatNumber(hidden)} more rows.
-              </li>
-            )}
-          </ul>
+            <ul className="flex max-h-72 flex-col overflow-y-auto text-sm">
+              {rejected.slice(0, SHOWN_REJECTIONS).map(rejection => (
+                <li key={rejection.row} className="flex gap-3 border-t py-2 first:border-t-0">
+                  <span className="w-14 shrink-0 text-ink-muted tabular-nums">
+                    Row {rejection.row}
+                  </span>
+                  <span className="min-w-0 break-words">{rejection.errors.join(" ")}</span>
+                </li>
+              ))}
+              {hidden > 0 && (
+                <li className="border-t py-2 text-ink-muted">
+                  And {formatNumber(hidden)} more rows.
+                </li>
+              )}
+            </ul>
+          </>
         )}
       </DialogBody>
 
@@ -190,7 +182,6 @@ interface FilePickerProps {
   onPick: (file: CsvFile) => void
 }
 
-/** The first step: pick a CSV file with a header row. */
 function FilePicker({ onPick }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string>()
@@ -223,11 +214,7 @@ function FilePicker({ onPick }: FilePickerProps) {
           onChange={event => void handleChange(event)}
         />
 
-        {error && (
-          <Callout tone="danger" live="assertive">
-            <CalloutText>{error}</CalloutText>
-          </Callout>
-        )}
+        {error && <Callout tone="danger" live="assertive" message={error} />}
       </DialogBody>
 
       <DialogFooter>
@@ -267,21 +254,17 @@ interface ImportContactsButtonProps {
   workspace: Workspace
 }
 
-/** The page header's Import button and the dialog it opens. */
 export function ImportContactsButton({ workspace }: ImportContactsButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button variant="secondary" prefix={<UploadIcon />} onClick={() => setOpen(true)}>
-        Import…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="lg">
-          <ImportContactsBody workspace={workspace} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton
+      size="lg"
+      trigger={
+        <Button variant="secondary" prefix={<UploadIcon />}>
+          Import…
+        </Button>
+      }
+    >
+      {() => <ImportContactsBody workspace={workspace} />}
+    </FormDialogButton>
   )
 }

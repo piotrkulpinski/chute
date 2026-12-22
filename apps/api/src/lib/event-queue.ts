@@ -4,7 +4,7 @@ import {
   SQSClient,
   type SQSClientConfig,
 } from "@aws-sdk/client-sqs"
-import type { Stream } from "@chute/database/generated/client/enums"
+import { type Stream, STREAMS } from "@chute/database/enums"
 import { env, findReaderKeyPair } from "../env"
 
 /** One message taken from a queue, until it is deleted or its visibility timeout runs out. */
@@ -21,13 +21,12 @@ export interface QueueMessage {
  * it with a fake and never reach AWS.
  */
 export interface EventQueue {
-  /** Names the queue in logs. */
   name: string
   /** The stream whose SES account publishes to the queue, which every event it holds records. */
   stream: Stream
   /** Waits up to the long-poll limit for messages. Rejects when `signal` aborts. */
   receive(signal: AbortSignal): Promise<QueueMessage[]>
-  /** Removes a handled message, so SQS never hands it out again. */
+  /** A failed delete can cause redelivery after the event has been stored. */
   delete(receiptHandle: string): Promise<void>
 }
 
@@ -45,17 +44,13 @@ const WAIT_TIME_SECONDS = 20
 // few database writes, far below it.
 const VISIBILITY_TIMEOUT_SECONDS = 60
 
-// The region in an SQS queue URL, such as `eu-central-1` in
-// `https://sqs.eu-central-1.amazonaws.com/123456789012/chute-events`.
 const REGION_PATTERN = /(?:^|\.)([a-z]{2}(?:-[a-z]+)+-\d+)\.(?:queue\.)?amazonaws\.com$/
 
-/** The AWS region a queue URL names, or undefined when it names none. */
 export function findQueueRegion(url: string) {
   const host = URL.parse(url)?.hostname ?? ""
   return REGION_PATTERN.exec(host)?.[1]
 }
 
-/** A queue on Amazon SQS, read with long polling. */
 function createSqsEventQueue({ stream, url, credentials }: SqsEventQueueOptions): EventQueue {
   const client = new SQSClient({ region: findQueueRegion(url), credentials })
 
@@ -102,10 +97,10 @@ export function getEventQueues(): EventQueue[] {
     marketing: env.MARKETING_SQS_QUEUE_URL,
   } satisfies Record<Stream, string | undefined>
 
-  return Object.entries(urls).flatMap(([name, url]) => {
+  return STREAMS.flatMap(stream => {
+    const url = urls[stream]
     if (url === undefined) return []
 
-    const stream = name as Stream
     return [createSqsEventQueue({ stream, url, credentials: findReaderKeyPair(env, stream) })]
   })
 }

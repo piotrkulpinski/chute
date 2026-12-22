@@ -1,8 +1,11 @@
+import { mergeContactProperties } from "@chute/core/contact-properties"
 import type { CopiedContact } from "@chute/core/contacts"
 import { normalizeEmail } from "@chute/core/email"
+import { lockContactByEmail } from "./contacts"
 import { isUniqueViolation } from "./errors"
-import { db } from "./index"
-import { writeSubscriptions } from "./topics"
+import { db, requireRow } from "./index"
+import { contacts, consents } from "./schema"
+import { getSubscriptionChanges, writeSubscriptions } from "./topics"
 
 /**
  * The writes of a copy of a list from another tool. A copy only tightens: it creates a contact
@@ -23,13 +26,7 @@ interface CreateCopiedContactOptions {
   contact: Omit<CopiedContact, "row" | "status"> & { status: "subscribed" | "unsubscribed" }
   /** The topics a subscribed address joins and an unsubscribed one opts out of. */
   topics: CopyTopic[]
-  /** The contact's `source`. */
   source: string
-}
-
-/** The opt-out rows for the copy's topics, which only ever tighten a contact's choices. */
-function getOptOuts(topics: CopyTopic[]) {
-  return topics.map(topic => ({ topicId: topic.id, status: "unsubscribed" as const }))
 }
 
 /**
@@ -49,48 +46,46 @@ export async function createCopiedContact({
   const email = normalizeEmail(input.email)
 
   try {
-    await db.$transaction(async transaction => {
-      const contact = await transaction.contact.create({
-        data: {
-          workspaceId,
-          email,
-          firstName: input.firstName ?? null,
-          lastName: input.lastName ?? null,
-          properties: Object.fromEntries(
-            Object.entries(input.properties).filter(entry => entry[1] !== null),
-          ),
-          source,
-          status: "active",
-        },
-        select: { id: true },
-      })
+    await db.transaction(async transaction => {
+      const contact = requireRow(
+        await transaction
+          .insert(contacts)
+          .values({
+            workspaceId,
+            email,
+            firstName: input.firstName ?? null,
+            lastName: input.lastName ?? null,
+            properties: mergeContactProperties({}, input.properties),
+            source,
+            status: "active",
+          })
+          .returning({ id: contacts.id }),
+      )
 
       if (input.status === "unsubscribed") {
         await writeSubscriptions(transaction, {
           workspaceId,
           contactId: contact.id,
-          changes: getOptOuts(topics),
+          changes: getSubscriptionChanges(topics, "unsubscribed"),
           source: "api",
         })
         return
       }
 
       const signedUpAt = input.subscribedAt ?? new Date()
-      await transaction.consent.create({
-        data: {
-          workspaceId,
-          contactId: contact.id,
-          email,
-          method: "import",
-          topicKeys: topics.map(topic => topic.key),
-          requestedAt: signedUpAt,
-          confirmedAt: signedUpAt,
-        },
+      await transaction.insert(consents).values({
+        workspaceId,
+        contactId: contact.id,
+        email,
+        method: "import",
+        topicKeys: topics.map(topic => topic.key),
+        requestedAt: signedUpAt,
+        confirmedAt: signedUpAt,
       })
       await writeSubscriptions(transaction, {
         workspaceId,
         contactId: contact.id,
-        changes: topics.map(topic => ({ topicId: topic.id, status: "subscribed" as const })),
+        changes: getSubscriptionChanges(topics, "subscribed"),
         source: "api",
       })
     })
@@ -109,16 +104,14 @@ export async function createCopiedContact({
  * its row as it is, so a repeat changes nothing. False when the address has no contact.
  */
 export async function optOutCopiedContact(workspaceId: string, email: string, topics: CopyTopic[]) {
-  return await db.$transaction(async transaction => {
-    const [contact] = await transaction.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "Contact"
-      WHERE "workspaceId" = ${workspaceId} AND "email" = ${normalizeEmail(email)} FOR UPDATE`
+  return await db.transaction(async transaction => {
+    const contact = await lockContactByEmail(transaction, workspaceId, normalizeEmail(email))
     if (!contact) return false
 
     await writeSubscriptions(transaction, {
       workspaceId,
       contactId: contact.id,
-      changes: getOptOuts(topics),
+      changes: getSubscriptionChanges(topics, "unsubscribed"),
       source: "api",
     })
     return true

@@ -12,16 +12,13 @@ import { isEmailAddress, normalizeEmail } from "./email"
 
 /** The limits of the contact writes, and how a CSV import maps its columns to contacts. */
 
-/** The most contacts one bulk upsert takes. */
 export const MAX_BULK_CONTACTS = 100
 
-/** The most contacts one search by addresses takes. */
 export const MAX_CONTACT_SEARCH_EMAILS = 100
 
 /** The most data rows one CSV import takes, the header aside. */
 export const MAX_IMPORT_ROWS = 10_000
 
-/** The largest CSV file one import reads. */
 export const MAX_IMPORT_CSV_BYTES = 5 * 1024 * 1024
 
 /**
@@ -32,10 +29,8 @@ export const MAX_IMPORT_BODY_BYTES = 2 * MAX_IMPORT_CSV_BYTES
 
 /** The most contacts one CSV export holds. A larger list is exported in parts, by filter. */
 export const MAX_EXPORT_CONTACTS = 50_000
-/** The longest first or last name. */
 export const CONTACT_NAME_MAX_LENGTH = 200
 
-/** The longest `source`, such as `newsletter-form`. */
 export const CONTACT_SOURCE_MAX_LENGTH = 100
 
 /** The contact fields a CSV column maps to besides the properties. */
@@ -47,7 +42,6 @@ export const CONTACT_IMPORT_FIELDS = ["email", "firstName", "lastName"] as const
  */
 export const CONTACT_COPY_FIELDS = [...CONTACT_IMPORT_FIELDS, "status", "subscribedAt"] as const
 
-/** A field a CSV column maps to, in an import or a copy. */
 type ImportField = (typeof CONTACT_COPY_FIELDS)[number]
 
 /**
@@ -68,10 +62,9 @@ const COPY_FIELD_HEADERS: Partial<Record<string, ImportField>> = {
 export const PROPERTY_TARGET_PREFIX = "properties."
 
 /** What a CSV column maps to: a contact field, `properties.<name>`, or `skip`. */
-export type ContactImportMapping = Record<string, string>
+type ContactImportMapping = Record<string, string>
 
-/** One row of an import, ready to upsert. */
-export interface ImportedContact {
+interface ImportedContact {
   /** The row's number in the file, the header being row 1. */
   row: number
   email: string
@@ -84,11 +77,24 @@ export interface ImportedContact {
   subscribedAt?: Date
 }
 
-/** A row the import refused, with every reason. */
-export interface ImportRejection {
+interface ImportRejection {
   row: number
   email?: string
   errors: string[]
+}
+
+export interface CopiedContact extends ImportedContact {
+  status: CopyStatus
+}
+
+interface ExportedContact {
+  email: string
+  firstName: string | null
+  lastName: string | null
+  status: string
+  source: string | null
+  properties: ContactProperties
+  createdAt: Date
 }
 
 /**
@@ -127,7 +133,6 @@ export function findDuplicateHeader(headers: readonly string[]) {
   return headers.find((header, index) => headers.indexOf(header) !== index)
 }
 
-/** Whether a mapping target names one of the fields, a known property or `skip`. */
 function isKnownTarget(
   target: string,
   definitions: readonly ContactPropertyDefinition[],
@@ -168,7 +173,6 @@ function findMappingIssue(
   return
 }
 
-/** One data row read through the mapping, or why it was refused. */
 function readRow(
   cells: readonly string[],
   row: number,
@@ -263,11 +267,6 @@ export function readContactImport(
   return { contacts, rejected }
 }
 
-/** One address of a copy, its rows merged. */
-export interface CopiedContact extends ImportedContact {
-  status: CopyStatus
-}
-
 /**
  * The rows of a copy, one per address, in the order each address first appears. A row without a
  * status counts as `subscribed`. When a list names an address twice, the strictest status wins
@@ -296,17 +295,6 @@ export function mergeCopiedContacts(contacts: readonly ImportedContact[]) {
   }
 
   return [...byEmail.values()]
-}
-
-/** The fields of a contact an export writes. */
-interface ExportedContact {
-  email: string
-  firstName: string | null
-  lastName: string | null
-  status: string
-  source: string | null
-  properties: ContactProperties
-  createdAt: Date
 }
 
 /**

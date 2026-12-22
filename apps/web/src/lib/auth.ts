@@ -6,24 +6,21 @@ import { createAuthClient } from "better-auth/react"
 import { z } from "zod"
 import { queryClient } from "~/lib/query-client"
 import { findSafeRedirect } from "~/lib/safe-redirect"
-import { toastFailure } from "~/lib/toast"
 
 /**
  * Sign-in for the web app: Better Auth sessions from an email and a password, then a code from an
  * authenticator app, on the app's own origin at `/api/auth`, so the session cookie is
  * first-party.
  */
-export const authClient = createAuthClient({ plugins: [twoFactorClient()] })
+const authClient = createAuthClient({ plugins: [twoFactorClient()] })
 
 export const { useSession } = authClient
 
-/** The sign-in form's values. */
 export const signInSchema = z.object({
   email: z.email("Enter an email address."),
   password: z.string().min(1, "Enter your password."),
 })
 
-/** How many digits an authenticator app's code has. */
 const TOTP_CODE_LENGTH = 6
 
 /**
@@ -34,7 +31,6 @@ export const BACKUP_CODE_GROUPS = [5, 5]
 
 export const BACKUP_CODE_LENGTH = 10
 
-/** A code from the authenticator app. */
 export const codeSchema = z.object({
   code: z.string().length(TOTP_CODE_LENGTH, `Enter all ${TOTP_CODE_LENGTH} digits.`),
 })
@@ -44,10 +40,8 @@ export const backupCodeSchema = z.object({
   code: z.string().length(BACKUP_CODE_LENGTH, `Enter all ${BACKUP_CODE_LENGTH} characters.`),
 })
 
-/** The password that confirms setting up two-factor sign-in. */
 export const passwordSchema = signInSchema.pick({ password: true })
 
-/** The account form's values. */
 export const signUpSchema = z.object({
   name: z.string().trim().min(1, "Enter your name."),
   email: z.email("Enter an email address."),
@@ -102,7 +96,14 @@ export function readSession() {
   })
 }
 
-/** What the password step of a sign-in led to: a session, or the code step. */
+/**
+ * Reloads the session into the store, so the guard sees a sign-in before the navigation that
+ * follows it. Better Auth refreshes the store on its own a moment later, too late for that.
+ */
+async function refreshSession() {
+  await sessionStore.get().refetch()
+}
+
 type PasswordSignIn = "signedIn" | "codeRequired"
 
 /**
@@ -110,10 +111,9 @@ type PasswordSignIn = "signedIn" | "codeRequired"
  * `twoFactorRedirect` with no session, and the code step finishes the sign-in. Better Auth
  * answers a failure as `{ error }`, so it is thrown here for `submit` to place.
  */
-export async function signInWithPassword(value: {
-  email: string
-  password: string
-}): Promise<PasswordSignIn> {
+export async function signInWithPassword(
+  value: z.infer<typeof signInSchema>,
+): Promise<PasswordSignIn> {
   const { data, error } = await authClient.signIn.email(value)
   if (error) throw new Error(error.message ?? "Couldn’t sign in. Try again.")
   if ("twoFactorRedirect" in data && data.twoFactorRedirect) return "codeRequired"
@@ -122,7 +122,18 @@ export async function signInWithPassword(value: {
   return "signedIn"
 }
 
-/** The code step of a sign-in, with a code from the app or, when `backup` is set, a backup code. */
+/**
+ * Creates the account, which signs it in, and loads the session the guard reads. The API
+ * refuses an address `AUTH_ALLOWED_EMAILS` leaves out.
+ */
+export async function signUp(value: z.output<typeof signUpSchema>) {
+  const { error } = await authClient.signUp.email(value)
+  if (error) throw new Error(error.message ?? "Couldn’t create the account. Try again.")
+
+  await refreshSession()
+  return true
+}
+
 export async function signInWithCode(code: string, { backup = false } = {}) {
   const { error } = backup
     ? await authClient.twoFactor.verifyBackupCode({ code: formatOtp(code, BACKUP_CODE_GROUPS) })
@@ -142,7 +153,7 @@ export async function startTwoFactorSetup(password: string) {
   if (error) throw new Error(error.message ?? "Couldn’t start the setup. Try again.")
   if (!("totpURI" in data) || !data.totpURI) throw new Error("Couldn’t start the setup. Try again.")
 
-  return { totpUri: data.totpURI, backupCodes: data.backupCodes ?? [] }
+  return { totpUri: data.totpURI, backupCodes: data.backupCodes }
 }
 
 /**
@@ -157,37 +168,22 @@ export async function finishTwoFactorSetup(code: string) {
   return true
 }
 
-/** Sends a signed-in reader from the sign-in or account page on to where they were headed. */
 export async function skipIfSignedIn(target: string | undefined) {
   const { data: session } = await readSession()
   if (session) throw redirect({ href: target ?? "/", replace: true })
 }
 
-/**
- * Reloads the session into the store, so the guard sees a sign-in before the navigation that
- * follows it. Better Auth refreshes the store on its own a moment later, too late for that.
- */
-export async function refreshSession() {
-  await sessionStore.get().refetch()
-}
-
-/**
- * Signs out and returns to the sign-in page. A failure shows in a toast and leaves the reader
- * where they are. The one handler behind every control that says "Sign out".
- */
+/** Reject on failure so the discard dialog keeps the editor open for another attempt. */
 export function useSignOut() {
   const navigate = useNavigate()
 
   return async function signOut() {
     const { error } = await authClient.signOut()
-    if (error) {
-      toastFailure(error.message ?? "Couldn’t sign out")
-      return
-    }
+    if (error) throw new Error(error.message ?? "Couldn’t sign out")
 
     await refreshSession()
     // Every cached answer belongs to the account that just left.
     queryClient.clear()
-    void navigate({ to: "/login", search: {} })
+    void navigate({ to: "/login", search: {}, ignoreBlocker: true })
   }
 }

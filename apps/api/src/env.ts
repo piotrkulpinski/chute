@@ -1,4 +1,4 @@
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
@@ -10,10 +10,8 @@ interface AlertChannels {
   ALERTS_TELEGRAM_CHAT_ID?: string
 }
 
-/** The prefix of a stream's variables, such as `MARKETING` in `MARKETING_SES_REGION`. */
 type StreamPrefix = Uppercase<Stream>
 
-/** The variables that name a stream's key pairs, its region and its event queue. */
 type StreamVariables = Partial<
   Record<
     | `${StreamPrefix}_AWS_ACCESS_KEY_ID`
@@ -26,7 +24,6 @@ type StreamVariables = Partial<
   >
 >
 
-/** A variable the env refuses, and why. */
 interface EnvIssue {
   name: string
   message: string
@@ -37,7 +34,6 @@ interface SesStage {
   TRANSACTIONAL_SES_REGION?: string
 }
 
-/** A comma-separated list of addresses or host names, lowercased, with empty entries dropped. */
 const LOWERCASE_LIST = z.string().transform(value =>
   value
     .split(",")
@@ -68,7 +64,6 @@ function getPrefix(stream: Stream) {
   return stream.toUpperCase() as StreamPrefix
 }
 
-/** Both halves of a key pair, or nothing when either is unset. */
 function findKeyPair(accessKeyId: string | undefined, secretAccessKey: string | undefined) {
   if (accessKeyId === undefined || secretAccessKey === undefined) return
   return { accessKeyId, secretAccessKey }
@@ -219,7 +214,6 @@ export function getMissingAlertSettings(values: AlertChannels) {
 
 export const env = createEnv({
   server: {
-    // The plain checkout's port. `devport run` sets a worktree's own.
     API_PORT: z.coerce.number().int().positive().default(6971),
     // The web app's origin, which proxies `/api` and `/rpc` here, so the session cookie is
     // first-party for the browser. `devport run` sets a worktree's own.
@@ -233,7 +227,7 @@ export const env = createEnv({
     // that is no workspace's public or marketing domain answers 404, except `/healthz`.
     // `/metrics` answers only on loopback and these hosts, never on the host of `BETTER_AUTH_URL`.
     PRIVATE_HOSTS: LOWERCASE_LIST.optional(),
-    // pg-boss opens its own pool on the database Prisma uses.
+    // pg-boss opens its own pool on the application database.
     DATABASE_URL: z.string(),
     // The transactional stream's SES account. Required outside development and the tests.
     // Without a region, sends go to the fake transport, which records them and reaches no AWS

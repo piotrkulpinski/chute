@@ -12,6 +12,7 @@ import {
   UNCONFIRMED_SEND_REASON,
 } from "@chute/database/broadcast-sends"
 import { findBroadcast, pauseBroadcast } from "@chute/database/broadcasts"
+import { redactQueryError } from "@chute/database/errors"
 import {
   markMessageFailed,
   markMessageSent,
@@ -27,7 +28,7 @@ import {
 } from "@underpin/email"
 import { MINUTE_MS } from "@underpin/utils"
 import { z } from "zod"
-import { type AlertSender, getAlertSenders, sendAlert } from "../lib/alerts"
+import { ALERT_SENDERS, type AlertSender, sendAlert } from "../lib/alerts"
 import { startBroadcast } from "../lib/broadcast-sending"
 import type { CopyLinks } from "../lib/click-links"
 import { STREAM_OFF_REASONS, STREAM_TRANSPORTS } from "../lib/email-transport"
@@ -62,7 +63,6 @@ import {
 
 type SendBroadcastInput = z.infer<typeof SEND_BROADCAST_INPUT>
 
-/** What one copy's attempt came to. */
 type CopyOutcome =
   /** Sent, failed for good, skipped, or left for a retry: the run goes on. */
   | { kind: "next" }
@@ -72,12 +72,11 @@ type CopyOutcome =
    */
   | { kind: "paused"; reason: string }
 
-export interface SendBroadcastOptions {
+interface SendBroadcastOptions {
   /** The marketing stream's transport. Null when the stream is off. */
   transport?: EmailTransport | null
   limiter?: RateLimiter
   senders?: AlertSender[]
-  /** The marketing account's rate and status. A test answers its own. */
   getAccountState?: () => Promise<MarketingAccountState>
   /** How long one run sends before it hands over to its successor. */
   runMs?: number
@@ -85,8 +84,7 @@ export interface SendBroadcastOptions {
   enqueueNext?: (input: SendBroadcastInput, startAfter?: Date) => Promise<unknown>
 }
 
-/** How a send run ended. */
-export type SendRunResult = "idle" | "sent" | "paused" | "continued"
+type SendRunResult = "idle" | "sent" | "paused" | "continued"
 
 const SEND_BROADCAST_INPUT = z.object({ workspaceId: z.string(), broadcastId: z.string() })
 
@@ -104,9 +102,6 @@ const CHUNK_SIZE = 100
 // A run that finds copies claimed by a run still waiting for SES looks again after this.
 const STALE_CHECK_DELAY_MS = MINUTE_MS
 
-const SENDERS = getAlertSenders()
-
-/** Whether SES refused the copy because it paused the account. */
 function isPausedResult(result: EmailSendResult) {
   return result.status !== "accepted" && PAUSED_PROVIDER_CODES.has(result.error.providerCode ?? "")
 }
@@ -144,7 +139,7 @@ async function sendCopy(transport: EmailTransport, email: EmailMessage): Promise
   try {
     return await sendWithTimeout(transport, email)
   } catch (error) {
-    console.error(`The send of ${String(email.tags?.message_id)} threw`, error)
+    console.error(`The send of ${String(email.tags?.message_id)} threw`, redactQueryError(error))
     return {
       status: "ambiguous",
       error: { code: "send-unconfirmed", message: "The transport failed before SES answered." },
@@ -233,7 +228,7 @@ async function pauseSend(
   try {
     await sendAlert(senders, text)
   } catch (error) {
-    console.error(`The pause alert of ${broadcastId} failed`, error)
+    console.error(`The pause alert of ${broadcastId} failed`, redactQueryError(error))
   }
 }
 
@@ -259,7 +254,7 @@ export async function runBroadcastSend(
   {
     transport = STREAM_TRANSPORTS.marketing ?? null,
     limiter = MARKETING_RATE_LIMITER,
-    senders = SENDERS,
+    senders = ALERT_SENDERS,
     getAccountState = getMarketingAccountState,
     runMs = RUN_MS,
     enqueueNext = enqueueSendBroadcast,
@@ -358,7 +353,7 @@ async function tickBroadcasts() {
     try {
       await startBroadcast(due.workspaceId, due.id)
     } catch (error) {
-      console.error(`Broadcast ${due.id} could not start`, error)
+      console.error(`Broadcast ${due.id} could not start`, redactQueryError(error))
     }
   }
 

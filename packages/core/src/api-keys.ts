@@ -31,7 +31,6 @@ const TOKEN_SECRET_LENGTH = 43
 
 const HUMAN_ONLY_SCOPES: readonly ApiKeyScope[] = ["broadcasts:approve"]
 
-/** Whether a string names a scope, for narrowing what the database or a request holds. */
 export function isApiKeyScope(value: string): value is ApiKeyScope {
   return API_KEY_SCOPES.some(scope => scope === value)
 }

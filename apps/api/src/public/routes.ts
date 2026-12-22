@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto"
 import { hasOptedOut } from "@chute/core/topics"
 import { listContactSubscriptions, unsubscribeFromEverything } from "@chute/database/topics"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import type { ContentfulStatusCode } from "hono/utils/http-status"
 import { renderWebVersion } from "../lib/broadcast-sending"
 import { followClickLink } from "../lib/click-links"
 import { checkConfirmLink, confirmSubscription } from "../lib/double-opt-in"
@@ -15,6 +17,7 @@ import {
 } from "../lib/preferences"
 import { getRequestHost } from "../lib/public-host"
 import {
+  CONFIRM_SCRIPT,
   type PageWorkspace,
   type PreferencesNotice,
   renderConfirmPage,
@@ -29,12 +32,11 @@ import {
  * workspace. The signed token in the path is the credential, so no cookie or session is read.
  *
  * A GET changes no subscription or consent, since mail scanners open every link: the
- * confirmation link opens a page whose button posts the confirmation. The click redirect is the
+ * confirmation link opens a page whose script posts the confirmation. The click redirect is the
  * one GET that writes, a click event and the contact's last click, so a scanner that follows a
  * tracked link counts as a click.
  */
 
-/** What a public route knows of the workspace whose domain the request came to. */
 export interface PublicWorkspace extends PageWorkspace {
   id: string
   confirmRedirectUrl: string | null
@@ -46,24 +48,36 @@ interface PublicEnv {
   Variables: {
     /** Another origin the page's form may reach, through the redirect that follows its post. */
     formActionOrigin?: string
+    /** The CSP source of the page's inline script. Without one, no script runs. */
+    scriptSource?: string
   }
 }
 
 type PublicContext = Context<PublicEnv>
 
+interface MessagePage {
+  status: ContentfulStatusCode
+  title: string
+  message: string
+}
+
 /** The largest form body a public route reads. A form of 100 topics is a few kilobytes. */
 const MAX_PUBLIC_BODY_BYTES = 64 * 1024
 
+const CONFIRM_SCRIPT_SOURCE = `'sha256-${createHash("sha256").update(CONFIRM_SCRIPT).digest("base64")}'`
+
 /**
- * The page's own CSS is inline and the logo may come from any HTTPS host. Nothing else loads,
- * and a form may post only to this host, plus `formActionOrigin` when a route names one: a
- * browser checks `form-action` on each redirect that follows a form post too.
+ * The page's own CSS is inline and the logo may come from any HTTPS host. Nothing else loads
+ * but the inline script `scriptSource` names, and a form may post only to this host, plus
+ * `formActionOrigin` when a route names one: a browser checks `form-action` on each redirect that
+ * follows a form post too.
  */
-function getContentSecurityPolicy(formActionOrigin: string | undefined) {
+function getContentSecurityPolicy(formActionOrigin: string | undefined, scriptSource = "'none'") {
   const formAction = formActionOrigin ? `'self' ${formActionOrigin}` : "'self'"
 
   return [
     "default-src 'none'",
+    `script-src ${scriptSource}`,
     "style-src 'unsafe-inline'",
     "img-src https:",
     `form-action ${formAction}`,
@@ -98,7 +112,19 @@ const CONFIRM_PAGES = {
     title: "We can’t email this address",
     message: "Email to this address bounced or was marked as spam, so nothing was confirmed.",
   },
-} as const
+} as const satisfies Record<string, MessagePage>
+
+const CROSS_SITE_PAGE: MessagePage = {
+  status: 403,
+  title: "This form came from another site",
+  message: "Open the link in your email and try again.",
+}
+
+const NOT_FOUND_PAGE: MessagePage = {
+  status: 404,
+  title: "Page not found",
+  message: "This address only serves the links in the emails you get.",
+}
 
 const NOTICE_PARAM = "notice"
 
@@ -131,25 +157,10 @@ function isCrossSitePost(context: PublicContext) {
   return new URL(origin).hostname !== getRequestHost(context.req.url)
 }
 
-function renderNotFound(context: PublicContext) {
+function renderMessage(context: PublicContext, { status, title, message }: MessagePage) {
   return context.html(
-    renderMessagePage({
-      workspace: context.env.workspace,
-      title: CONFIRM_PAGES.invalid.title,
-      message: CONFIRM_PAGES.invalid.message,
-    }),
-    404,
-  )
-}
-
-function renderCrossSite(context: PublicContext) {
-  return context.html(
-    renderMessagePage({
-      workspace: context.env.workspace,
-      title: "This form came from another site",
-      message: "Open the link in your email and try again.",
-    }),
-    403,
+    renderMessagePage({ workspace: context.env.workspace, title, message }),
+    status,
   )
 }
 
@@ -164,8 +175,7 @@ function renderConfirmResult(context: PublicContext, result: keyof typeof CONFIR
     return context.redirect(workspace.confirmRedirectUrl, 303)
   }
 
-  const page = CONFIRM_PAGES[result]
-  return context.html(renderMessagePage({ workspace, ...page }), page.status)
+  return renderMessage(context, CONFIRM_PAGES[result])
 }
 
 async function renderPreferences(
@@ -204,7 +214,7 @@ publicApp.use(async (context, next) => {
 
   context.header(
     "Content-Security-Policy",
-    getContentSecurityPolicy(context.get("formActionOrigin")),
+    getContentSecurityPolicy(context.get("formActionOrigin"), context.get("scriptSource")),
   )
   // The token in the URL is a credential, so it never leaves in a `Referer`.
   context.header("Referrer-Policy", "same-origin")
@@ -218,13 +228,14 @@ publicApp.post(
   bodyLimit({ maxSize: MAX_PUBLIC_BODY_BYTES, onError: context => context.body(null, 413) }),
 )
 
-// A link that can no longer be confirmed shows its outcome page instead of the button.
+// A link that can no longer be confirmed shows its outcome page instead of the form.
 publicApp.get("/confirm/:token", async context => {
   const { workspace } = context.env
   const token = context.req.param("token")
   const check = await checkConfirmLink({ workspaceId: workspace.id, token })
 
   if (check.result === "pending") {
+    context.set("scriptSource", CONFIRM_SCRIPT_SOURCE)
     // The post redirects to the thank-you URL, which the page's CSP must then allow.
     if (workspace.confirmRedirectUrl !== null) {
       context.set("formActionOrigin", new URL(workspace.confirmRedirectUrl).origin)
@@ -239,7 +250,7 @@ publicApp.get("/confirm/:token", async context => {
 })
 
 publicApp.post("/confirm/:token", async context => {
-  if (isCrossSitePost(context)) return renderCrossSite(context)
+  if (isCrossSitePost(context)) return renderMessage(context, CROSS_SITE_PAGE)
 
   const { workspace } = context.env
   const { result } = await confirmSubscription({
@@ -252,7 +263,7 @@ publicApp.post("/confirm/:token", async context => {
 
 publicApp.get("/unsubscribe/:token", async context => {
   const link = await findUnsubscribeLink(context.env.workspace.id, context.req.param("token"))
-  if (!link) return renderNotFound(context)
+  if (!link) return renderMessage(context, CONFIRM_PAGES.invalid)
 
   return await renderPreferences(context, link.contact, link.preferencesToken, link.topicId)
 })
@@ -268,18 +279,18 @@ publicApp.post("/unsubscribe/:token", async context => {
 publicApp.get("/preferences/:token", async context => {
   const token = context.req.param("token")
   const contact = await findPreferencesLink(context.env.workspace.id, token)
-  if (!contact) return renderNotFound(context)
+  if (!contact) return renderMessage(context, CONFIRM_PAGES.invalid)
 
   return await renderPreferences(context, contact, token)
 })
 
 publicApp.post("/preferences/:token", async context => {
   const { workspace } = context.env
-  if (isCrossSitePost(context)) return renderCrossSite(context)
+  if (isCrossSitePost(context)) return renderMessage(context, CROSS_SITE_PAGE)
 
   const token = context.req.param("token")
   const contact = await findPreferencesLink(workspace.id, token)
-  if (!contact) return renderNotFound(context)
+  if (!contact) return renderMessage(context, CONFIRM_PAGES.invalid)
 
   const form = await context.req.parseBody({ all: true })
   let notice: PreferencesNotice = "unsubscribed_all"
@@ -303,7 +314,7 @@ publicApp.post("/preferences/:token", async context => {
 // A broadcast's web version: the copy as its readers got it, without anyone's unsubscribe link.
 publicApp.get("/view/:token", async context => {
   const html = await renderWebVersion(context.env.workspace, context.req.param("token"))
-  if (html === undefined) return renderNotFound(context)
+  if (html === undefined) return renderMessage(context, CONFIRM_PAGES.invalid)
 
   return context.html(html)
 })
@@ -314,23 +325,13 @@ publicApp.get("/click/:token", async context => {
   const { workspace } = context.env
   const isRecorded = context.req.method !== "HEAD"
   const url = await followClickLink(workspace.id, context.req.param("token"), isRecorded)
-  if (url === undefined) return renderNotFound(context)
+  if (url === undefined) return renderMessage(context, CONFIRM_PAGES.invalid)
 
   return context.redirect(url, 302)
 })
 
-publicApp.all("*", context =>
-  context.html(
-    renderMessagePage({
-      workspace: context.env.workspace,
-      title: "Page not found",
-      message: "This address only serves the links in the emails you get.",
-    }),
-    404,
-  ),
-)
+publicApp.all("*", context => renderMessage(context, NOT_FOUND_PAGE))
 
-/** Answers a request that came to a workspace's public domain. */
 export async function servePublicRequest(request: Request, workspace: PublicWorkspace) {
   return await publicApp.fetch(request, { workspace })
 }

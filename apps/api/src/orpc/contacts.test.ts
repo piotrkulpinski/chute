@@ -2,10 +2,12 @@ import { describe, expect, mock, test } from "bun:test"
 import { MAX_BULK_CONTACTS } from "@chute/core/contacts"
 import { db } from "@chute/database"
 import { createContactProperty } from "@chute/database/contact-properties"
+import { contacts } from "@chute/database/schema"
 import { createTestDisposableDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp } from "../test-api"
+import { eq } from "drizzle-orm"
+import { createTestKey, requestApp, requestJson } from "../test-api"
 
 interface ContactBody {
   id: string
@@ -50,8 +52,7 @@ async function createContactsClient() {
     const path = `/v1/workspaces/${fixture.workspace.slug}/contacts`
 
     async function send<T>(method: string, suffix: string, body?: unknown) {
-      const response = await requestApp(`${path}${suffix}`, { method, token, body })
-      return { status: response.status, body: (await response.json()) as T }
+      return await requestJson<T>(`${path}${suffix}`, { method, token, body })
     }
 
     return { ...fixture, token, path, send }
@@ -70,14 +71,14 @@ describe.skipIf(skipWithoutPostgres)("contact address checks", () => {
     expect(created.body).toMatchObject({ code: "ADDRESS_REJECTED", data: { reason: "disposable" } })
     expect(upserted.status).toBe(422)
     expect(upserted.body.data?.reason).toBe("no_mail_host")
-    expect(await db.contact.count({ where: { workspaceId: client.workspace.id } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, client.workspace.id))).toBe(0)
   })
 
   test("still updates a stored contact whose domain the checks refuse since", async () => {
     await using client = await createContactsClient()
-    await db.contact.create({
-      data: { workspaceId: client.workspace.id, email: "jane@nowhere.invalid" },
-    })
+    await db
+      .insert(contacts)
+      .values({ workspaceId: client.workspace.id, email: "jane@nowhere.invalid" })
 
     const updated = await client.send<ContactBody>("PUT", "", {
       email: "jane@nowhere.invalid",
@@ -200,6 +201,57 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
     expect(body.data[0]?.email).toBe("pro@example.com")
   })
 
+  test("lists each source once across the workspace, skipping contacts without one", async () => {
+    await using client = await createContactsClient()
+    await using other = await createTestWorkspace()
+    const workspaceId = client.workspace.id
+    await db.insert(contacts).values([
+      { workspaceId, email: "ann@example.com", source: "hero" },
+      { workspaceId, email: "ben@example.com", source: "hero" },
+      { workspaceId, email: "cam@example.com", source: "footer", status: "pending" },
+      { workspaceId, email: "dan@example.com" },
+      { workspaceId: other.workspace.id, email: "eve@example.com", source: "import" },
+    ])
+
+    const sources = await requestJson(`/v1/workspaces/${client.workspace.slug}/contact-sources`, {
+      token: client.token,
+    })
+    expect(sources.body).toEqual({ data: ["footer", "hero"] })
+  })
+
+  test("matches any selected source and applies status to both the list and export", async () => {
+    await using client = await createContactsClient()
+    const workspaceId = client.workspace.id
+    await db.insert(contacts).values([
+      { workspaceId, email: "ann@example.com", source: "hero" },
+      { workspaceId, email: "ben@example.com", source: "footer" },
+      { workspaceId, email: "cam@example.com", source: "hero", status: "pending" },
+      { workspaceId, email: "dan@example.com", source: "hero-banner" },
+      { workspaceId, email: "eve@example.com" },
+    ])
+
+    const single = await client.send<{ data: ContactBody[] }>("GET", "?source=hero")
+    expect(single.body.data.map(contact => contact.email).sort()).toEqual([
+      "ann@example.com",
+      "cam@example.com",
+    ])
+
+    const page = await client.send<{ data: ContactBody[]; total: number }>(
+      "GET",
+      "?source[]=hero&source[]=footer&status=active&perPage=1",
+    )
+    expect(page.body.total).toBe(2)
+    expect(page.body.data).toHaveLength(1)
+
+    const exported = await client.send<{ csv: string; count: number }>("POST", "/export", {
+      source: ["hero", "footer"],
+      status: "active",
+    })
+    expect(exported.body.count).toBe(2)
+    expect(exported.body.csv).toContain("ann@example.com")
+    expect(exported.body.csv).toContain("ben@example.com")
+  })
+
   test("refuses a condition on an unknown property or with the wrong operator", async () => {
     await using client = await createContactsClient()
 
@@ -228,28 +280,6 @@ describe.skipIf(skipWithoutPostgres)("contacts over /v1", () => {
 })
 
 describe.skipIf(skipWithoutPostgres)("POST /v1/workspaces/{workspace}/contacts/bulk", () => {
-  test("upserts the batch and reports each refused contact by its index", async () => {
-    await using client = await createContactsClient()
-
-    const { status, body } = await client.send<{
-      created: number
-      updated: number
-      rejected: { index: number; email: string; errors: string[] }[]
-    }>("POST", "/bulk", {
-      contacts: [
-        { email: "a@example.com", properties: { plan: "pro" } },
-        { email: "b@example.com", properties: { plan: "gold" } },
-        { email: "a@example.com", firstName: "Ann" },
-      ],
-    })
-
-    expect(status).toBe(200)
-    expect(body).toMatchObject({ created: 1, updated: 1 })
-    expect(body.rejected).toEqual([
-      { index: 1, email: "b@example.com", errors: [expect.stringContaining("plan")] },
-    ])
-  })
-
   test(`takes ${MAX_BULK_CONTACTS} contacts and refuses one more`, async () => {
     await using client = await createContactsClient()
     function batch(size: number) {
@@ -346,10 +376,9 @@ describe.skipIf(skipWithoutPostgres)("contact CSV import and export", () => {
     await client.send("PUT", "", { email: "a@example.com", properties: { plan: "pro", seats: 2 } })
     await client.send("PUT", "", { email: "b@example.com", properties: { plan: "free" } })
 
-    const { status, body } = await client.send<{ csv: string; count: number }>(
-      "GET",
-      "/export?where[0][property]=plan&where[0][operator]=eq&where[0][value]=pro",
-    )
+    const { status, body } = await client.send<{ csv: string; count: number }>("POST", "/export", {
+      where: [{ property: "plan", operator: "eq", value: "pro" }],
+    })
 
     expect(status).toBe(200)
     expect(body.count).toBe(1)

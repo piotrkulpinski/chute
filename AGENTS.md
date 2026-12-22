@@ -11,8 +11,8 @@ Chute is a self-hosted email platform for the maintainer's apps. It sends transa
 - **Nobody merges but the maintainer.**
 - **No production access**: no deploys, no AWS calls, no DNS or Cloudflare changes, no Dokploy writes, no production databases. SES is faked in tests and in local dev.
 - **No secret on disk.** Local env files hold only local Postgres URLs and generated dev values.
-- **Copy the patterns of the `highseat/highseat` monorepo**, where the `@underpin/*` packages live (its `AGENTS.md` files, `packages/database`, `apps/api`, `apps/web`, the tooling). Leave out what only that product needs: ClickHouse, Stripe, the tracker, the marketing site, OpenTelemetry exporters.
-- **A generic component `@underpin/ui` lacks** is built in `apps/web/src/components/upstream/`, with a comment naming its target in the library, and proposed as a draft PR to `highseat/highseat` touching only `packages/ui`. Never wait on that PR.
+- **Copy the patterns of the `highseat/highseat` monorepo** (its `AGENTS.md` files, `packages/database`, `apps/api`, `apps/web`, the tooling). Leave out what only that product needs: ClickHouse, Stripe, the tracker, the marketing site, OpenTelemetry exporters.
+- **A generic component `@underpin/ui` lacks** goes into `packages/ui` of `underpinhq/underpin` as its own PR. Chute installs `@underpin/ui` from npm and takes the component with a version bump after the release. To try it before then, link the build as Underpin's `AGENTS.md` describes.
 - **Shipped text** (README, docs, UI copy, commit messages, PR bodies) follows the `writing-style` skill. No em dashes anywhere, code comments included.
 
 ## Project structure
@@ -26,18 +26,18 @@ apps/
   web/ *        Vite and React SPA, the web app
 packages/
   core/         Domain logic every surface shares
-  database/ *   Prisma client, schema models, migrations
+  database/ *   Drizzle queries, schema, migrations
   layouts/      React Email layout per workspace
   tsconfig/     The TypeScript base every workspace extends, from `@underpin/config`
 ```
 
 ## Tech stack
 
-Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 17 with Prisma 7 and `@prisma/adapter-pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
+Turborepo and Bun workspaces (never npm). Hono, oRPC, Better Auth, pg-boss. React 19, TanStack Router (file-based), Query and Table. PostgreSQL 18.7 with Drizzle ORM and `pg`. Oxlint and Oxfmt, TypeScript 7. Bun runs the API in dev and in production.
 
 ## Commands
 
-`bun run check-types`, `bun run lint`, `bun run format`, `bun test`, `bun run lint:checks` (the `underpin-checks` in `underpin.config.ts`), `bun run lint:knip` (unused files, exports and dependencies). Database: `db:generate` (runs on install), `db:migrate` (create and apply a migration in dev), `db:deploy` (apply committed migrations), `db:seed` (a local workspace, an API key with its token printed once, and the demo account), `db:seed:demo` (recreates the demo account `demo@example.com` with password `demo1234` and prints a current two-factor code), `db:seed:messages` (90 days of made-up mail for the overview and the messages log), `db:studio`.
+`bun run check-types`, `bun run lint`, `bun run format`, `bun test`, `bun run lint:checks` (the `underpin-checks` in `underpin.config.ts`), `bun run lint:knip` (unused files, exports and dependencies). Database: `db:generate` (write a migration from schema changes), `db:migrate` (create and apply a migration in dev), `db:deploy` (apply committed migrations), `db:seed` (a local workspace, an API key with its token printed once, and the demo account), `db:seed:demo` (recreates the demo account `demo@example.com` with password `demo1234` and prints a current two-factor code), `db:seed:messages` (90 days of made-up mail for the overview and the messages log), `db:studio`.
 
 ## Running the app
 
@@ -49,7 +49,7 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 ### Docker Compose
 
-`docker-compose.yml` runs Postgres 17 at `localhost:6970` (user, password and database `chute`). It pins `name: chute` and the container name, so every worktree shares one stack and one volume, and a migration you apply is visible to every other agent. Never run `docker compose down -v`: it deletes everyone's data. A taken port usually means the stack is already running. Copy `.env.example` to `.env` for local values. Local settings belong in that root `.env`, which the apps read themselves: Turborepo passes a variable exported in the shell to the dev servers only when `turbo.json` lists it under `passThroughEnv`.
+`docker-compose.yml` runs Postgres 18.7 at `localhost:6970` (user, password and database `chute`). It pins `name: chute` and the container name, so every worktree shares one stack and one volume, and a migration you apply is visible to every other agent. Never run `docker compose down -v`: it deletes everyone's data. A taken port usually means the stack is already running. Copy `.env.example` to `.env` for local values. Local settings belong in that root `.env`, which the apps read themselves: Turborepo passes a variable exported in the shell to the dev servers only when `turbo.json` lists it under `passThroughEnv`.
 
 ### Production image
 
@@ -57,27 +57,13 @@ The plain checkout runs on fixed ports: **API 6971, web app 6973**. Where `devpo
 
 ## Code style
 
-Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. The rules below are what a tool cannot see. When a file you touch breaks one, fix the file rather than matching it.
+Oxfmt (`oxfmt.config.ts`) owns formatting and import order, and Oxlint (`oxlint.config.ts`) owns what a tool can check. Everything else follows the `formatting` skill, with the additions below. When a file you touch breaks a rule, fix the file rather than matching it.
 
-- **Declarations**: `function` for anything with a name, an arrow only as an inline callback. Named exports only. The sole `export default`s are the tool configs (Vite, Prisma, Oxlint, Oxfmt, Knip, `underpin-checks`).
-- **Types**: `interface` for an object shape, `type` for unions, intersections and mapped types. `T[]`, never `Array<T>`. No `any`: take `unknown` and narrow. Props are an `interface` named `<Component>Props` right above the component.
-- **Names**: full words (`error`, `response`, `context`, `options`, `index`), never `err`, `res`, `ctx`. A module-level constant is `SCREAMING_SNAKE`. A function is `camelCase` with a verb: `get*` always returns a value, `find*` may return nothing, `is*` and `has*` return a boolean, `format*` returns a string, `parse*` turns a string into a value.
-- **Defaults**: `??`, not `||`, unless an empty string or zero must fall back too. Then write a one-line comment saying so above the disable.
-- **Returns**: early returns for guards. A function typed `| undefined` ends in a bare `return`. A fire-and-forget promise is `void promise`.
-- **Strings**: template literals, never `+`.
-- **File order**: imports, types, constants and helpers, exported functions. A helper sits above its first caller. A module doc comment goes after the imports.
-- **`process.env`**: only in an `env.ts` (per package, `@t3-oss/env-core` and Zod).
+- **Names**: a module-level constant is `SCREAMING_SNAKE`, `format*` returns a string, and props are an `interface` named `<Component>Props`.
+- **Defaults**: `||` stays where an empty string or zero must fall back too, with a one-line comment saying so above the lint disable.
+- **File order**: a helper sits above its first caller. A module doc comment goes after the imports.
+- **`process.env`**: only in a package's `env.ts`, built with `@t3-oss/env-core` and Zod.
 - **Tests**: beside their source as `<module>.test.ts`, run by `bun test`. A Postgres suite passes `skipWithoutPostgres` from `@chute/database/test-postgres`, which skips locally without a database and fails in CI.
-
-### Comments
-
-A comment must make sense a year from now to someone who never saw the change. It says what the code does and why, never how it got there.
-
-- Full sentences, capitalised, ending in a period, placed above the subject. Trailing comments only on object properties, array entries and type members.
-- No provenance: no issue IDs, PR numbers, dates or agent markers.
-- No narrative: nothing about a prior state ("for now", "used to", "no longer", "not yet"). State the current behaviour and its reason.
-- No commented-out code.
-- A comment that restates the code is noise. Keep one that carries a non-obvious reason, an outside constraint or a trap.
 
 ## Verification checklist
 
@@ -97,8 +83,7 @@ Run these before calling any work done. CI runs the same set, with a Postgres se
 - Packages use relative imports. The `~` alias (`./src/`) exists only in `apps/web`.
 - **A rule two surfaces need lives in `@chute/core`**, one subpath per file, no root export. It imports no workspace package and no server code (`node:*`, `bun`), so the web app can read it. `oxlint.config.ts` enforces this.
 - **The product's name is written once**, in `packages/core/src/product.ts`.
-- A generic helper belongs upstream in `@underpin/utils`. Check it before writing one.
 
 ## Naming
 
-**The tenant is a `Workspace`, and it has no other name.** One per sending app. `Workspace` in Postgres, `workspaceId` in TypeScript, "workspace" in the UI. Never `organization`, `org`, `team` or `project`. Every table has a `workspaceId` but `users` and the account-level ones: `Block`, `DisposableDomain`, `MailHostCheck`, and a `Suppression` or `SuppressionRemoval` row for a hard bounce, which covers every workspace.
+**The tenant is a `Workspace`, and it has no other name.** One per sending app. `workspaces` in Postgres, `workspaceId` in TypeScript, "workspace" in the UI. Never `organization`, `org`, `team` or `project`. Every table has a `workspaceId` but `users` and the account-level ones: `Block`, `DisposableDomain`, `MailHostCheck`, and a `Suppression` or `SuppressionRemoval` row for a hard bounce, which covers every workspace.

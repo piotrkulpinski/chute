@@ -1,8 +1,9 @@
 import { isValueOperator } from "@chute/core/contact-properties"
 import type { DataTableToolbarContext } from "@underpin/ui/data-table"
-import { SearchInput } from "@underpin/ui/search-input"
 import { TableFacetFilter, TableFilterChip, TableToolbar } from "@underpin/ui/table-toolbar"
+import { uniq } from "@underpin/utils"
 import { PropertyFilterButton } from "~/components/contacts/property-filter-dialog"
+import { TableSearch } from "~/components/table-search"
 import type { ContactProperty } from "~/lib/contact-properties"
 import {
   type ContactCondition,
@@ -13,10 +14,6 @@ import {
   STATUS_OPTIONS,
 } from "~/lib/contacts"
 
-// How long the typing in the search pauses before it reaches the URL and runs the list.
-const SEARCH_DEBOUNCE_MS = 250
-
-/** A condition's value as its chip shows it. */
 function formatConditionValue(condition: ContactCondition, property: ContactProperty | undefined) {
   const { value } = condition
   if (value === undefined) return ""
@@ -28,41 +25,56 @@ function formatConditionValue(condition: ContactCondition, property: ContactProp
 
 interface ContactsToolbarProps extends Pick<DataTableToolbarContext, "state" | "setState"> {
   properties: ContactProperty[]
+  sources: string[]
 }
 
-/**
- * The table's search, its status filter, and the property conditions: each one a chip that
- * removes it, then the button that adds another.
- */
-export function ContactsToolbar({ state, setState, properties }: ContactsToolbarProps) {
+export function ContactsToolbar({ state, setState, properties, sources }: ContactsToolbarProps) {
   const filters = state.filters ?? {}
-  const statusCount = (filters.status?.length ?? 0) > 0 ? 1 : 0
+  const statuses = filters.status ?? []
+  const selectedSources = filters.source ?? []
+  // A saved link can name a source whose last contact was deleted. Keep it removable.
+  const sourceOptions = uniq([...sources, ...selectedSources]).map(value => ({
+    value,
+    label: value,
+  }))
+  const facetCount = [statuses, selectedSources].filter(values => values.length > 0).length
   const conditions = parseConditions(filters.where)
 
+  function setFilter(field: "status" | "source" | "where", value: string[]) {
+    setState({ filters: { ...filters, [field]: value } })
+  }
+
   function setConditions(next: ContactCondition[]) {
-    setState({ filters: { ...filters, where: next.map(formatCondition) } })
+    setFilter("where", next.map(formatCondition))
   }
 
   return (
     <TableToolbar
       search={
-        <SearchInput
-          value={state.search ?? ""}
+        <TableSearch
+          state={state}
+          setState={setState}
           placeholder="Address or name"
-          aria-label="Search contacts"
-          debounce={SEARCH_DEBOUNCE_MS}
-          onValueChange={value => setState({ search: value })}
+          label="Search contacts"
         />
       }
-      activeFilters={statusCount + conditions.length}
+      activeFilters={facetCount + conditions.length}
       onClearFilters={() => setState({ filters: {} })}
     >
       <TableFacetFilter
         label="Status"
         options={STATUS_OPTIONS}
-        value={filters.status ?? []}
-        onValueChange={value => setState({ filters: { ...filters, status: value } })}
+        value={statuses}
+        onValueChange={value => setFilter("status", value)}
       />
+      {sourceOptions.length > 0 && (
+        <TableFacetFilter
+          label="Source"
+          options={sourceOptions}
+          value={selectedSources}
+          onValueChange={value => setFilter("source", value)}
+        />
+      )}
 
       {conditions.map((condition, index) => {
         const property = properties.find(candidate => candidate.name === condition.property)

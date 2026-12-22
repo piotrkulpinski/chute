@@ -2,18 +2,15 @@ import { fileURLToPath } from "node:url"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { OpenAPIGenerator } from "@orpc/openapi"
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4"
+import { tagOperations } from "@underpin/mcp/orpc"
 import { appRouter } from "./router"
 
-/** The path the OpenAPI handler serves the router under. */
 export const OPENAPI_PREFIX = "/v1"
 
 /** The committed copy of the API's contract, so a change to it shows in a pull request's diff. */
 export const OPENAPI_SNAPSHOT_PATH = fileURLToPath(new URL("../../openapi.json", import.meta.url))
 
-/** Reads a Zod schema as JSON Schema: for the document, and for the MCP tools' inputs. */
-export const SCHEMA_CONVERTER = new ZodToJsonSchemaConverter()
-
-const generator = new OpenAPIGenerator({ schemaConverters: [SCHEMA_CONVERTER] })
+const generator = new OpenAPIGenerator({ schemaConverters: [new ZodToJsonSchemaConverter()] })
 
 const DESCRIPTION = [
   `The ${PRODUCT_NAME} API. Every call sends an API key as \`Authorization: Bearer <key>\`.`,
@@ -25,7 +22,7 @@ const DESCRIPTION = [
  * same on every deployment and every machine.
  */
 export async function getOpenApiSpec() {
-  return await generator.generate(appRouter, {
+  const spec = await generator.generate(appRouter, {
     info: { title: `${PRODUCT_NAME} API`, version: "1.0.0", description: DESCRIPTION },
     servers: [{ url: OPENAPI_PREFIX }],
     security: [{ apiKey: [] }],
@@ -35,9 +32,10 @@ export async function getOpenApiSpec() {
       },
     },
   })
+  // MCP groups operations into tools by their router namespace (the tag) and leaf (`x-action`).
+  return tagOperations(spec, appRouter)
 }
 
-/** The OpenAPI document as the snapshot file holds it. */
 export async function formatOpenApiSnapshot() {
   return `${JSON.stringify(await getOpenApiSpec(), null, 2)}\n`
 }

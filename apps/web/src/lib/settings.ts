@@ -1,10 +1,10 @@
 import type { IconComponent } from "@underpin/ui/icon"
-import { ContactsIcon, KeyIcon, SendingIcon, SettingsIcon, TopicsIcon } from "~/lib/icons"
+import { KeyIcon, SettingsIcon } from "@underpin/ui/icons"
+import { ContactsIcon, SendingIcon, TopicsIcon } from "~/lib/icons"
 
-export interface SettingsSection {
+interface SettingsSection {
   id: string
   label: string
-  /** The page's one-line description, under its title. */
   description: string
   icon: IconComponent
 }
@@ -50,10 +50,8 @@ export const WORKSPACE_SETTINGS_SECTIONS = [
 export type WorkspaceSettingsSection = (typeof WORKSPACE_SETTINGS_SECTIONS)[number]
 export type WorkspaceSettingsSectionId = WorkspaceSettingsSection["id"]
 
-/** The section a workspace's bare URL and its bare settings URL open. */
 export const DEFAULT_WORKSPACE_SETTINGS_SECTION: WorkspaceSettingsSectionId = "general"
 
-/** The section with this id, or undefined for an id that names none. */
 export function findWorkspaceSettingsSection(id: string) {
   return WORKSPACE_SETTINGS_SECTIONS.find(section => section.id === id)
 }

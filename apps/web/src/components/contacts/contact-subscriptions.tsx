@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Card, CardHeader } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { DisabledReason } from "@underpin/ui/disabled-reason"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { ErrorState } from "@underpin/ui/error-state"
@@ -8,11 +8,13 @@ import { RelativeTime } from "@underpin/ui/relative-time"
 import { Skeleton } from "@underpin/ui/skeleton"
 import { Switch } from "@underpin/ui/switch"
 import { toast } from "sonner"
+import { SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
 import type { Contact } from "~/lib/contacts"
 import { TopicsIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import { type Subscription, subscriptionsQuery } from "~/lib/topics"
+import type { Workspace } from "~/lib/workspaces"
 
 const SOURCE_LABELS = {
   api: "by an app",
@@ -23,7 +25,6 @@ const SOURCE_LABELS = {
   preferences: "on the preferences page",
 } as const satisfies Record<NonNullable<Subscription["source"]>, string>
 
-// Why the switch cannot turn a topic on, by the contact's status. Only the contact can lift it.
 const OPTED_OUT_REASONS: Partial<Record<Contact["status"], string>> = {
   complained: "This contact reported an email as spam. Only the contact can subscribe again.",
   unsubscribed: "This contact unsubscribed from everything. Only the contact can subscribe again.",
@@ -33,7 +34,6 @@ interface SubscriptionDetailProps {
   subscription: Subscription
 }
 
-/** The line under a topic: its default, or who changed the choice and when. */
 function SubscriptionDetail({ subscription }: SubscriptionDetailProps) {
   const { topic, source, changedAt } = subscription
   if (!source || !changedAt) {
@@ -42,17 +42,16 @@ function SubscriptionDetail({ subscription }: SubscriptionDetailProps) {
 
   return (
     <>
-      Changed {SOURCE_LABELS[source]} <RelativeTime date={changedAt} />
+      Changed {SOURCE_LABELS[source]} <RelativeTime date={changedAt} agoStyle="narrow" />
     </>
   )
 }
 
 interface ContactSubscriptionsProps {
-  workspace: { id: string; slug: string }
+  workspace: Pick<Workspace, "id" | "slug">
   contact: Contact
 }
 
-/** The contact's choice for every topic, each with a switch that changes it. */
 export function ContactSubscriptions({ workspace, contact }: ContactSubscriptionsProps) {
   const queryClient = useQueryClient()
   const subscriptions = useQuery(subscriptionsQuery(workspace.id, contact.id))
@@ -79,73 +78,68 @@ export function ContactSubscriptions({ workspace, contact }: ContactSubscription
   }
 
   return (
-    <Card>
-      <CardHeader
-        size="panel"
-        title="Subscriptions"
-        description="Whether a send that names the topic reaches this contact."
-        className="px-5 pt-4"
-      />
+    <Card aria-busy={subscriptions.isLoading}>
+      <CardHeader size="panel" title="Subscriptions" />
 
-      <div className="px-5 pt-2 pb-4" aria-busy={subscriptions.isLoading ? true : undefined}>
-        {subscriptions.isLoading && <Skeleton className="h-16 w-full" />}
-        {subscriptions.error && !subscriptions.data && (
-          <ErrorState onRetry={() => subscriptions.refetch()} />
-        )}
-        {subscriptions.data?.length === 0 && (
-          <EmptyState
-            size="sm"
-            icon={<TopicsIcon />}
-            title="No topics yet"
-            description={
-              <>
-                Add topics in{" "}
-                <Link
-                  to="/$workspace/settings/$section"
-                  params={{ workspace: workspace.slug, section: "topics" }}
-                  className="underline"
-                >
-                  Settings
-                </Link>{" "}
-                to let contacts choose what they get.
-              </>
-            }
-          />
-        )}
+      {subscriptions.isLoading && (
+        <CardPanel>
+          <Skeleton className="h-16 w-full" />
+        </CardPanel>
+      )}
+      {subscriptions.error && !subscriptions.data && (
+        <ErrorState className="border-t" onRetry={() => subscriptions.refetch()} />
+      )}
+      {subscriptions.data?.length === 0 && (
+        <EmptyState
+          className="border-t"
+          size="sm"
+          icon={<TopicsIcon />}
+          title="No topics yet"
+          description={
+            <>
+              Add topics in{" "}
+              <Link
+                to="/$workspace/settings/$section"
+                params={{ workspace: workspace.slug, section: "topics" }}
+                className="underline"
+              >
+                Settings
+              </Link>{" "}
+              to let contacts choose what they get.
+            </>
+          }
+        />
+      )}
 
-        {subscriptions.data && subscriptions.data.length > 0 && (
-          <ul className="flex flex-col">
-            {subscriptions.data.map(subscription => {
-              const reason = subscription.isSubscribed ? undefined : optedOutReason
+      {subscriptions.data && subscriptions.data.length > 0 && (
+        <CardPanel render={<ul />} className="divide-y py-0">
+          {subscriptions.data.map(subscription => {
+            const reason = subscription.isSubscribed ? undefined : optedOutReason
 
-              return (
-                <li
-                  key={subscription.topic.id}
-                  className="flex items-center justify-between gap-4 border-t py-3 first:border-t-0"
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate font-medium text-sm">{subscription.topic.name}</span>
-                    <span className="truncate text-ink-muted text-xs">
-                      <SubscriptionDetail subscription={subscription} />
-                    </span>
-                  </div>
-                  <DisabledReason reason={reason}>
-                    <Switch
-                      aria-label={`Subscribed to ${subscription.topic.name}`}
-                      checked={subscription.isSubscribed}
-                      disabled={update.isPending}
-                      onCheckedChange={checked => {
-                        if (reason) return
-                        setSubscribed(subscription, checked)
-                      }}
-                    />
-                  </DisabledReason>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+            return (
+              <li key={subscription.topic.id}>
+                <SettingsListRow
+                  name={subscription.topic.name}
+                  detail={<SubscriptionDetail subscription={subscription} />}
+                  actions={
+                    <DisabledReason reason={reason}>
+                      <Switch
+                        aria-label={`Subscribed to ${subscription.topic.name}`}
+                        checked={subscription.isSubscribed}
+                        disabled={update.isPending}
+                        onCheckedChange={checked => {
+                          if (reason) return
+                          setSubscribed(subscription, checked)
+                        }}
+                      />
+                    </DisabledReason>
+                  }
+                />
+              </li>
+            )
+          })}
+        </CardPanel>
+      )}
     </Card>
   )
 }

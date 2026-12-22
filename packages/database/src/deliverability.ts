@@ -1,26 +1,27 @@
 import type { DeliverabilityCounts } from "@chute/core/deliverability"
-import { isUniqueViolation } from "./errors"
-import { Prisma } from "./generated/client/client"
-import type { RateMetric, SesEnforcementStatus, Stream } from "./generated/client/enums"
-import { db } from "./index"
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from "drizzle-orm"
+import type { EventType, RateMetric, Stream } from "./enums"
+import { db, requireRow } from "./index"
+import { events, messages, rateAlerts, sesAccountSnapshots, workspaces } from "./schema"
 
 /**
  * The figures the overview and the rate alerts read: each message SES accepted, counted with the
  * events it collected. A message belongs to the day it was created, in UTC, so a bounce that
  * arrives the next morning still counts against the send that caused it.
  */
-
-interface CountsRow {
-  workspaceId: string
-  workspaceName: string
-  stream: Stream
-  /** The UTC day, as `YYYY-MM-DD`. */
-  day: string
-  sends: number
-  deliveries: number
-  hardBounces: number
-  complaints: number
-}
 
 interface CountsWindow {
   since: Date
@@ -39,16 +40,10 @@ export interface WorkspaceStreamCounts extends DeliverabilityCounts {
   stream: Stream
 }
 
-export interface SesAccountSnapshotInput {
-  stream: Stream
-  region: string
-  sendingEnabled: boolean
-  productionAccessEnabled: boolean
-  enforcementStatus: SesEnforcementStatus
-  max24HourSend: number
-  maxSendRate: number
-  sentLast24Hours: number
-}
+export type SesAccountSnapshotInput = Omit<
+  typeof sesAccountSnapshots.$inferSelect,
+  "id" | "checkedAt"
+>
 
 interface RateAlertKey {
   workspaceId: string
@@ -57,106 +52,118 @@ interface RateAlertKey {
 }
 
 // The statuses of a message SES accepted. `queued`, `failed` and `skipped` never reached it.
-const SENT_STATUSES = Prisma.sql`('sent', 'delivered', 'bounced', 'complained')`
+export const SENT_FILTER = inArray(messages.status, ["sent", "delivered", "bounced", "complained"])
 
-/** One row per workspace, stream and UTC day, with the counts of that day's sends. */
-async function queryCounts({ since, until }: CountsWindow, workspaceId?: string) {
-  const workspaceFilter =
-    workspaceId === undefined ? Prisma.empty : Prisma.sql`AND m."workspaceId" = ${workspaceId}`
-
-  return await db.$queryRaw<CountsRow[]>`
-    SELECT
-      m."workspaceId",
-      w."name" AS "workspaceName",
-      m."stream",
-      to_char(m."createdAt", 'YYYY-MM-DD') AS "day",
-      count(*)::int AS "sends",
-      count(*) FILTER (WHERE EXISTS (
-        SELECT 1 FROM "Event" e WHERE e."messageId" = m."id" AND e."type" = 'delivery'
-      ))::int AS "deliveries",
-      count(*) FILTER (WHERE EXISTS (
-        SELECT 1 FROM "Event" e
-        WHERE e."messageId" = m."id" AND e."type" = 'bounce' AND e."bounceType" = 'permanent'
-      ))::int AS "hardBounces",
-      count(*) FILTER (WHERE EXISTS (
-        SELECT 1 FROM "Event" e WHERE e."messageId" = m."id" AND e."type" = 'complaint'
-      ))::int AS "complaints"
-    FROM "Message" m
-    JOIN "Workspace" w ON w."id" = m."workspaceId"
-    WHERE m."createdAt" >= ${since}
-      AND m."createdAt" < ${until}
-      AND m."status"::text IN ${SENT_STATUSES}
-      ${workspaceFilter}
-    GROUP BY 1, 2, 3, 4
-    ORDER BY 4, 3
-  `
+/** Counts messages rather than events. Several clicks or deliveries of one copy count once. */
+export function countMatchingMessages(filter: SQL) {
+  return sql`count(*) filter (where ${filter})`.mapWith(Number)
 }
 
-/** Strips the row down to its counts. */
-function toCounts({ sends, deliveries, hardBounces, complaints }: CountsRow) {
-  return { sends, deliveries, hardBounces, complaints }
+function buildEventFilter(type: EventType) {
+  const match = eq(events.type, type)
+  return type === "bounce" ? and(match, eq(events.bounceType, "permanent")) : match
+}
+
+export function countMessagesWithEvent(type: EventType) {
+  const match = db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.messageId, messages.id), buildEventFilter(type)))
+  return countMatchingMessages(exists(match))
+}
+
+function getEventCounts(countEvent: (type: EventType) => SQL<number>) {
+  return {
+    deliveries: countEvent("delivery"),
+    hardBounces: countEvent("bounce"),
+    complaints: countEvent("complaint"),
+  }
+}
+
+export const DELIVERY_COUNTS = { sends: count(), ...getEventCounts(countMessagesWithEvent) }
+
+// Join the events once for the whole window. A message can have several events of the same
+// type, and a send with no events must still count toward the total.
+const REPORT_EVENTS = and(
+  eq(events.messageId, messages.id),
+  inArray(events.type, ["delivery", "bounce", "complaint"]),
+)
+
+function countJoinedMessages(type: EventType) {
+  return sql`${countDistinct(messages.id)} filter (where ${buildEventFilter(type)})`.mapWith(Number)
+}
+
+const REPORT_COUNTS = {
+  sends: countDistinct(messages.id),
+  ...getEventCounts(countJoinedMessages),
+}
+
+function buildSentFilter({ since, until }: CountsWindow) {
+  return and(gte(messages.createdAt, since), lt(messages.createdAt, until), SENT_FILTER)
 }
 
 /**
  * The workspace's sends per stream and UTC day in the window, oldest first. A day with no sends
  * has no row: the caller fills the gaps.
  */
-export async function listDailyCounts(workspaceId: string, window: CountsWindow) {
-  const rows = await queryCounts(window, workspaceId)
-
-  return rows.map((row): DailyCounts => ({
-    stream: row.stream,
-    day: new Date(`${row.day}T00:00:00Z`),
-    ...toCounts(row),
-  }))
+export async function listDailyCounts(
+  workspaceId: string,
+  window: CountsWindow,
+): Promise<DailyCounts[]> {
+  const day = sql`date_trunc('day', ${messages.createdAt}, 'UTC')`.mapWith(messages.createdAt)
+  return await db
+    .select({ stream: messages.stream, day, ...REPORT_COUNTS })
+    .from(messages)
+    .leftJoin(events, REPORT_EVENTS)
+    .where(and(eq(messages.workspaceId, workspaceId), buildSentFilter(window)))
+    .groupBy(day, messages.stream)
+    .orderBy(day, messages.stream)
 }
 
 /** Every workspace's sends per stream in the window, for the rate alerts. */
-export async function listWorkspaceStreamCounts(window: CountsWindow) {
-  const totals = new Map<string, WorkspaceStreamCounts>()
-
-  for (const row of await queryCounts(window)) {
-    const key = `${row.workspaceId}:${row.stream}`
-    const total = totals.get(key) ?? {
-      workspaceId: row.workspaceId,
-      workspaceName: row.workspaceName,
-      stream: row.stream,
-      sends: 0,
-      deliveries: 0,
-      hardBounces: 0,
-      complaints: 0,
-    }
-
-    total.sends += row.sends
-    total.deliveries += row.deliveries
-    total.hardBounces += row.hardBounces
-    total.complaints += row.complaints
-    totals.set(key, total)
-  }
-
-  return [...totals.values()]
+export async function listWorkspaceStreamCounts(
+  window: CountsWindow,
+): Promise<WorkspaceStreamCounts[]> {
+  return await db
+    .select({
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
+      stream: messages.stream,
+      ...REPORT_COUNTS,
+    })
+    .from(messages)
+    .innerJoin(workspaces, eq(workspaces.id, messages.workspaceId))
+    .leftJoin(events, REPORT_EVENTS)
+    .where(buildSentFilter(window))
+    .groupBy(workspaces.id, messages.stream)
+    .orderBy(sql`date_trunc('day', min(${messages.createdAt}), 'UTC')`, messages.stream)
 }
 
-/** Stores what SES answered about a stream's account. */
 export async function recordSesAccountSnapshot(input: SesAccountSnapshotInput) {
-  return await db.sesAccountSnapshot.create({ data: input })
+  return requireRow(await db.insert(sesAccountSnapshots).values(input).returning())
 }
 
 /** The latest snapshot of each stream's account, or none for a stream never checked. */
 export async function listLatestSesAccountSnapshots() {
-  return await db.sesAccountSnapshot.findMany({
-    distinct: ["stream"],
-    orderBy: [{ stream: "asc" }, { checkedAt: "desc" }],
-  })
+  return await db
+    .selectDistinctOn([sesAccountSnapshots.stream])
+    .from(sesAccountSnapshots)
+    .orderBy(sesAccountSnapshots.stream, desc(sesAccountSnapshots.checkedAt))
 }
 
-/** The open alert of a workspace, stream and metric, or undefined. */
 export async function findOpenRateAlert({ workspaceId, stream, metric }: RateAlertKey) {
-  const alert = await db.rateAlert.findFirst({
-    where: { workspaceId, stream, metric, resolvedAt: null },
-  })
-
-  return alert ?? undefined
+  const [alert] = await db
+    .select()
+    .from(rateAlerts)
+    .where(
+      and(
+        eq(rateAlerts.workspaceId, workspaceId),
+        eq(rateAlerts.stream, stream),
+        eq(rateAlerts.metric, metric),
+        isNull(rateAlerts.resolvedAt),
+      ),
+    )
+  return alert
 }
 
 /**
@@ -164,18 +171,26 @@ export async function findOpenRateAlert({ workspaceId, stream, metric }: RateAle
  * time opened it first, and only that check sends the alert.
  */
 export async function openRateAlert(key: RateAlertKey & { rate: number; sends: number }) {
-  try {
-    return await db.rateAlert.create({ data: key })
-  } catch (error) {
-    // The partial unique index on open alerts refused a second one.
-    if (isUniqueViolation(error)) return
-    throw error
-  }
+  const [alert] = await db
+    .insert(rateAlerts)
+    .values(key)
+    .onConflictDoNothing({
+      target: [rateAlerts.workspaceId, rateAlerts.stream, rateAlerts.metric],
+      where: isNull(rateAlerts.resolvedAt),
+    })
+    .returning()
+  return alert
 }
 
 /** Records that an alert reached its channels, so later checks stop posting it. */
 export async function markRateAlertNotified(id: string) {
-  await db.rateAlert.update({ where: { id }, data: { notifiedAt: new Date() } })
+  requireRow(
+    await db
+      .update(rateAlerts)
+      .set({ notifiedAt: new Date() })
+      .where(eq(rateAlerts.id, id))
+      .returning({ id: rateAlerts.id }),
+  )
 }
 
 /**
@@ -186,12 +201,12 @@ export async function resolveRateAlert(key: RateAlertKey) {
   const alert = await findOpenRateAlert(key)
   if (!alert) return
 
-  const { count } = await db.rateAlert.updateMany({
-    where: { id: alert.id, resolvedAt: null },
-    data: { resolvedAt: new Date() },
-  })
+  const { rowCount } = await db
+    .update(rateAlerts)
+    .set({ resolvedAt: new Date() })
+    .where(and(eq(rateAlerts.id, alert.id), isNull(rateAlerts.resolvedAt)))
 
   // A check running at the same time resolved it first, and only that check says so.
-  if (count === 0) return
+  if (!rowCount) return
   return alert
 }

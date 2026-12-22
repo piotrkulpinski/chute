@@ -1,17 +1,19 @@
 import { API_KEY_PREFIX } from "@chute/core/api-keys"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
 import { CopySecret } from "@underpin/ui/copy-secret"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
+import { DeleteIcon, KeyIcon, PlusIcon } from "@underpin/ui/icons"
 import { RelativeTime } from "@underpin/ui/relative-time"
+import { RowAction } from "@underpin/ui/row-action"
 import { useState } from "react"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
-import { RowAction } from "~/components/row-action"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
 import {
@@ -22,12 +24,10 @@ import {
   getScopeOptions,
   invalidateApiKeys,
 } from "~/lib/api-keys"
-import { submit, useAppForm } from "~/lib/forms"
-import { DeleteIcon, KeyIcon, PlusIcon } from "~/lib/icons"
+import { submit } from "~/lib/forms"
 import { toastError } from "~/lib/toast"
 import type { Workspace } from "~/lib/workspaces"
 
-// The scope picker's options. The scope only a person should hold says so on its own line.
 const SCOPE_OPTIONS = getScopeOptions().map(({ isHumanOnly, ...option }) => ({
   ...option,
   badge: isHumanOnly && (
@@ -41,10 +41,7 @@ interface ApiKeyFormProps {
   workspace: Workspace
 }
 
-/**
- * The New API key dialog's body: a name and the scopes, then the token, shown this once. The
- * dialog mounts it fresh on every opening, so a token never survives to a second one.
- */
+// Remount the form on each opening so a token cannot appear twice.
 function ApiKeyForm({ workspace }: ApiKeyFormProps) {
   const queryClient = useQueryClient()
   const [created, setCreated] = useState<CreatedApiKey | null>(null)
@@ -110,22 +107,11 @@ interface NewApiKeyButtonProps {
   workspace: Workspace
 }
 
-/** The page header's New API key button and the dialog it opens. */
 export function NewApiKeyButton({ workspace }: NewApiKeyButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        New API key…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <ApiKeyForm workspace={workspace} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New API key…</Button>}>
+      {() => <ApiKeyForm workspace={workspace} />}
+    </FormDialogButton>
   )
 }
 
@@ -162,14 +148,14 @@ function ApiKeyRow({ apiKey, onRevoke }: ApiKeyRowProps) {
       detail={
         apiKey.revokedAt ? (
           <>
-            Revoked <RelativeTime date={apiKey.revokedAt} />
+            Revoked <RelativeTime date={apiKey.revokedAt} agoStyle="narrow" />
           </>
         ) : (
           <>
-            Created <RelativeTime date={apiKey.createdAt} /> ·{" "}
+            Created <RelativeTime date={apiKey.createdAt} agoStyle="narrow" /> ·{" "}
             {apiKey.lastUsedAt ? (
               <>
-                Last used <RelativeTime date={apiKey.lastUsedAt} />
+                Last used <RelativeTime date={apiKey.lastUsedAt} agoStyle="narrow" />
               </>
             ) : (
               "Never used"
@@ -211,7 +197,7 @@ export function ApiKeysSection({ workspace }: ApiKeysSectionProps) {
   )
 
   const revoke = useMutation(
-    orpc.apiKeys.revoke.mutationOptions({
+    orpc.apiKeys.delete.mutationOptions({
       onSuccess: async () => {
         await invalidateApiKeys(queryClient)
         toast.success("API key revoked")
@@ -244,7 +230,7 @@ export function ApiKeysSection({ workspace }: ApiKeysSectionProps) {
         }
         action="Revoke API key"
         onClose={() => setPendingRevoke(null)}
-        onConfirm={apiKey => revoke.mutateAsync({ workspace: workspace.id, id: apiKey.id })}
+        onConfirm={apiKey => revoke.mutateAsync({ workspace: workspace.id, apiKeyId: apiKey.id })}
       />
     </>
   )

@@ -1,16 +1,11 @@
 import { PASSWORD_MIN_LENGTH } from "@chute/core/auth"
 import { PRODUCT_NAME } from "@chute/core/product"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
+import { AuthForm } from "@underpin/ui/auth-form"
 import { TextLink } from "@underpin/ui/text-link"
-import { AuthForm } from "~/components/auth/auth-form"
-import {
-  authClient,
-  redirectSearchSchema,
-  refreshSession,
-  signUpSchema,
-  skipIfSignedIn,
-} from "~/lib/auth"
-import { submit, useAppForm } from "~/lib/forms"
+import { redirectSearchSchema, signUp, signUpSchema, skipIfSignedIn } from "~/lib/auth"
+import { submit } from "~/lib/forms"
 import { useDocumentTitle } from "~/lib/title"
 
 export const Route = createFileRoute("/_public/register")({
@@ -18,17 +13,6 @@ export const Route = createFileRoute("/_public/register")({
   beforeLoad: ({ search }) => skipIfSignedIn(search.redirect),
   component: RegisterPage,
 })
-
-/**
- * Creates the account, which signs it in, and loads the session the guard reads. The API
- * refuses an address `AUTH_ALLOWED_EMAILS` leaves out.
- */
-async function signUp(value: { name: string; email: string; password: string }) {
-  const { error } = await authClient.signUp.email(value)
-  if (error) throw new Error(error.message ?? "Couldn’t create the account. Try again.")
-  await refreshSession()
-  return true
-}
 
 function RegisterPage() {
   const { redirect } = Route.useSearch()

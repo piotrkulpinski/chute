@@ -1,9 +1,8 @@
 import { isBroadcastCancellable } from "@chute/core/broadcasts"
-import { ORPCError } from "@orpc/client"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, Link, notFound } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
+import { Callout } from "@underpin/ui/callout"
 import { ConfirmDialog } from "@underpin/ui/confirm-dialog"
 import { BackLink } from "@underpin/ui/section-header"
 import { useState } from "react"
@@ -15,26 +14,21 @@ import { ResultsCard } from "~/components/broadcasts/results-card"
 import { ScheduleButton } from "~/components/broadcasts/schedule-dialog"
 import { TestSendButton } from "~/components/broadcasts/test-send-dialog"
 import { WorkspacePage } from "~/components/layout/workspace-page"
-import { orpc } from "~/lib/api"
+import { orpc, rethrowNotFound } from "~/lib/api"
 import { BROADCAST_STATUS_COPY, broadcastQuery, invalidateBroadcasts } from "~/lib/broadcasts"
-import { useDocumentTitle } from "~/lib/title"
 import { toastError } from "~/lib/toast"
 import { topicsQuery } from "~/lib/topics"
-import { workspaceQuery } from "~/lib/workspaces"
+import { workspaceQuery, useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastId")({
+  remountDeps: ({ params }) => params.broadcastId,
   loader: async ({ params, context }) => {
-    const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
+    const workspace = await context.queryClient.query(workspaceQuery(params.workspace))
 
-    try {
-      await Promise.all([
-        context.queryClient.ensureQueryData(broadcastQuery(workspace.id, params.broadcastId)),
-        context.queryClient.ensureQueryData(topicsQuery(workspace.id)),
-      ])
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    await Promise.all([
+      context.queryClient.query(broadcastQuery(workspace.id, params.broadcastId)),
+      context.queryClient.query(topicsQuery(workspace.id)),
+    ]).catch(rethrowNotFound)
   },
   component: BroadcastPage,
 })
@@ -42,9 +36,9 @@ export const Route = createFileRoute("/_authed/$workspace/broadcasts/$broadcastI
 function BroadcastPage() {
   const { workspace: slug, broadcastId } = Route.useParams()
   const queryClient = useQueryClient()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const { data: broadcast } = useSuspenseQuery(broadcastQuery(workspace.id, broadcastId))
-  useDocumentTitle(`${broadcast.subject} · ${workspace.name}`)
+  useWorkspaceTitle(broadcast.subject)
 
   const cancel = useMutation(
     orpc.broadcasts.cancel.mutationOptions({
@@ -109,8 +103,10 @@ function BroadcastPage() {
               action="Cancel broadcast"
               tone="danger"
               isPending={cancel.isPending}
-              onConfirm={() => cancel.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onConfirm={() =>
+                cancel.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
+              onError={toastError}
             />
           )}
           {isSending && (
@@ -120,8 +116,10 @@ function BroadcastPage() {
               description="Its queued copies wait until you resume it. Copies already sent stay sent."
               action="Pause broadcast"
               isPending={pause.isPending}
-              onConfirm={() => pause.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onConfirm={() =>
+                pause.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
+              onError={toastError}
             />
           )}
           {isPaused && (
@@ -131,8 +129,10 @@ function BroadcastPage() {
               description="Its queued copies go out from where it stopped, and nobody gets one twice. If its bounce or complaint rate is past the safety stop, the stop then counts only the copies sent from now."
               action="Resume broadcast"
               isPending={resume.isPending}
-              onConfirm={() => resume.mutateAsync({ workspace: workspace.id, id: broadcast.id })}
-              onError={error => toastError(error as Error)}
+              onConfirm={() =>
+                resume.mutateAsync({ workspace: workspace.id, broadcastId: broadcast.id })
+              }
+              onError={toastError}
             />
           )}
           <TestSendButton workspace={workspace.id} broadcastId={broadcast.id} />
@@ -163,9 +163,7 @@ function BroadcastPage() {
       }
     >
       {isPaused && broadcast.statusReason && (
-        <Callout tone="warning">
-          <CalloutText>{`Paused. ${broadcast.statusReason}`}</CalloutText>
-        </Callout>
+        <Callout tone="warning" message={`Paused. ${broadcast.statusReason}`} />
       )}
 
       {broadcast.startedAt !== null && (

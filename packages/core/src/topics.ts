@@ -4,13 +4,12 @@
  * screen that shows a contact's subscriptions, resolves it here, so the two never disagree.
  */
 
-/** What a topic carries: marketing email, or notifications an app sends a user. */
 export type TopicKind = "marketing" | "notification"
 
 type SubscriptionStatus = "subscribed" | "unsubscribed"
 
 /** The parts of a topic, a subscription row and a contact that decide whether a send goes out. */
-export interface SubscriptionState {
+interface SubscriptionState {
   /** The topic's default for a contact without a row. */
   defaultSubscribed: boolean
   /** The contact's row for the topic. Undefined when it has none. */
@@ -24,7 +23,6 @@ const KEY_PATTERN = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/
 
 export const TOPIC_KEY_MAX_LENGTH = 64
 
-/** What a valid topic key is, as a form or an API refusal says it. */
 export const TOPIC_KEY_RULE =
   "Use up to 64 lowercase letters and digits, starting with a letter, in words joined by hyphens or underscores."
 
@@ -44,7 +42,6 @@ export function hasOptedOut(contactStatus: string) {
   return BLOCKING_CONTACT_STATUSES.has(contactStatus)
 }
 
-/** Whether a string is a valid topic key, such as `newsletter` or `comment-replies`. */
 export function isTopicKey(value: string) {
   return value.length <= TOPIC_KEY_MAX_LENGTH && KEY_PATTERN.test(value)
 }

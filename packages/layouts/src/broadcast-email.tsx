@@ -1,21 +1,16 @@
 import { type BroadcastSegment, parseBroadcastBody } from "@chute/core/broadcasts"
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import { Button, Column, Img, Link, render, Row, Section, Text } from "@react-email/components"
+import { isKeyInObject } from "@underpin/utils"
 import type { ComponentType } from "react"
 import {
-  type BroadcastLayoutProps,
   type BroadcastTheme,
   getLinkUrl,
   renderMarkdownHtml,
   renderMarkdownText,
   type TrackLink,
 } from "./broadcast-markdown"
-import {
-  DEFAULT_ACCENT_COLOR,
-  DEFAULT_FONT_FAMILY,
-  DEFAULT_HEADING_COLOR,
-  DefaultLayout,
-  type LayoutBranding,
-} from "./default-layout"
+import { type BroadcastLayoutProps, DefaultLayout, getDefaultTheme } from "./default-layout"
 
 /**
  * A broadcast as email: its Markdown and blocks in the layout the workspace's layout key names,
@@ -25,13 +20,13 @@ import {
 
 interface BroadcastLayout {
   Layout: ComponentType<BroadcastLayoutProps>
-  getTheme: (branding: LayoutBranding) => BroadcastTheme
+  getTheme: (branding: NamedWorkspaceBranding) => BroadcastTheme
 }
 
 interface BroadcastEmailOptions {
   /** The workspace's layout key. A missing or unknown one renders the default layout. */
   layoutKey: string | null | undefined
-  branding: LayoutBranding
+  branding: NamedWorkspaceBranding
   subject: string
   preheader?: string | null
   /** Markdown with blocks, as `@chute/core/broadcasts` reads it. */
@@ -62,33 +57,15 @@ function BroadcastDefaultLayout(props: BroadcastLayoutProps) {
  * branding, so none is tied to one brand.
  */
 const BROADCAST_LAYOUTS = {
-  default: {
-    Layout: BroadcastDefaultLayout,
-    getTheme: branding => {
-      const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
-
-      return {
-        fontFamily: branding.fontFamily ?? DEFAULT_FONT_FAMILY,
-        textColor: branding.textColor ?? "#27272a",
-        mutedColor: "#71717a",
-        headingColor: branding.headingColor ?? DEFAULT_HEADING_COLOR,
-        linkColor: accentColor,
-        borderColor: "#e4e4e7",
-        buttonColor: branding.buttonColor ?? accentColor,
-        buttonTextColor: branding.buttonTextColor ?? "#ffffff",
-      }
-    },
-  },
+  default: { Layout: BroadcastDefaultLayout, getTheme: getDefaultTheme },
 } satisfies Record<string, BroadcastLayout>
 
-export type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
+type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS
 
 export const BROADCAST_LAYOUT_KEYS = Object.keys(BROADCAST_LAYOUTS) as BroadcastLayoutKey[]
 
 function getLayout(key: string | null | undefined): BroadcastLayout {
-  if (key && Object.hasOwn(BROADCAST_LAYOUTS, key)) {
-    return BROADCAST_LAYOUTS[key as BroadcastLayoutKey]
-  }
+  if (key && isKeyInObject(key, BROADCAST_LAYOUTS)) return BROADCAST_LAYOUTS[key]
 
   return BROADCAST_LAYOUTS.default
 }
@@ -192,7 +169,6 @@ function Block({ segment, theme, trackLink }: BlockProps) {
   )
 }
 
-/** One segment as plain text: a block becomes its words and its URL on lines of their own. */
 function getSegmentText(segment: BroadcastSegment, trackLink: TrackLink | undefined) {
   if (segment.kind === "markdown") return renderMarkdownText(segment.text, trackLink)
   if (segment.kind === "button") return `${segment.label}: ${getLinkUrl(segment.url, trackLink)}`

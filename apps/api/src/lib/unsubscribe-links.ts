@@ -1,4 +1,4 @@
-import type { Stream } from "@chute/database/generated/client/enums"
+import type { Stream } from "@chute/database/enums"
 import { findWorkspace, findWorkspaceTokenSecret } from "@chute/database/workspaces"
 import { createUnsubscribeToken } from "./link-tokens"
 
@@ -9,7 +9,6 @@ import { createUnsubscribeToken } from "./link-tokens"
  * a marketing message, the public domain for a transactional one.
  */
 
-/** What the link of a stored message needs of it. */
 interface TopicMessage {
   stream: Stream
   workspaceId: string
@@ -20,18 +19,15 @@ interface TopicMessage {
 /** The placeholder a body uses for its unsubscribe link, with or without inner spaces. */
 const UNSUBSCRIBE_URL_PLACEHOLDER = /\{\{\s*unsubscribe_url\s*\}\}/g
 
-/** Whether a body asks for an unsubscribe link. */
 export function hasUnsubscribePlaceholder(body: string | undefined | null) {
   // A fresh pattern, since a global one keeps its position between `test` calls.
   return typeof body === "string" && new RegExp(UNSUBSCRIBE_URL_PLACEHOLDER.source).test(body)
 }
 
-/** A body with every `{{unsubscribe_url}}` replaced by the link. */
 export function fillUnsubscribeUrl(body: string, url: string) {
   return body.replace(UNSUBSCRIBE_URL_PLACEHOLDER, url)
 }
 
-/** The unsubscribe page of a token on a workspace's domain. */
 export function getUnsubscribeUrl(domain: string, token: string) {
   return `https://${domain}/unsubscribe/${token}`
 }

@@ -4,21 +4,21 @@ name: chute
 
 services:
   postgres:
-    # A common tag, so a machine without registry access likely holds it already.
-    image: postgres:17-alpine
+    image: postgres:18.7-alpine
     container_name: chute-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-chute}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chute}
       POSTGRES_DB: ${POSTGRES_DB:-chute}
-      PGDATA: /var/lib/postgresql/data/pgdata
+      # Keep the relative path so Postgres rejects a volume from an older major version.
+      PGDATA: /var/lib/postgresql/pgdata
     ports:
       # Loopback only. Docker publishes to 0.0.0.0 by default, which would open this database to
       # anyone on the current network.
       - "127.0.0.1:${POSTGRES_PORT:-6970}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chute}"]
       interval: 10s
@@ -27,4 +27,5 @@ services:
 
 volumes:
   postgres_data:
+    name: ${POSTGRES_VOLUME:-${COMPOSE_PROJECT_NAME}_postgres_data}
     driver: local

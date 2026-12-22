@@ -1,19 +1,18 @@
 import { formatRejectReason, type RejectReason } from "@chute/core/address-checks"
 import { normalizeEmail } from "@chute/core/email"
 import { isSubscribed } from "@chute/core/topics"
+import { getPagination, pick } from "@underpin/utils"
+import { and, desc, eq, getColumns, gte, inArray, like, or, sql } from "drizzle-orm"
 import { isBlocked } from "./blocks"
 import { upsertContact } from "./contacts"
+import type { MessageStatus, Stream } from "./enums"
 import { isUniqueViolation } from "./errors"
-import type { Prisma } from "./generated/client/client"
-import type { MessageStatus, Stream } from "./generated/client/enums"
-import { db } from "./index"
+import { db, requireRow, type Transaction, type WorkspaceRecordKey } from "./index"
+import type { PageOptions } from "./pagination"
+import { broadcasts, contacts, messages, subscriptions, topics } from "./schema"
 import { escapeLikePattern } from "./search"
 import { findSuppression } from "./suppression-checks"
-
-/** The part of a transaction a job queue needs to write its job beside the message. */
-interface QueueTransaction {
-  $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>
-}
+import type { SubscriptionTopic } from "./topics"
 
 interface CreateTransactionalMessageOptions {
   workspaceId: string
@@ -26,36 +25,27 @@ interface CreateTransactionalMessageOptions {
   templateKey?: string
   dedupeKey?: string
   /** The topic the send names. The message is skipped unless the contact is subscribed to it. */
-  topic?: SendTopic
+  topic?: SubscriptionTopic
   /**
    * Why the address checks refused the recipient. The message is then stored `failed` with the
    * reason and never queued, so the refusal stays on record.
    */
   rejectReason?: RejectReason
+  /** When the send goes out. Left out, it goes out at once. */
+  scheduledAt?: Date
   /**
    * Queues the send inside the transaction that stores the message, so a message is never left
    * queued without a job, and a job never points at a message that was rolled back.
    */
-  enqueue: (transaction: QueueTransaction, messageId: string) => Promise<unknown>
-}
-
-/** What a send needs of the topic it names. */
-interface SendTopic {
-  id: string
-  key: string
-  defaultSubscribed: boolean
-}
-
-interface MessageKey {
-  workspaceId: string
-  id: string
+  enqueue: (transaction: Transaction, messageId: string, startAfter?: Date) => Promise<unknown>
 }
 
 /** The template key of a broadcast's test copy, which tells it apart from a copy sent to a list. */
 const BROADCAST_TEST_TEMPLATE_KEY = "broadcast-test"
 
-/** The columns a message is answered with. The bodies stay in the database. */
-const MESSAGE_SELECT = {
+export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
+
+const MESSAGE_FIELDS = {
   id: true,
   stream: true,
   to: true,
@@ -71,22 +61,41 @@ const MESSAGE_SELECT = {
   rejectReason: true,
   sesMessageId: true,
   attempts: true,
+  scheduledAt: true,
   sentAt: true,
   createdAt: true,
   updatedAt: true,
   workspaceId: true,
 } as const
 
+const MESSAGE_SELECT = pick(
+  getColumns(messages),
+  Object.keys(MESSAGE_FIELDS) as (keyof typeof MESSAGE_FIELDS)[],
+)
+
+// A timeline omits the raw event payload, which contains headers and other recipients.
+const MESSAGE_WITH_EVENTS = db.query.messages
+  .findFirst({
+    where: { workspaceId: sql.placeholder("workspaceId"), id: sql.placeholder("id") },
+    columns: { ...MESSAGE_FIELDS, html: true, text: true },
+    with: {
+      events: {
+        columns: { id: true, type: true, bounceType: true, subType: true, occurredAt: true },
+        orderBy: { occurredAt: "asc", id: "asc" },
+      },
+    },
+  })
+  .prepare("message_with_events")
+
 /** The message the workspace stored under the dedupe key, or undefined. */
 export async function findMessageByDedupeKey(workspaceId: string, dedupeKey: string | undefined) {
   if (dedupeKey === undefined) return
 
-  const message = await db.message.findUnique({
-    where: { workspaceId_dedupeKey: { workspaceId, dedupeKey } },
-    select: MESSAGE_SELECT,
-  })
-
-  return message ?? undefined
+  const [message] = await db
+    .select(MESSAGE_SELECT)
+    .from(messages)
+    .where(and(eq(messages.workspaceId, workspaceId), eq(messages.dedupeKey, dedupeKey)))
+  return message
 }
 
 /**
@@ -94,22 +103,31 @@ export async function findMessageByDedupeKey(workspaceId: string, dedupeKey: str
  * through SES directly. A transactional send to such an address skips the disposable domain check.
  */
 export async function hasDeliveredMessage(workspaceId: string, email: string) {
-  const delivered = await db.message.findFirst({
-    where: { workspaceId, to: normalizeEmail(email), status: "delivered" },
-    select: { id: true },
-  })
-
-  return delivered !== null
+  const [delivered] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.workspaceId, workspaceId),
+        eq(messages.to, normalizeEmail(email)),
+        eq(messages.status, "delivered"),
+      ),
+    )
+    .limit(1)
+  return delivered !== undefined
 }
 
-/** How many broadcast test copies the workspace stored since the given time. */
 export async function countBroadcastTestMessages(workspaceId: string, since: Date) {
-  return await db.message.count({
-    where: { workspaceId, templateKey: BROADCAST_TEST_TEMPLATE_KEY, createdAt: { gte: since } },
-  })
+  return await db.$count(
+    messages,
+    and(
+      eq(messages.workspaceId, workspaceId),
+      eq(messages.templateKey, BROADCAST_TEST_TEMPLATE_KEY),
+      gte(messages.createdAt, since),
+    ),
+  )
 }
 
-/** What a message stores when the address checks refused its recipient. */
 function getRejection(reason: RejectReason) {
   return {
     status: "failed" as const,
@@ -132,20 +150,22 @@ const MARKETING_CONTACT_STATUSES = new Set(["active", "pending"])
 async function getRecipientCheck(
   workspaceId: string,
   to: string,
-  topic: SendTopic | undefined,
+  topic: SubscriptionTopic | undefined,
   stream: Stream,
   { requireActive = false }: { requireActive?: boolean } = {},
 ) {
-  const [suppression, contact] = await Promise.all([
+  const [suppression, [contact]] = await Promise.all([
     findSuppression(workspaceId, to),
-    db.contact.findUnique({
-      where: { workspaceId_email: { workspaceId, email: to } },
-      select: {
-        id: true,
-        status: true,
-        subscriptions: topic ? { where: { topicId: topic.id }, select: { status: true } } : false,
-      },
-    }),
+    db
+      .select({ id: contacts.id, status: contacts.status, subscription: subscriptions.status })
+      .from(contacts)
+      .leftJoin(
+        subscriptions,
+        topic
+          ? and(eq(subscriptions.contactId, contacts.id), eq(subscriptions.topicId, topic.id))
+          : sql`false`,
+      )
+      .where(and(eq(contacts.workspaceId, workspaceId), eq(contacts.email, to))),
   ])
 
   if (suppression) {
@@ -184,7 +204,7 @@ async function getRecipientCheck(
     !topic ||
     isSubscribed({
       defaultSubscribed: topic.defaultSubscribed,
-      status: contact?.subscriptions?.[0]?.status,
+      status: contact?.subscription ?? undefined,
       contactStatus: contact?.status,
     })
   if (subscribed) return { contact }
@@ -239,9 +259,11 @@ async function storeMessage({
   }
 
   try {
-    const message = await db.$transaction(async transaction => {
-      const created = await transaction.message.create({ data, select: MESSAGE_SELECT })
-      if (isQueued) await enqueue(transaction, created.id)
+    const message = await db.transaction(async transaction => {
+      const created = requireRow(
+        await transaction.insert(messages).values(data).returning(MESSAGE_SELECT),
+      )
+      if (isQueued) await enqueue(transaction, created.id, options.scheduledAt)
 
       return created
     })
@@ -286,10 +308,12 @@ export async function createBroadcastTestMessage(
   })
 }
 
-/** A message of the workspace, or undefined. */
-export async function findMessage({ workspaceId, id }: MessageKey) {
-  const message = await db.message.findFirst({ where: { id, workspaceId }, select: MESSAGE_SELECT })
-  return message ?? undefined
+export async function findMessage({ workspaceId, id }: WorkspaceRecordKey) {
+  const [message] = await db
+    .select(MESSAGE_SELECT)
+    .from(messages)
+    .where(and(eq(messages.id, id), eq(messages.workspaceId, workspaceId)))
+  return message
 }
 
 /**
@@ -301,34 +325,39 @@ export async function findMessage({ workspaceId, id }: MessageKey) {
  * broadcast is `sending`, and comes with the broadcast's bodies, which it does not store itself.
  */
 export async function startMessageAttempt(id: string) {
-  const queued = await db.message.findFirst({
-    where: { id, status: "queued" },
-    select: {
-      workspaceId: true,
-      to: true,
-      stream: true,
-      topic: { select: { id: true, key: true, defaultSubscribed: true } },
-      attempts: true,
-      statusReason: true,
-      broadcast: { select: { status: true } },
-    },
-  })
+  const [queued] = await db
+    .select({
+      workspaceId: messages.workspaceId,
+      to: messages.to,
+      stream: messages.stream,
+      topic: { id: topics.id, key: topics.key, defaultSubscribed: topics.defaultSubscribed },
+      attempts: messages.attempts,
+      statusReason: messages.statusReason,
+      broadcastStatus: broadcasts.status,
+    })
+    .from(messages)
+    .leftJoin(topics, eq(messages.topicId, topics.id))
+    .leftJoin(broadcasts, eq(messages.broadcastId, broadcasts.id))
+    .where(and(eq(messages.id, id), eq(messages.status, "queued")))
   if (!queued) return
 
   // A paused or cancelled broadcast's copy waits, untouched, for a person's decision.
-  const isBroadcastCopy = queued.broadcast !== null
-  if (queued.broadcast && queued.broadcast.status !== "sending") return
+  const isBroadcastCopy = queued.broadcastStatus !== null
+  if (isBroadcastCopy && queued.broadcastStatus !== "sending") return
 
   // A broadcast's copy with an attempt and no reason is claimed by a run still waiting for SES.
   if (isBroadcastCopy && queued.attempts > 0 && queued.statusReason === null) return
 
   // A broadcast's copy changes only as it was read, so two runs that read it at once never both
   // claim it: the second finds the attempt counted and changes nothing.
-  const where = {
-    id,
-    status: "queued" as const,
-    ...(isBroadcastCopy && { attempts: queued.attempts, statusReason: queued.statusReason }),
-  }
+  const where = and(
+    eq(messages.id, id),
+    eq(messages.status, "queued"),
+    isBroadcastCopy ? eq(messages.attempts, queued.attempts) : undefined,
+    isBroadcastCopy
+      ? sql`${messages.statusReason} IS NOT DISTINCT FROM ${queued.statusReason}`
+      : undefined,
+  )
 
   const [blocked, { skip }] = await Promise.all([
     isBlocked(queued.to),
@@ -337,32 +366,39 @@ export async function startMessageAttempt(id: string) {
     }),
   ])
   if (blocked) {
-    await db.message.updateMany({ where, data: getRejection("blocked") })
+    await db.update(messages).set(getRejection("blocked")).where(where)
     return
   }
 
   if (skip) {
-    await db.message.updateMany({ where, data: { status: "skipped", ...skip } })
+    await db
+      .update(messages)
+      .set({ status: "skipped", ...skip })
+      .where(where)
     return
   }
 
   // A broadcast's copy clears its last error, so a run that stops before SES answers leaves it
   // with an attempt counted and no reason, which the sender reads as a send it cannot confirm.
-  const { count } = await db.message.updateMany({
-    where,
-    data: { attempts: { increment: 1 }, ...(isBroadcastCopy && { statusReason: null }) },
-  })
-  if (count === 0) return
+  const { rowCount } = await db
+    .update(messages)
+    .set({
+      attempts: sql`${messages.attempts} + 1`,
+      ...(isBroadcastCopy && { statusReason: null }),
+    })
+    .where(where)
+  if (!rowCount) return
 
-  const message = await db.message.findUnique({
-    where: { id },
-    include: { broadcast: { select: { html: true, text: true } } },
-  })
-  return message ?? undefined
+  const [message] = await db
+    .select({
+      ...getColumns(messages),
+      broadcast: { html: broadcasts.html, text: broadcasts.text },
+    })
+    .from(messages)
+    .leftJoin(broadcasts, eq(messages.broadcastId, broadcasts.id))
+    .where(eq(messages.id, id))
+  return message
 }
-
-/** Why a broadcast's copy still queued when the broadcast was cancelled never went out. */
-export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this copy went out."
 
 /**
  * Records that SES accepted the message, under the id SES gave it. The status moves to `sent`
@@ -371,16 +407,22 @@ export const CANCELLED_COPY_REASON = "The broadcast was cancelled before this co
  * too, since it went out.
  */
 export async function markMessageSent(id: string, sesMessageId: string) {
-  await db.$transaction([
-    db.message.update({ where: { id }, data: { sesMessageId, sentAt: new Date() } }),
-    db.message.updateMany({
-      where: {
-        id,
-        OR: [{ status: "queued" }, { status: "failed", statusReason: CANCELLED_COPY_REASON }],
-      },
-      data: { status: "sent", statusReason: null },
-    }),
-  ])
+  const accepted = or(
+    eq(messages.status, "queued"),
+    and(eq(messages.status, "failed"), eq(messages.statusReason, CANCELLED_COPY_REASON)),
+  )
+  requireRow(
+    await db
+      .update(messages)
+      .set({
+        sesMessageId,
+        sentAt: new Date(),
+        status: sql`CASE WHEN ${accepted} THEN 'sent' ELSE ${messages.status} END`,
+        statusReason: sql`CASE WHEN ${accepted} THEN NULL ELSE ${messages.statusReason} END`,
+      })
+      .where(eq(messages.id, id))
+      .returning({ id: messages.id }),
+  )
 }
 
 /**
@@ -388,10 +430,10 @@ export async function markMessageSent(id: string, sesMessageId: string) {
  * the queue keeps its status, so a late failure never overwrites `sent`.
  */
 export async function markMessageFailed(id: string, reason: string) {
-  await db.message.updateMany({
-    where: { id, status: "queued" },
-    data: { status: "failed", statusReason: reason },
-  })
+  await db
+    .update(messages)
+    .set({ status: "failed", statusReason: reason })
+    .where(and(eq(messages.id, id), eq(messages.status, "queued")))
 }
 
 /**
@@ -400,12 +442,15 @@ export async function markMessageFailed(id: string, reason: string) {
  * reason.
  */
 export async function recordMessageError(id: string, reason: string) {
-  await db.message.updateMany({ where: { id, status: "queued" }, data: { statusReason: reason } })
+  await db
+    .update(messages)
+    .set({ statusReason: reason })
+    .where(and(eq(messages.id, id), eq(messages.status, "queued")))
 }
 
-interface ListMessagesOptions {
+interface ListMessagesOptions extends PageOptions {
   workspaceId: string
-  /** A message id or an SES message id matches exactly. Anything else searches the recipient. */
+  /** Matches message and SES ids exactly and recipient addresses by substring. */
   query?: string
   stream?: Stream
   statuses?: MessageStatus[]
@@ -413,28 +458,20 @@ interface ListMessagesOptions {
   to?: string
   /** Only messages created at or after this time. */
   since?: Date
-  page: number
-  perPage: number
 }
 
-/** The filters a search adds: an exact id, or part of the recipient's address. */
-function getSearchFilter(query: string | undefined): Prisma.MessageWhereInput {
+function buildSearchFilter(query: string | undefined) {
   const term = query?.trim()
-  if (!term) return {}
+  if (!term) return
 
-  return {
-    OR: [
-      { id: term },
-      { sesMessageId: term },
-      { to: { contains: escapeLikePattern(normalizeEmail(term)) } },
-    ],
-  }
+  return or(
+    eq(messages.id, term),
+    eq(messages.sesMessageId, term),
+    like(messages.to, `%${escapeLikePattern(normalizeEmail(term))}%`),
+  )
 }
 
-/**
- * The workspace's messages, newest first, one page at a time, with how many match across every
- * page. The bodies stay out: the log never shows them.
- */
+/** Lists messages newest first without bodies. The total includes matches on every page. */
 export async function listMessages({
   workspaceId,
   query,
@@ -445,46 +482,29 @@ export async function listMessages({
   page,
   perPage,
 }: ListMessagesOptions) {
-  const where: Prisma.MessageWhereInput = {
-    workspaceId,
-    ...getSearchFilter(query),
-    ...(stream && { stream }),
-    ...(statuses && statuses.length > 0 && { status: { in: statuses } }),
-    ...(to && { to: normalizeEmail(to) }),
-    ...(since && { createdAt: { gte: since } }),
-  }
-
+  const where = and(
+    eq(messages.workspaceId, workspaceId),
+    buildSearchFilter(query),
+    stream ? eq(messages.stream, stream) : undefined,
+    statuses?.length ? inArray(messages.status, statuses) : undefined,
+    to ? eq(messages.to, normalizeEmail(to)) : undefined,
+    since ? gte(messages.createdAt, since) : undefined,
+  )
+  const { skip, take } = getPagination({ page, perPage })
   const [data, total] = await Promise.all([
-    db.message.findMany({
-      where,
-      select: MESSAGE_SELECT,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
-    }),
-    db.message.count({ where }),
+    db
+      .select(MESSAGE_SELECT)
+      .from(messages)
+      .where(where)
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(take)
+      .offset(skip),
+    db.$count(messages, where),
   ])
 
   return { data, total }
 }
 
-/**
- * A message of the workspace with its bodies and its events, oldest event first, or undefined.
- * An event's raw payload stays out: it repeats the recipient list and the headers.
- */
-export async function findMessageWithEvents({ workspaceId, id }: MessageKey) {
-  const message = await db.message.findFirst({
-    where: { id, workspaceId },
-    select: {
-      ...MESSAGE_SELECT,
-      html: true,
-      text: true,
-      events: {
-        select: { id: true, type: true, bounceType: true, subType: true, occurredAt: true },
-        orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
-      },
-    },
-  })
-
-  return message ?? undefined
+export async function findMessageWithEvents({ workspaceId, id }: WorkspaceRecordKey) {
+  return await MESSAGE_WITH_EVENTS.execute({ workspaceId, id })
 }

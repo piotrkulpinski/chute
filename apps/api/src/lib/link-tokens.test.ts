@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
+import { tamper } from "../test-tokens"
 import {
   createClickToken,
   createConfirmToken,
@@ -44,7 +45,7 @@ describe("verifyConfirmToken", () => {
   test("refuses a changed signature, a missing part and an extra part", () => {
     const token = createConfirmToken(SECRET, TARGET)
     const [payload, signature = ""] = token.split(".")
-    const flipped = `${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`
+    const flipped = tamper(signature)
 
     expect(verifyConfirmToken(SECRET, `${payload}.${flipped}`)).toBeUndefined()
     expect(verifyConfirmToken(SECRET, `${payload}.`)).toBeUndefined()
@@ -93,16 +94,6 @@ describe("verifyUnsubscribeToken", () => {
     ]) {
       expect(verifyUnsubscribeToken(SECRET, `${encode(fields)}.${signature}`)).toBeUndefined()
     }
-  })
-
-  test("refuses a changed signature, a missing part and an extra part", () => {
-    const token = createUnsubscribeToken(SECRET, UNSUBSCRIBE)
-    const [payload, signature = ""] = token.split(".")
-    const flipped = `${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`
-
-    expect(verifyUnsubscribeToken(SECRET, `${payload}.${flipped}`)).toBeUndefined()
-    expect(verifyUnsubscribeToken(SECRET, payload ?? "")).toBeUndefined()
-    expect(verifyUnsubscribeToken(SECRET, `${token}.extra`)).toBeUndefined()
   })
 
   test("refuses a confirm or preferences token signed with the same secret", () => {

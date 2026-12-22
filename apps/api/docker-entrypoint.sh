@@ -3,7 +3,7 @@
 # strict env mode would hide the container's variables from it.
 set -e
 
-echo "==> Applying Postgres migrations (prisma migrate deploy)"
+echo "==> Applying Postgres migrations"
 bun run db:deploy
 
 echo "==> Starting the API"

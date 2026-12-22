@@ -1,4 +1,4 @@
-import type { WorkspaceBranding } from "@chute/core/workspaces"
+import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import {
   Body,
   Container,
@@ -12,17 +12,13 @@ import {
   Text,
 } from "@react-email/components"
 import type { ReactNode } from "react"
+import type { BroadcastTheme } from "./broadcast-markdown"
+import { LayoutFooterLinks } from "./layout-footer"
 
-/** What the layout shows of the workspace's brand. Only the name is required. */
-export interface LayoutBranding extends WorkspaceBranding {
-  name: string
-}
-
-interface DefaultLayoutProps {
+export interface BroadcastLayoutProps {
   /** The preheader: the line an inbox shows after the subject. */
   preview?: string
-  /** The workspace's brand. Without it, the layout shows no header and no footer. */
-  branding?: LayoutBranding
+  branding: NamedWorkspaceBranding
   /** The first line of the footer, such as why the reader gets the email. Defaults to the name. */
   footerNote?: string
   /** The reader's unsubscribe link, which the footer shows when given. */
@@ -36,15 +32,18 @@ interface DefaultLayoutProps {
 export const DEFAULT_ACCENT_COLOR = "#18181b"
 
 /** The type when a workspace sets no font stack: each platform's system font. */
-export const DEFAULT_FONT_FAMILY =
+const DEFAULT_FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 
-const DEFAULT_LOGO_HEIGHT = 32
+const MUTED_COLOR = "#71717a"
+
+const BORDER_COLOR = "#e4e4e7"
+
+const DEFAULT_HEADING_COLOR = "#18181b"
 
 const DEFAULT_BACKGROUND_COLOR = "#f4f4f5"
 
-/** The heading color when a workspace sets none. */
-export const DEFAULT_HEADING_COLOR = "#18181b"
+const DEFAULT_LOGO_HEIGHT = 32
 
 const CONTAINER_STYLE = {
   backgroundColor: "#ffffff",
@@ -55,12 +54,33 @@ const CONTAINER_STYLE = {
 
 const NAME_STYLE = { fontSize: "18px", fontWeight: "600", margin: "0 0 24px" }
 
-const FOOTER_STYLE = { color: "#71717a", fontSize: "12px", lineHeight: "18px", margin: "0" }
+const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px", margin: "0" }
 
-const FOOTER_LINK_STYLE = { color: "#71717a", textDecoration: "underline" }
+const FOOTER_LINK_STYLE = { color: MUTED_COLOR, textDecoration: "underline" }
+
+/** The colors and type the default layout's Markdown and blocks use, from the workspace's branding. */
+export function getDefaultTheme(branding: NamedWorkspaceBranding): BroadcastTheme {
+  const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
+
+  return {
+    fontFamily: branding.fontFamily ?? DEFAULT_FONT_FAMILY,
+    textColor: branding.textColor ?? "#27272a",
+    mutedColor: MUTED_COLOR,
+    headingColor: branding.headingColor ?? DEFAULT_HEADING_COLOR,
+    linkColor: accentColor,
+    borderColor: BORDER_COLOR,
+    buttonColor: branding.buttonColor ?? accentColor,
+    buttonTextColor: branding.buttonTextColor ?? "#ffffff",
+  }
+}
+
+interface DefaultLayoutProps extends Omit<BroadcastLayoutProps, "branding"> {
+  /** The workspace's brand. Without it, the layout shows no header and no footer. */
+  branding?: NamedWorkspaceBranding
+}
 
 interface BrandProps {
-  branding: LayoutBranding
+  branding: NamedWorkspaceBranding
 }
 
 /** The logo, or the name without one, linked to the workspace's site when it has one. */
@@ -119,23 +139,15 @@ export function DefaultLayout({
           {children}
           {branding && (
             <Section>
-              <Hr style={{ borderColor: "#e4e4e7", margin: "32px 0 16px" }} />
+              <Hr style={{ borderColor: BORDER_COLOR, margin: "32px 0 16px" }} />
               <Text style={FOOTER_STYLE}>{footerNote ?? branding.name}</Text>
               {branding.footerAddress && <Text style={FOOTER_STYLE}>{branding.footerAddress}</Text>}
-              {webVersionUrl && (
-                <Text style={FOOTER_STYLE}>
-                  <Link href={webVersionUrl} style={FOOTER_LINK_STYLE}>
-                    View in your browser
-                  </Link>
-                </Text>
-              )}
-              {unsubscribeUrl && (
-                <Text style={FOOTER_STYLE}>
-                  <Link href={unsubscribeUrl} style={FOOTER_LINK_STYLE}>
-                    Unsubscribe
-                  </Link>
-                </Text>
-              )}
+              <LayoutFooterLinks
+                webVersionUrl={webVersionUrl}
+                unsubscribeUrl={unsubscribeUrl}
+                textStyle={FOOTER_STYLE}
+                linkStyle={FOOTER_LINK_STYLE}
+              />
             </Section>
           )}
         </Container>

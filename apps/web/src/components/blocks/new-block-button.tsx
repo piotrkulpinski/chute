@@ -1,20 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
+import { PlusIcon } from "@underpin/ui/icons"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
-import { BLOCK_ACTIONS, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
-import { submit, useAppForm } from "~/lib/forms"
-import { PlusIcon } from "~/lib/icons"
+import { BLOCK_RULES, BLOCK_KINDS, invalidateBlocks, newBlockSchema } from "~/lib/blocks"
+import { submit } from "~/lib/forms"
 
 interface NewBlockFormProps {
   onDone: () => void
 }
 
-/** The dialog's body: block or allow, an address or a domain, and why. */
 function NewBlockForm({ onDone }: NewBlockFormProps) {
   const queryClient = useQueryClient()
   const create = useMutation(
@@ -22,13 +21,13 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
   )
 
   const form = useAppForm({
-    defaultValues: { action: "block", kind: "address", value: "", note: "" },
+    defaultValues: { rule: "block", kind: "address", value: "", note: "" },
     validators: { onDynamic: newBlockSchema },
     onSubmit: async ({ value, formApi }) => {
       const input = newBlockSchema.parse(value)
       const created = await submit(formApi, () =>
         create.mutateAsync({
-          action: input.action,
+          rule: input.rule,
           kind: input.kind,
           value: input.value,
           // An empty note field means the row has none.
@@ -37,7 +36,7 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
       )
       if (!created) return
 
-      const verb = input.action === "allow" ? "allowed" : "blocked"
+      const verb = input.rule === "allow" ? "allowed" : "blocked"
       toast.success(`${BLOCK_KINDS[input.kind]} ${verb}`)
       onDone()
     },
@@ -50,8 +49,8 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
         description="No workspace sends to a blocked one or adds it as a new contact. An allowed one passes the disposable domain check, and a block still wins. A domain covers its subdomains too."
         submit={<form.SubmitButton>Add</form.SubmitButton>}
       >
-        <form.AppField name="action">
-          {field => <field.SelectField label="Action" items={BLOCK_ACTIONS} />}
+        <form.AppField name="rule">
+          {field => <field.SelectField label="Rule" items={BLOCK_RULES} />}
         </form.AppField>
 
         <form.AppField name="kind">
@@ -82,21 +81,10 @@ function NewBlockForm({ onDone }: NewBlockFormProps) {
   )
 }
 
-/** The page header's Add button and the dialog it opens. */
 export function NewBlockButton() {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        Add…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <NewBlockForm onDone={() => setOpen(false)} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>Add…</Button>}>
+      {close => <NewBlockForm onDone={close} />}
+    </FormDialogButton>
   )
 }

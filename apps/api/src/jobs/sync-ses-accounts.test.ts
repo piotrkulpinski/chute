@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { db } from "@chute/database"
+import { sesAccountSnapshots } from "@chute/database/schema"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { findRejection } from "@chute/database/test-workspace"
+import { eq } from "drizzle-orm"
 import { createSesAccount, type SesV2Sender } from "../lib/ses-account"
 import { syncSesAccounts } from "./sync-ses-accounts"
 
@@ -13,7 +15,7 @@ function createAccount(send: SesV2Sender["send"], stream: "transactional" | "mar
 }
 
 afterEach(async () => {
-  await db.sesAccountSnapshot.deleteMany({ where: { region: TEST_REGION } })
+  await db.delete(sesAccountSnapshots).where(eq(sesAccountSnapshots.region, TEST_REGION))
 })
 
 describe.skipIf(skipWithoutPostgres)("syncSesAccounts", () => {
@@ -30,7 +32,10 @@ describe.skipIf(skipWithoutPostgres)("syncSesAccounts", () => {
 
     await syncSesAccounts([account])
 
-    const snapshots = await db.sesAccountSnapshot.findMany({ where: { region: TEST_REGION } })
+    const snapshots = await db
+      .select()
+      .from(sesAccountSnapshots)
+      .where(eq(sesAccountSnapshots.region, TEST_REGION))
     expect(snapshots).toEqual([
       expect.objectContaining({
         stream: "transactional",
@@ -44,7 +49,9 @@ describe.skipIf(skipWithoutPostgres)("syncSesAccounts", () => {
 
   test("does nothing without an account", async () => {
     await syncSesAccounts([])
-    expect(await db.sesAccountSnapshot.count({ where: { region: TEST_REGION } })).toBe(0)
+    expect(await db.$count(sesAccountSnapshots, eq(sesAccountSnapshots.region, TEST_REGION))).toBe(
+      0,
+    )
   })
 
   test("still reads the other accounts when one fails, then throws to be retried", async () => {
@@ -60,7 +67,10 @@ describe.skipIf(skipWithoutPostgres)("syncSesAccounts", () => {
       errors.mockRestore()
     }
 
-    const snapshots = await db.sesAccountSnapshot.findMany({ where: { region: TEST_REGION } })
+    const snapshots = await db
+      .select()
+      .from(sesAccountSnapshots)
+      .where(eq(sesAccountSnapshots.region, TEST_REGION))
     expect(snapshots.map(snapshot => [snapshot.stream, snapshot.sendingEnabled])).toEqual([
       ["transactional", false],
     ])

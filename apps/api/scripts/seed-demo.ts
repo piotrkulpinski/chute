@@ -1,7 +1,9 @@
 import { createOTP } from "@better-auth/utils/otp"
 import { PRODUCT_NAME } from "@chute/core/product"
-import { db } from "@chute/database"
+import { db, pool, requireRow } from "@chute/database"
+import { accounts, twoFactors, users } from "@chute/database/schema"
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto"
+import { eq } from "drizzle-orm"
 import { env, isLocalStage } from "../src/env"
 
 // Creates the local demo account with two-factor sign-in already set up, so a person or an agent
@@ -20,31 +22,29 @@ if (!isLocalStage(env.NODE_ENV)) {
   throw new Error("The demo account holds a public password. Seed it only in development.")
 }
 
-await db.user.deleteMany({ where: { email: DEMO_EMAIL } })
+const password = await hashPassword(DEMO_PASSWORD)
+const secret = await symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: DEMO_TOTP_SECRET })
+const backupCodes = await symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: "[]" })
 
-const user = await db.user.create({
-  data: {
-    name: "Demo",
-    email: DEMO_EMAIL,
-    emailVerified: true,
-    twoFactorEnabled: true,
-    twoFactor: {
-      create: {
-        secret: await symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: DEMO_TOTP_SECRET }),
-        backupCodes: await symmetricEncrypt({ key: env.BETTER_AUTH_SECRET, data: "[]" }),
-      },
-    },
-  },
-})
+await db.transaction(async transaction => {
+  await transaction.delete(users).where(eq(users.email, DEMO_EMAIL))
 
-// Better Auth's email and password sign-in reads the `credential` account keyed by the user's id.
-await db.account.create({
-  data: {
+  const user = requireRow(
+    await transaction
+      .insert(users)
+      .values({ name: "Demo", email: DEMO_EMAIL, emailVerified: true, twoFactorEnabled: true })
+      .returning({ id: users.id }),
+  )
+
+  await transaction.insert(twoFactors).values({ userId: user.id, secret, backupCodes })
+
+  // Better Auth looks up the credential account by the user's id.
+  await transaction.insert(accounts).values({
     userId: user.id,
     accountId: user.id,
     providerId: "credential",
-    password: await hashPassword(DEMO_PASSWORD),
-  },
+    password,
+  })
 })
 
 const otp = createOTP(DEMO_TOTP_SECRET)
@@ -53,4 +53,4 @@ console.info(`Demo account: ${DEMO_EMAIL}, password ${DEMO_PASSWORD}`)
 console.info(`Authenticator setup: ${otp.url(PRODUCT_NAME, DEMO_EMAIL)}`)
 console.info(`Code now, valid up to 30 seconds: ${await otp.totp()}`)
 
-await db.$disconnect()
+await pool.end()

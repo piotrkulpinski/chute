@@ -5,10 +5,9 @@ import { ORPCError, os } from "@orpc/server"
 import { auth } from "../lib/auth"
 
 /** Raises the idle timeout of the request being served to this many seconds. */
-export type ExtendTimeout = (seconds: number) => void
+type ExtendTimeout = (seconds: number) => void
 
-/** What every procedure gets from the handler that serves it. */
-interface Context {
+export interface ProcedureContext {
   headers: Headers
   /**
    * Whether a session cookie may stand for the caller. Only the web app's `/rpc` sets it, behind
@@ -22,19 +21,14 @@ interface Context {
   extendTimeout?: ExtendTimeout
 }
 
-/** What a procedure declares about itself with `.meta()`, for the middleware to read. */
 export interface ProcedureMeta {
   /** The scope an API key needs to call the procedure. A signed-in person holds every scope. */
   scope?: ApiKeyScope
   /** Set by `personProcedure`: no API key may call it. */
   personOnly?: boolean
-  /** Whether the procedure only reads. The MCP server marks its tool read-only by it. */
-  readOnly?: boolean
-  /** Whether repeating a call with the same input changes nothing more. Marks the MCP tool. */
-  idempotent?: boolean
   /**
    * False keeps the procedure off the MCP server, with a comment saying why. Every other
-   * procedure an API key may call is a tool.
+   * procedure an API key may call is an action of its namespace's MCP tool.
    */
   mcp?: boolean
 }
@@ -49,13 +43,15 @@ export type Caller =
   | { kind: "person"; userId: string }
   | { kind: "apiKey"; apiKey: Pick<ApiKey, "id" | "workspaceId" | "scopes"> }
 
-/** The token of an `Authorization: Bearer <token>` header, or undefined. */
 export function findBearerToken(authorization: string | null) {
   const match = authorization?.match(/^Bearer\s+(\S+)\s*$/i)
   return match?.[1]
 }
 
-async function findCaller({ headers, acceptsSession }: Context): Promise<Caller | undefined> {
+async function findCaller({
+  headers,
+  acceptsSession,
+}: ProcedureContext): Promise<Caller | undefined> {
   const authorization = headers.get("authorization")
 
   // A request that sends a key is judged by the key alone, never by a cookie riding along.
@@ -86,7 +82,7 @@ async function findCaller({ headers, acceptsSession }: Context): Promise<Caller 
  * parsed values and a malformed request answers 400 before authentication runs.
  */
 const publicProcedure = os
-  .$context<Context>()
+  .$context<ProcedureContext>()
   .$meta<ProcedureMeta>({})
   .$config({ initialInputValidationIndex: Number.NEGATIVE_INFINITY })
 
@@ -113,10 +109,8 @@ export const authedProcedure = publicProcedure.use(async ({ context, next, proce
   return next({ context: { caller } })
 })
 
-/** A procedure that needs the `admin` scope, which a signed-in person always holds. */
 export const adminProcedure = authedProcedure.meta({ scope: "admin" })
 
-/** A procedure only a signed-in person may call, such as creating a workspace. */
 export const personProcedure = authedProcedure
   .meta({ personOnly: true })
   .use(({ context, next }) => {

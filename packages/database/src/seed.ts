@@ -1,17 +1,16 @@
 import { API_KEY_SCOPES, isAgentGrantable } from "@chute/core/api-keys"
+import { eq } from "drizzle-orm"
 import { createApiKey } from "./api-keys"
-import { db } from "./index"
-import { createWorkspace, findWorkspaceBySlug } from "./workspaces"
+import { db, pool, requireRow } from "./index"
+import { topics, workspaces } from "./schema"
+import { getLocalWorkspace } from "./seed-workspace"
 
 /**
  * Seeds a local database: one workspace with a sender per stream, a public domain, a marketing
- * domain and two topics, and one API key holding every scope an agent may hold. The token is printed once and never stored.
- * Each run adds another key to the same workspace, so a lost token is replaced by running the
- * script again.
+ * domain and two topics, and one API key holding every scope an agent may hold. The token is
+ * printed once and never stored. Each run adds another key to the same workspace, so a lost
+ * token is replaced by running the script again.
  */
-
-const WORKSPACE_NAME = "Local"
-const WORKSPACE_SLUG = "local"
 
 // A reserved domain, so a local send never names a real sender. The fake transport takes it.
 const WORKSPACE_SENDER = "Local <hello@example.com>"
@@ -34,24 +33,31 @@ const TOPICS = [
   },
 ] as const
 
-const existing =
-  (await findWorkspaceBySlug(WORKSPACE_SLUG)) ??
-  (await createWorkspace({ name: WORKSPACE_NAME, slug: WORKSPACE_SLUG }))
+const existing = await getLocalWorkspace()
 
-const workspace = await db.workspace.update({
-  where: { id: existing.id },
-  data: {
-    transactionalFrom: existing.transactionalFrom ?? WORKSPACE_SENDER,
-    marketingFrom: existing.marketingFrom ?? WORKSPACE_MARKETING_SENDER,
-    publicDomain: existing.publicDomain ?? WORKSPACE_PUBLIC_DOMAIN,
-    marketingDomain: existing.marketingDomain ?? WORKSPACE_MARKETING_DOMAIN,
-  },
-})
+const workspace = requireRow(
+  await db
+    .update(workspaces)
+    .set({
+      transactionalFrom: existing.transactionalFrom ?? WORKSPACE_SENDER,
+      marketingFrom: existing.marketingFrom ?? WORKSPACE_MARKETING_SENDER,
+      publicDomain: existing.publicDomain ?? WORKSPACE_PUBLIC_DOMAIN,
+      marketingDomain: existing.marketingDomain ?? WORKSPACE_MARKETING_DOMAIN,
+    })
+    .where(eq(workspaces.id, existing.id))
+    .returning({
+      id: workspaces.id,
+      name: workspaces.name,
+      slug: workspaces.slug,
+      publicDomain: workspaces.publicDomain,
+      marketingDomain: workspaces.marketingDomain,
+    }),
+)
 
-await db.topic.createMany({
-  data: TOPICS.map(topic => ({ ...topic, workspaceId: workspace.id })),
-  skipDuplicates: true,
-})
+await db
+  .insert(topics)
+  .values(TOPICS.map(topic => ({ ...topic, workspaceId: workspace.id })))
+  .onConflictDoNothing()
 
 const { apiKey, token } = await createApiKey({
   workspaceId: workspace.id,
@@ -65,4 +71,4 @@ console.log(`Marketing pages: http://${workspace.marketingDomain}:<API_PORT>`)
 console.log(`API key: ${apiKey.name} (${apiKey.id}), scopes ${apiKey.scopes.join(", ")}`)
 console.log(`Token, shown once: ${token}`)
 
-await db.$disconnect()
+await pool.end()

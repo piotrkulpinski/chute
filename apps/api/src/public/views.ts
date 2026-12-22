@@ -1,21 +1,19 @@
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { html, raw } from "hono/html"
 import { getAccentColors, PAGE_COLORS } from "./colors"
 
 /**
  * The pages a recipient sees on a workspace's public domain, rendered on the server in the
- * workspace's branding. They load no script and no outside style: the only remote file is the
- * logo, which `readWorkspaceBranding` allows from HTTPS alone. Every value is escaped by `html`.
+ * workspace's branding. They load no outside script or style: the only remote file is the logo,
+ * which `readWorkspaceBranding` allows from HTTPS alone. Every value is escaped by `html`.
  */
 
-/** What a page needs of the workspace. */
 export interface PageWorkspace {
   name: string
   branding: unknown
 }
 
-/** One topic on the preferences form. */
-export interface PreferenceTopic {
+interface PreferenceTopic {
   id: string
   name: string
   description: string | null
@@ -32,13 +30,11 @@ interface MessagePageOptions {
 
 interface ConfirmPageOptions {
   workspace: PageWorkspace
-  /** The address the request was made for. */
   email: string
   /** Where the form posts, `/confirm/<token>`. */
   formAction: string
 }
 
-/** The banner the preferences page shows after a save. */
 export type PreferencesNotice = "saved" | "unsubscribed_all" | "blocked"
 
 interface PreferencesPageOptions {
@@ -55,6 +51,9 @@ interface PreferencesPageOptions {
 }
 
 const DEFAULT_ACCENT_COLOR = "#0f766e"
+
+/** Posts the confirm page's form as it loads. The page's CSP allows this exact text by hash. */
+export const CONFIRM_SCRIPT = "document.forms[0].submit()"
 
 const NOTICES: Record<PreferencesNotice, string> = {
   saved: "Your preferences are saved.",
@@ -108,8 +107,8 @@ footer { max-width: 480px; margin: 16px auto 0; font-size: 13px; color: var(--mu
 }
 
 function renderLayout(workspace: PageWorkspace, title: string, content: unknown) {
-  const branding = readWorkspaceBranding(workspace.branding)
-  const name = branding.name ?? workspace.name
+  const branding = getWorkspaceBranding(workspace)
+  const name = branding.name
   const brand = branding.logoUrl
     ? html`<img src="${branding.logoUrl}" alt="${name}" />`
     : html`${name}`
@@ -135,7 +134,6 @@ function renderLayout(workspace: PageWorkspace, title: string, content: unknown)
     </html>`
 }
 
-/** A page that states one outcome, such as a confirmed subscription or a broken link. */
 export function renderMessagePage({ workspace, title, message }: MessagePageOptions) {
   return renderLayout(
     workspace,
@@ -146,12 +144,12 @@ export function renderMessagePage({ workspace, title, message }: MessagePageOpti
 }
 
 /**
- * The page a confirmation link opens: one button that posts to the link. Opening the page
- * changes nothing, so a mail scanner that opens the link confirms nothing, and the form works
- * without JavaScript.
+ * The page a confirmation link opens. Its script posts the form at once, so the click in the
+ * email is enough. The request for the page changes nothing, so a mail scanner that only fetches
+ * the link confirms nothing. The button is for a browser without JavaScript.
  */
 export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageOptions) {
-  const name = readWorkspaceBranding(workspace.branding).name ?? workspace.name
+  const { name } = getWorkspaceBranding(workspace)
   const title = "Confirm your subscription"
 
   return renderLayout(
@@ -166,8 +164,14 @@ export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageO
       </form>
       <p class="muted small">
         If you didn’t ask for this, close this page. You won’t get anything else from ${name}.
-      </p>`,
+      </p>
+      ${raw(`<script>${CONFIRM_SCRIPT}</script>`)}`,
   )
+}
+
+/** Whether a topic is off and the page may not turn it on, which leaves its box disabled. */
+function isTopicLocked(topic: PreferenceTopic) {
+  return !topic.isSubscribed && !topic.canTurnOn
 }
 
 function renderTopic(
@@ -195,7 +199,6 @@ function renderTopic(
   </div>`
 }
 
-/** The lead under the title: what an unsubscribe link asks, or what the page manages. */
 function renderLead(name: string, email: string, unsubscribeTopic: PreferenceTopic | undefined) {
   if (!unsubscribeTopic) {
     return html`<p class="muted">Choose what ${name} emails to ${email}.</p>`
@@ -213,6 +216,23 @@ function renderLead(name: string, email: string, unsubscribeTopic: PreferenceTop
   </p>`
 }
 
+/** Why some boxes are off: the contact opted out of everything, or a topic needs a new signup. */
+function renderExplanation(name: string, topics: PreferenceTopic[], isOptedOut: boolean) {
+  if (isOptedOut) {
+    return html`<p class="notice">
+      You unsubscribed from all email from ${name}. To get email again, sign up again on their site.
+    </p>`
+  }
+
+  if (topics.some(isTopicLocked)) {
+    return html`<p class="notice">
+      To turn on a topic that is off here, sign up for it again on ${name}’s site.
+    </p>`
+  }
+
+  return ""
+}
+
 /**
  * The preferences form: one box per topic, a save button and an unsubscribe-from-all button. It
  * posts to its own token, so it works without JavaScript.
@@ -226,20 +246,9 @@ export function renderPreferencesPage({
   unsubscribeTopicId,
   notice,
 }: PreferencesPageOptions) {
-  const name = readWorkspaceBranding(workspace.branding).name ?? workspace.name
+  const { name } = getWorkspaceBranding(workspace)
   const unsubscribeTopic = topics.find(topic => topic.id === unsubscribeTopicId)
   const title = "Email preferences"
-
-  const explanation = isOptedOut
-    ? html`<p class="notice">
-        You unsubscribed from all email from ${name}. To get email again, sign up again on their
-        site.
-      </p>`
-    : topics.some(topic => !topic.isSubscribed && !topic.canTurnOn)
-      ? html`<p class="notice">
-          To turn on a topic that is off here, sign up for it again on ${name}’s site.
-        </p>`
-      : ""
 
   const form =
     topics.length === 0
@@ -251,12 +260,7 @@ export function renderPreferencesPage({
               const isHighlighted = topic.id === unsubscribeTopic?.id
               const isChecked = topic.isSubscribed && !isHighlighted
 
-              return renderTopic(
-                topic,
-                isChecked,
-                !topic.isSubscribed && !topic.canTurnOn,
-                isHighlighted,
-              )
+              return renderTopic(topic, isChecked, isTopicLocked(topic), isHighlighted)
             })}
           </fieldset>
           <div class="actions">
@@ -274,7 +278,7 @@ export function renderPreferencesPage({
     title,
     html`<h1>${title}</h1>
       ${renderLead(name, email, unsubscribeTopic)}
-      ${notice ? html`<p class="notice" role="status">${NOTICES[notice]}</p>` : ""} ${explanation}
-      ${form}`,
+      ${notice ? html`<p class="notice" role="status">${NOTICES[notice]}</p>` : ""}
+      ${renderExplanation(name, topics, isOptedOut)} ${form}`,
   )
 }

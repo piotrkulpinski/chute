@@ -1,27 +1,32 @@
 import {
+  type BroadcastStatus,
   CANCELLABLE_BROADCAST_STATUSES,
   EDITABLE_BROADCAST_STATUSES,
   isBroadcastEditable,
   SEGMENT_HOLDING_BROADCAST_STATUSES,
 } from "@chute/core/broadcasts"
 import { findSafetyStopReason } from "@chute/core/deliverability"
-import { MINUTE_MS } from "@underpin/utils"
+import { getPagination } from "@underpin/utils"
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm"
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core"
 import { getBroadcastSafetyCounts } from "./broadcast-results"
-import type { Prisma } from "./generated/client/client"
-import type { BroadcastStatus } from "./generated/client/enums"
-import { db, type Transaction } from "./index"
+import {
+  db,
+  requireRow,
+  type DatabaseClient,
+  type Transaction,
+  type WorkspaceRecordKey,
+} from "./index"
 import { CANCELLED_COPY_REASON } from "./messages"
+import type { PageOptions } from "./pagination"
+import { broadcasts, contacts, messages, subscriptions, topics } from "./schema"
+import { escapeLikePattern } from "./search"
 
 /**
  * The queries for a workspace's broadcasts. Each move between statuses is one conditional
  * update, so two callers racing on one broadcast never both win: the loser learns the status it
  * found instead.
  */
-
-interface BroadcastKey {
-  workspaceId: string
-  id: string
-}
 
 /** What a draft holds besides its body. A null clears a field. */
 interface BroadcastFields {
@@ -40,14 +45,13 @@ interface CreateBroadcastOptions extends BroadcastFields {
   body: string
 }
 
-interface ListBroadcastsOptions {
+interface ListBroadcastsOptions extends PageOptions {
   workspaceId: string
+  query?: string
   statuses?: BroadcastStatus[]
-  page: number
-  perPage: number
 }
 
-interface ApproveBroadcastOptions extends BroadcastKey {
+interface ApproveBroadcastOptions extends WorkspaceRecordKey {
   userId: string
   /**
    * The `updatedAt` of the version the person approved. A broadcast changed since answers
@@ -56,10 +60,6 @@ interface ApproveBroadcastOptions extends BroadcastKey {
   updatedAt: Date
 }
 
-/**
- * The answer of a move between statuses: the broadcast after it, or why it did not happen.
- * `status` names the status that refused the move.
- */
 export type BroadcastMove<T> =
   | { broadcast: T }
   | { error: "not_found" }
@@ -67,68 +67,100 @@ export type BroadcastMove<T> =
   | { error: "changed" }
 
 const TOPIC_SELECT = {
-  select: { id: true, key: true, name: true, kind: true, defaultSubscribed: true, deletedAt: true },
-} as const
-
-/** The columns a broadcast is answered with, without its body, for a list. */
-const BROADCAST_SUMMARY_SELECT = {
-  id: true,
-  subject: true,
-  preheader: true,
-  status: true,
-  scheduledAt: true,
-  warmupCap: true,
-  segmentId: true,
-  approvedAt: true,
-  approvedById: true,
-  cancelledAt: true,
-  statusReason: true,
-  recipientCount: true,
-  startedAt: true,
-  sentAt: true,
-  createdAt: true,
-  updatedAt: true,
-  workspaceId: true,
-  topic: TOPIC_SELECT,
-} as const satisfies Prisma.BroadcastSelect
-
-const BROADCAST_SELECT = { ...BROADCAST_SUMMARY_SELECT, body: true } as const
-
-export async function createBroadcast(options: CreateBroadcastOptions) {
-  return await db.broadcast.create({ data: options, select: BROADCAST_SELECT })
+  id: topics.id,
+  key: topics.key,
+  name: topics.name,
+  kind: topics.kind,
+  defaultSubscribed: topics.defaultSubscribed,
+  deletedAt: topics.deletedAt,
 }
 
-/** A broadcast of the workspace with its body, or undefined. */
-export async function findBroadcast({ workspaceId, id }: BroadcastKey, client: Transaction = db) {
-  const broadcast = await client.broadcast.findFirst({
-    where: { id, workspaceId },
-    select: BROADCAST_SELECT,
-  })
+const BROADCAST_SUMMARY_SELECT = {
+  id: broadcasts.id,
+  subject: broadcasts.subject,
+  preheader: broadcasts.preheader,
+  status: broadcasts.status,
+  scheduledAt: broadcasts.scheduledAt,
+  warmupCap: broadcasts.warmupCap,
+  segmentId: broadcasts.segmentId,
+  approvedAt: broadcasts.approvedAt,
+  approvedById: broadcasts.approvedById,
+  cancelledAt: broadcasts.cancelledAt,
+  statusReason: broadcasts.statusReason,
+  recipientCount: broadcasts.recipientCount,
+  startedAt: broadcasts.startedAt,
+  sentAt: broadcasts.sentAt,
+  createdAt: broadcasts.createdAt,
+  updatedAt: broadcasts.updatedAt,
+  workspaceId: broadcasts.workspaceId,
+  topic: TOPIC_SELECT,
+}
 
-  return broadcast ?? undefined
+const BROADCAST_SELECT = { ...BROADCAST_SUMMARY_SELECT, body: broadcasts.body }
+
+function selectBroadcasts(client: DatabaseClient) {
+  return client
+    .select(BROADCAST_SELECT)
+    .from(broadcasts)
+    .leftJoin(topics, eq(broadcasts.topicId, topics.id))
+}
+
+export async function createBroadcast(options: CreateBroadcastOptions) {
+  return await db.transaction(async transaction => {
+    const { id } = requireRow(
+      await transaction.insert(broadcasts).values(options).returning({ id: broadcasts.id }),
+    )
+    return requireRow(await selectBroadcasts(transaction).where(eq(broadcasts.id, id)))
+  })
+}
+
+export async function findBroadcast(
+  { workspaceId, id }: WorkspaceRecordKey,
+  client: DatabaseClient = db,
+) {
+  const [broadcast] = await selectBroadcasts(client).where(
+    and(eq(broadcasts.id, id), eq(broadcasts.workspaceId, workspaceId)),
+  )
+  return broadcast
 }
 
 /** The workspace's broadcasts, newest first, one page at a time, without their bodies. */
 export async function listBroadcasts({
   workspaceId,
+  query,
   statuses,
   page,
   perPage,
 }: ListBroadcastsOptions) {
-  const where: Prisma.BroadcastWhereInput = {
-    workspaceId,
-    ...(statuses && statuses.length > 0 && { status: { in: statuses } }),
-  }
-
+  const term = query?.trim()
+  const pattern = term ? `%${escapeLikePattern(term)}%` : undefined
+  const where = and(
+    eq(broadcasts.workspaceId, workspaceId),
+    pattern
+      ? or(
+          ilike(broadcasts.subject, pattern),
+          inArray(
+            broadcasts.topicId,
+            db
+              .select({ id: topics.id })
+              .from(topics)
+              .where(and(eq(topics.workspaceId, workspaceId), ilike(topics.name, pattern))),
+          ),
+        )
+      : undefined,
+    statuses?.length ? inArray(broadcasts.status, statuses) : undefined,
+  )
+  const { skip, take } = getPagination({ page, perPage })
   const [data, total] = await Promise.all([
-    db.broadcast.findMany({
-      where,
-      select: BROADCAST_SUMMARY_SELECT,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * perPage,
-      take: perPage,
-    }),
-    db.broadcast.count({ where }),
+    db
+      .select(BROADCAST_SUMMARY_SELECT)
+      .from(broadcasts)
+      .leftJoin(topics, eq(broadcasts.topicId, topics.id))
+      .where(where)
+      .orderBy(desc(broadcasts.createdAt), desc(broadcasts.id))
+      .limit(take)
+      .offset(skip),
+    db.$count(broadcasts, where),
   ])
 
   return { data, total }
@@ -139,20 +171,27 @@ export async function listBroadcasts({
  * changed since), and answers it after the move, or why the move did not happen.
  */
 async function moveBroadcast(
-  { workspaceId, id }: BroadcastKey,
+  { workspaceId, id }: WorkspaceRecordKey,
   from: readonly BroadcastStatus[],
-  data: Prisma.BroadcastUncheckedUpdateManyInput,
+  data: PgUpdateSetSource<typeof broadcasts>,
   updatedAt?: Date,
-  client: Transaction = db,
+  client: DatabaseClient = db,
 ): Promise<BroadcastMove<NonNullable<Awaited<ReturnType<typeof findBroadcast>>>>> {
-  const { count } = await client.broadcast.updateMany({
-    where: { id, workspaceId, status: { in: [...from] }, ...(updatedAt && { updatedAt }) },
-    data,
-  })
+  const { rowCount } = await client
+    .update(broadcasts)
+    .set(data)
+    .where(
+      and(
+        eq(broadcasts.id, id),
+        eq(broadcasts.workspaceId, workspaceId),
+        inArray(broadcasts.status, from),
+        updatedAt ? eq(broadcasts.updatedAt, updatedAt) : undefined,
+      ),
+    )
 
   const broadcast = await findBroadcast({ workspaceId, id }, client)
   if (!broadcast) return { error: "not_found" }
-  if (count > 0) return { broadcast }
+  if (rowCount) return { broadcast }
   if (!from.includes(broadcast.status)) return { error: "status", status: broadcast.status }
 
   return { error: "changed" }
@@ -163,7 +202,7 @@ async function moveBroadcast(
  * approves only what was scheduled, so a change needs a new request. A call that changes no
  * field leaves the broadcast and its request as they are.
  */
-export async function updateBroadcast(key: BroadcastKey, fields: BroadcastFields) {
+export async function updateBroadcast(key: WorkspaceRecordKey, fields: BroadcastFields) {
   if (Object.values(fields).every(value => value === undefined)) {
     const broadcast = await findBroadcast(key)
     if (!broadcast) return { error: "not_found" as const }
@@ -182,11 +221,11 @@ export async function updateBroadcast(key: BroadcastKey, fields: BroadcastFields
  * `notify` queues the approval notice in the same transaction, so a request never waits unseen.
  */
 export async function scheduleBroadcast(
-  key: BroadcastKey,
+  key: WorkspaceRecordKey,
   scheduledAt: Date | null,
   notify: (transaction: Transaction, broadcastId: string) => Promise<unknown>,
 ) {
-  return await db.$transaction(async transaction => {
+  return await db.transaction(async transaction => {
     const move = await moveBroadcast(
       key,
       ["draft"],
@@ -219,34 +258,30 @@ export async function approveBroadcast({ userId, updatedAt, ...key }: ApproveBro
   )
 }
 
-// Failing the queued copies of a large list takes seconds, past Prisma's default of five.
-const CANCEL_TIMEOUT_MS = 2 * MINUTE_MS
-
 /**
  * Cancels a broadcast that has not started sending, or one that is paused. The copies a paused
  * one still had queued fail with the reason, in the same transaction, so none goes out later.
  */
-export async function cancelBroadcast(key: BroadcastKey) {
-  return await db.$transaction(
-    async transaction => {
-      const move = await moveBroadcast(
-        key,
-        CANCELLABLE_BROADCAST_STATUSES,
-        { status: "cancelled", cancelledAt: new Date(), statusReason: null },
-        undefined,
-        transaction,
-      )
-      if ("broadcast" in move) {
-        await transaction.message.updateMany({
-          where: { broadcastId: key.id, status: "queued" },
-          data: { status: "failed", statusReason: CANCELLED_COPY_REASON },
-        })
-      }
+export async function cancelBroadcast(key: WorkspaceRecordKey) {
+  return await db.transaction(async transaction => {
+    // Cancelling a large list fails every queued copy in one update.
+    await transaction.execute(sql`SET LOCAL transaction_timeout = '2min'`)
+    const move = await moveBroadcast(
+      key,
+      CANCELLABLE_BROADCAST_STATUSES,
+      { status: "cancelled", cancelledAt: new Date(), statusReason: null },
+      undefined,
+      transaction,
+    )
+    if ("broadcast" in move) {
+      await transaction
+        .update(messages)
+        .set({ status: "failed", statusReason: CANCELLED_COPY_REASON })
+        .where(and(eq(messages.broadcastId, key.id), eq(messages.status, "queued")))
+    }
 
-      return move
-    },
-    { timeout: CANCEL_TIMEOUT_MS },
-  )
+    return move
+  })
 }
 
 /**
@@ -255,7 +290,7 @@ export async function cancelBroadcast(key: BroadcastKey) {
  * to read.
  */
 export async function pauseBroadcast(
-  key: BroadcastKey,
+  key: WorkspaceRecordKey,
   reason: string,
   from: readonly BroadcastStatus[] = ["sending"],
 ) {
@@ -269,7 +304,7 @@ export async function pauseBroadcast(
  * only the copies sent from now. Otherwise the count goes on, so a pause for another reason never
  * resets the copies the stop has seen.
  */
-export async function resumeBroadcast(key: BroadcastKey) {
+export async function resumeBroadcast(key: WorkspaceRecordKey) {
   const current = await findBroadcast(key)
   if (!current) return { error: "not_found" as const }
 
@@ -292,9 +327,18 @@ export async function resumeBroadcast(key: BroadcastKey) {
  * subscription row counts. The send still checks each address, so this is the most it reaches.
  */
 export async function countTopicSubscribers(workspaceId: string, topicId: string) {
-  return await db.subscription.count({
-    where: { workspaceId, topicId, status: "subscribed", contact: { status: "active" } },
-  })
+  return await db.$count(
+    subscriptions,
+    and(
+      eq(subscriptions.workspaceId, workspaceId),
+      eq(subscriptions.topicId, topicId),
+      eq(subscriptions.status, "subscribed"),
+      inArray(
+        subscriptions.contactId,
+        db.select({ id: contacts.id }).from(contacts).where(eq(contacts.status, "active")),
+      ),
+    ),
+  )
 }
 
 /**
@@ -302,17 +346,19 @@ export async function countTopicSubscribers(workspaceId: string, topicId: string
  * they end. Its conditions, sort and limit must not change under them.
  */
 export async function listSegmentHoldingBroadcasts(workspaceId: string, segmentId: string) {
-  return await db.broadcast.findMany({
-    where: {
-      workspaceId,
-      segmentId,
-      status: { in: [...SEGMENT_HOLDING_BROADCAST_STATUSES] },
-    },
-    select: { id: true, subject: true, status: true },
-  })
+  return await db
+    .select({ id: broadcasts.id, subject: broadcasts.subject, status: broadcasts.status })
+    .from(broadcasts)
+    .where(
+      and(
+        eq(broadcasts.workspaceId, workspaceId),
+        eq(broadcasts.segmentId, segmentId),
+        inArray(broadcasts.status, SEGMENT_HOLDING_BROADCAST_STATUSES),
+      ),
+    )
 }
 
-interface ExtendBroadcastOptions extends BroadcastKey {
+interface ExtendBroadcastOptions extends WorkspaceRecordKey {
   userId: string
   /** The new cap, above the recipients the broadcast already reached. */
   warmupCap: number

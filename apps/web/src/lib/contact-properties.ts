@@ -7,15 +7,13 @@ import {
   isContactPropertyName,
 } from "@chute/core/contact-properties"
 import type { QueryClient } from "@tanstack/react-query"
-import { slugify } from "@underpin/utils"
+import { slugify, uniqBy } from "@underpin/utils"
 import { z } from "zod"
 import { orpc } from "~/lib/api"
 import type { AppOutputs } from "~/lib/api-contract"
 
-/** One property of the workspace's schema. */
 export type ContactProperty = AppOutputs["contactProperties"]["list"]["data"][number]
 
-/** Each type as the schema's form and list name it. */
 export const PROPERTY_TYPE_LABELS = {
   string: "Text",
   number: "Number",
@@ -24,7 +22,6 @@ export const PROPERTY_TYPE_LABELS = {
   enum: "One of a list",
 } as const satisfies Record<ContactPropertyType, string>
 
-/** The workspace's property schema. */
 export function contactPropertiesQuery(workspace: string) {
   return orpc.contactProperties.list.queryOptions({
     input: { workspace },
@@ -46,10 +43,7 @@ export function parseOptions(text: string) {
     .split("\n")
     .map(option => option.trim())
     .filter(Boolean)
-  return options.filter(
-    (option, index) =>
-      options.findIndex(other => other.toLowerCase() === option.toLowerCase()) === index,
-  )
+  return uniqBy(options, option => option.toLowerCase())
 }
 
 const label = z
@@ -65,7 +59,6 @@ const optionsText = z
     `List at most ${CONTACT_PROPERTY_MAX_OPTIONS} options.`,
   )
 
-/** The New property form. The API checks the same rules. */
 export const newPropertySchema = z
   .object({
     label,
@@ -78,10 +71,8 @@ export const newPropertySchema = z
     path: ["options"],
   })
 
-/** The Edit property form: the label, and an `enum` property's options. */
 export const editPropertySchema = z.object({ label, options: optionsText })
 
-/** A property name derived from its label: `Renews on` becomes `renews_on`. */
 export function formatPropertyName(text: string) {
   return slugify(text)
     .replaceAll("-", "_")

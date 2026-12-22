@@ -1,25 +1,6 @@
-import { type AnyFormApi, createFormHook, revalidateLogic } from "@tanstack/react-form"
-import { fieldComponents, fieldContext, formComponents, formContext } from "@underpin/ui/form"
+import type { AnyFormApi } from "@tanstack/react-form"
 import { sortErrors } from "~/lib/form-errors"
 import { toastFailure } from "~/lib/toast"
-
-const formHook = createFormHook({
-  fieldContext,
-  formContext,
-  fieldComponents,
-  formComponents,
-})
-
-/**
- * The app's form hook, with every `@underpin/ui` field and form component registered:
- * `<form.AppField name="x">{field => <field.TextField />}</form.AppField>` and
- * `<form.SubmitButton />` inside a `<Form form={form}>`. A form passes its schema under
- * `validators.onDynamic`: validation is quiet until the first submit and live on every change
- * after it.
- */
-// oxlint-disable-next-line func-style -- the type carries the hook's inferred generics, which a declaration would restate
-export const useAppForm: typeof formHook.useAppForm = options =>
-  formHook.useAppForm({ validationLogic: revalidateLogic(), ...options })
 
 interface SubmitOptions {
   /**

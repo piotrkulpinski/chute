@@ -15,9 +15,9 @@ bun run db:seed
 bun run dev
 ```
 
-Before `bun run db:seed`, set `BETTER_AUTH_SECRET` in `.env` to the output of `openssl rand -base64 32`. `bun install` also generates the Prisma client.
+Before `bun run db:seed`, set `BETTER_AUTH_SECRET` in `.env` to the output of `openssl rand -base64 32`.
 
-- `docker compose up -d` starts Postgres 17 on `localhost:6970`.
+- `docker compose up -d` starts Postgres 18.7 on `localhost:6970`.
 - `bun run db:seed` creates a local workspace and an API key, and prints the key once. It also creates the demo account (`demo@example.com`, password `demo1234`) with two-factor sign-in already set up, and prints its authenticator link and a current code.
 - `bun run db:seed:demo` recreates only the demo account and prints a fresh code.
 - `bun run db:seed:messages` adds 90 days of made-up mail, so the overview and the messages log have something to show.
@@ -49,12 +49,26 @@ bun run lint:knip
 
 The tests need the local Postgres. CI runs the same set against a Postgres service.
 
+## Database migrations
+
+Run `bun run db:deploy` to initialize an empty database or apply pending Drizzle migrations. The container runs the same command at startup.
+
+For a schema change, edit `packages/database/src/schema.ts`, run `bun run db:generate` and review the SQL before applying it. Commit the migration and its snapshot together.
+
+### Upgrading from PostgreSQL 17
+
+Stop Chute and all other writers. Back up the entire database with `pg_dump -Fc`, including the job queue. Keep the old volume intact. PostgreSQL 18 cannot use PostgreSQL 17 data files.
+
+Set `POSTGRES_VOLUME` to a new volume name and start only the `postgres` service. Restore the dump into the empty database with `pg_restore --exit-on-error --no-owner`. For a database created before Drizzle, run the separate conversion script outside this repository. Check the message counts and queued jobs before starting Chute. Keep the volume setting for future deployments.
+
+Before Chute resumes writes, you can roll back by starting the old images with the old volume. After writes resume, reconcile new messages and jobs before rolling back.
+
 ## Deployment
 
 Chute runs as one Dokploy compose, [`docker-compose.prod.yml`](docker-compose.prod.yml), with two services:
 
 - `chute` is built from [`apps/api/Dockerfile`](apps/api/Dockerfile). One Bun process serves the API, the MCP server, the job workers, the SES event consumer and the built web app. At boot it applies the committed migrations, then starts listening on port 3000.
-- `postgres` is Postgres 17 with its own volume. Only `chute` can reach it, and no port is published.
+- `postgres` is Postgres 18.7 with its own volume. Only `chute` can reach it, and no port is published.
 
 A person does every step below, in order, by hand. An agent never does them: each one changes the production host, Dokploy, DNS or Cloudflare.
 
@@ -65,7 +79,7 @@ A person does every step below, in order, by hand. An agent never does them: eac
 5. Add a Dokploy compose backup on the `postgres` service, to the R2 destination. Dokploy dumps the database with `pg_dump -Fc` on the schedule you set and keeps the number of dumps you choose. Then run the restore drill below once.
 6. Deploy, then check that the container turns healthy. Its healthcheck calls `/healthz`.
 
-A sending app joins `chute-internal` and calls `http://chute:3000/v1/workspaces/<workspace>/emails` with a key from its workspace. `@underpin/email` has a Chute transport for this.
+A sending app joins `chute-internal` and calls `http://chute:3000/v1/workspaces/<workspace>/emails/send` with a key from its workspace. `@underpin/email` has a Chute transport for this.
 
 ### Backups and the restore drill
 
@@ -101,6 +115,6 @@ A workspace can also have a marketing domain, such as `news.example.com` beside 
 docker build -f apps/api/Dockerfile -t chute .
 ```
 
-The build installs the dependencies, generates the Prisma client, builds the web app and checks that every module the API imports resolves against the production install. On a machine that cannot pull `oven/bun:1.4.5-slim`, pass a local image with Bun 1.4.5 on glibc as `--build-arg BUN_IMAGE=<tag>`, or set `BUN_IMAGE` for the compose build.
+The build installs the dependencies, builds the web app and checks that every module the API imports resolves against the production install. On a machine that cannot pull `oven/bun:1.4.5-slim`, pass a local image with Bun 1.4.5 on glibc as `--build-arg BUN_IMAGE=<tag>`, or set `BUN_IMAGE` for the compose build.
 
-Each deploy recreates the `chute` container. The old one stops before the new one applies migrations and starts, so a deploy has a gap of a few seconds. Sending apps cover it with their retries.
+Each deploy recreates the `chute` container. The old one stops before the new one applies migrations and starts, so requests can fail during the upgrade. Sending apps retry those requests.

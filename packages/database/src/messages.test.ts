@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { eq } from "drizzle-orm"
 import { db } from "./index"
 import {
   createTransactionalMessage,
@@ -8,10 +9,14 @@ import {
   recordMessageError,
   startMessageAttempt,
 } from "./messages"
+import { contacts, messages, subscriptions, suppressions } from "./schema"
 import { createTestBlock, createTestDomain } from "./test-address-checks"
 import { createTestMessage } from "./test-messages"
 import { skipWithoutPostgres } from "./test-postgres"
+import { insertTestRow, getTestRow } from "./test-rows"
+import { createWeeklyReportTopic } from "./test-topics"
 import { createTestWorkspace } from "./test-workspace"
+import type { SubscriptionTopic } from "./topics"
 
 const EMAIL = {
   to: "Reader@Example.com",
@@ -74,7 +79,7 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
 
     expect(results[0].message.id).toBe(results[1].message.id)
     expect(results.filter(result => result.isDuplicate)).toHaveLength(1)
-    expect(await db.message.count({ where: { workspaceId: fixture.workspace.id } })).toBe(1)
+    expect(await db.$count(messages, eq(messages.workspaceId, fixture.workspace.id))).toBe(1)
   })
 
   test("keeps dedupe keys apart per workspace", async () => {
@@ -92,9 +97,9 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
   test("stores a suppressed address as skipped and never queues it", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "bounce" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "bounce" })
     let queuedCount = 0
 
     const { message } = await createTransactionalMessage({
@@ -119,13 +124,13 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
     }).catch((error: unknown) => error)
 
     expect(rejection).toBeInstanceOf(Error)
-    expect(await db.message.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(messages, eq(messages.workspaceId, fixture.workspace.id))).toBe(0)
   })
 
   test("links the message to the workspace's contact for the address", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
 
     const { message } = await createTransactionalMessage({
       ...EMAIL,
@@ -133,26 +138,13 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage", () => {
       enqueue: enqueueNothing,
     })
 
-    const stored = await db.message.findUnique({ where: { id: message.id } })
+    const [stored] = await db.select().from(messages).where(eq(messages.id, message.id)).limit(1)
     expect(stored?.contactId).toBe(contact.id)
   })
 })
 
-/** A topic of the workspace, opt-in unless `defaultSubscribed` says otherwise. */
-async function createTopic(workspaceId: string, defaultSubscribed = false) {
-  return await db.topic.create({
-    data: {
-      workspaceId,
-      key: "weekly-report",
-      name: "Weekly report",
-      kind: "notification",
-      defaultSubscribed,
-    },
-  })
-}
-
 /** Sends to the reader with the topic and answers the message and how many sends were queued. */
-async function sendWithTopic(workspaceId: string, topic: Awaited<ReturnType<typeof createTopic>>) {
+async function sendWithTopic(workspaceId: string, topic: SubscriptionTopic) {
   let queuedCount = 0
   const { message } = await createTransactionalMessage({
     ...EMAIL,
@@ -168,16 +160,14 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
   test("skips a contact who unsubscribed from a default-on topic", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId, true)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    const topic = await createWeeklyReportTopic(workspaceId)
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "api",
     })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
@@ -188,15 +178,15 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
       statusReason: 'The contact is not subscribed to the topic "weekly-report".',
     })
     expect(queuedCount).toBe(0)
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored.topicId).toBe(topic.id)
   })
 
   test("skips an opt-in topic for a contact without a row", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId)
-    await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const topic = await createWeeklyReportTopic(workspaceId, false)
+    await db.insert(contacts).values({ workspaceId, email: "reader@example.com" })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
 
@@ -206,45 +196,44 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
 
   test("skips an opt-in topic for an address without a contact, and creates none", async () => {
     await using fixture = await createTestWorkspace()
-    const topic = await createTopic(fixture.workspace.id)
+    const topic = await createWeeklyReportTopic(fixture.workspace.id, false)
 
     const { message, queuedCount } = await sendWithTopic(fixture.workspace.id, topic)
 
     expect(message).toMatchObject({ status: "skipped", skipReason: "unsubscribed" })
     expect(queuedCount).toBe(0)
-    expect(await db.contact.count({ where: { workspaceId: fixture.workspace.id } })).toBe(0)
+    expect(await db.$count(contacts, eq(contacts.workspaceId, fixture.workspace.id))).toBe(0)
   })
 
   test("creates a contact for a default-on topic send to an address without one", async () => {
     await using fixture = await createTestWorkspace()
-    const topic = await createTopic(fixture.workspace.id, true)
+    const topic = await createWeeklyReportTopic(fixture.workspace.id)
 
     const { message, queuedCount } = await sendWithTopic(fixture.workspace.id, topic)
 
-    const contact = await db.contact.findFirstOrThrow({
-      where: { workspaceId: fixture.workspace.id },
-    })
+    const contact = await getTestRow(contacts, eq(contacts.workspaceId, fixture.workspace.id))
     expect(contact).toMatchObject({ email: "reader@example.com", status: "active", source: "send" })
+    expect(message.status).toBe("queued")
     expect(queuedCount).toBe(1)
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored.contactId).toBe(contact.id)
   })
 
   test("skips a contact who complained, even with a subscribed row", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId)
-    const contact = await db.contact.create({
-      data: { workspaceId, email: "reader@example.com", status: "complained" },
+    const topic = await createWeeklyReportTopic(workspaceId, false)
+    const contact = await insertTestRow(contacts, {
+      workspaceId,
+      email: "reader@example.com",
+      status: "complained",
     })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "subscribed",
-        source: "api",
-      },
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "subscribed",
+      source: "api",
     })
 
     const { message } = await sendWithTopic(workspaceId, topic)
@@ -255,10 +244,10 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
   test("names the suppression when the address is both suppressed and unsubscribed", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId)
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    const topic = await createWeeklyReportTopic(workspaceId, false)
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
     const { message } = await sendWithTopic(workspaceId, topic)
 
@@ -268,8 +257,8 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
   test("sends a default-on topic to a contact without a row", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId, true)
-    await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const topic = await createWeeklyReportTopic(workspaceId)
+    await db.insert(contacts).values({ workspaceId, email: "reader@example.com" })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
 
@@ -277,29 +266,17 @@ describe.skipIf(skipWithoutPostgres)("createTransactionalMessage with a topic", 
     expect(queuedCount).toBe(1)
   })
 
-  test("sends a default-on topic to an address without a contact", async () => {
-    await using fixture = await createTestWorkspace()
-    const topic = await createTopic(fixture.workspace.id, true)
-
-    const { message, queuedCount } = await sendWithTopic(fixture.workspace.id, topic)
-
-    expect(message.status).toBe("queued")
-    expect(queuedCount).toBe(1)
-  })
-
   test("sends an opt-in topic to a subscribed contact", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "subscribed",
-        source: "api",
-      },
+    const topic = await createWeeklyReportTopic(workspaceId, false)
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "subscribed",
+      source: "api",
     })
 
     const { message, queuedCount } = await sendWithTopic(workspaceId, topic)
@@ -335,7 +312,7 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
 
     expect((await startMessageAttempt(message.id))?.attempts).toBe(1)
 
-    await db.message.update({ where: { id: message.id }, data: { status: "sent" } })
+    await db.update(messages).set({ status: "sent" }).where(eq(messages.id, message.id))
     expect(await startMessageAttempt(message.id)).toBeUndefined()
   })
 
@@ -347,13 +324,13 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
       workspaceId,
       enqueue: enqueueNothing,
     })
-    await db.suppression.create({
-      data: { workspaceId, email: "reader@example.com", reason: "complaint" },
-    })
+    await db
+      .insert(suppressions)
+      .values({ workspaceId, email: "reader@example.com", reason: "complaint" })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored).toMatchObject({ status: "skipped", skipReason: "suppressed", attempts: 0 })
   })
 
@@ -370,7 +347,7 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored).toMatchObject({ status: "failed", rejectReason: "blocked", attempts: 0 })
   })
 
@@ -384,40 +361,36 @@ describe.skipIf(skipWithoutPostgres)("startMessageAttempt", () => {
       workspaceId: fixture.workspace.id,
       enqueue: enqueueNothing,
     })
-    await db.suppression.create({
-      data: {
-        workspaceId: null,
-        sourceWorkspaceId: other.workspace.id,
-        email: to,
-        reason: "bounce",
-      },
+    await db.insert(suppressions).values({
+      workspaceId: null,
+      sourceWorkspaceId: other.workspace.id,
+      email: to,
+      reason: "bounce",
     })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored).toMatchObject({ status: "skipped", skipReason: "suppressed" })
   })
 
   test("skips a queued topic message whose contact unsubscribed since it was stored", async () => {
     await using fixture = await createTestWorkspace()
     const workspaceId = fixture.workspace.id
-    const topic = await createTopic(workspaceId, true)
-    const contact = await db.contact.create({ data: { workspaceId, email: "reader@example.com" } })
+    const topic = await createWeeklyReportTopic(workspaceId)
+    const contact = await insertTestRow(contacts, { workspaceId, email: "reader@example.com" })
     const { message } = await sendWithTopic(workspaceId, topic)
-    await db.subscription.create({
-      data: {
-        workspaceId,
-        contactId: contact.id,
-        topicId: topic.id,
-        status: "unsubscribed",
-        source: "api",
-      },
+    await db.insert(subscriptions).values({
+      workspaceId,
+      contactId: contact.id,
+      topicId: topic.id,
+      status: "unsubscribed",
+      source: "api",
     })
 
     expect(await startMessageAttempt(message.id)).toBeUndefined()
 
-    const stored = await db.message.findUniqueOrThrow({ where: { id: message.id } })
+    const stored = await getTestRow(messages, eq(messages.id, message.id))
     expect(stored).toMatchObject({ status: "skipped", skipReason: "unsubscribed", attempts: 0 })
   })
 })
@@ -445,11 +418,11 @@ describe.skipIf(skipWithoutPostgres)("recordMessageError", () => {
       workspaceId: fixture.workspace.id,
       enqueue: enqueueNothing,
     })
-    await db.message.update({ where: { id: message.id }, data: { status: "delivered" } })
+    await db.update(messages).set({ status: "delivered" }).where(eq(messages.id, message.id))
 
     await recordMessageError(message.id, "Timed out")
 
-    expect(await db.message.findUniqueOrThrow({ where: { id: message.id } })).toMatchObject({
+    expect(await getTestRow(messages, eq(messages.id, message.id))).toMatchObject({
       status: "delivered",
       statusReason: null,
     })
@@ -551,12 +524,14 @@ describe.skipIf(skipWithoutPostgres)("findMessageWithEvents", () => {
       status: "bounced",
       events: [
         { type: "bounce", bounceType: "permanent", occurredAt: new Date("2026-11-02T10:05:00Z") },
-        { type: "delivery", occurredAt: new Date("2026-11-02T10:01:00Z") },
+        { type: "delivery", occurredAt: new Date("2026-11-02T10:01:00.123Z") },
       ],
     })
 
     const found = await findMessageWithEvents({ workspaceId: fixture.workspace.id, id: message.id })
     expect(found?.html).toBe("<p>Hello</p>")
+    expect(found?.events[0]?.occurredAt).toEqual(new Date("2026-11-02T10:01:00.123Z"))
+    expect(found?.events[0]).not.toHaveProperty("payload")
     expect(found?.events.map(event => [event.type, event.bounceType])).toEqual([
       ["delivery", null],
       ["bounce", "permanent"],

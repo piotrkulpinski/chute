@@ -1,33 +1,57 @@
-import { PrismaPg } from "@prisma/adapter-pg"
-import { env } from "./env"
-import { PrismaClient } from "./generated/client/client"
-import { customIdExtension } from "./ids"
+import { and, defineRelations, eq } from "drizzle-orm"
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres"
+import type { AnyPgColumn } from "drizzle-orm/pg-core"
+import { Pool } from "pg"
+import { env, getDatabaseUrl } from "./env"
+import { events, messages } from "./schema"
 
-function createClient() {
-  // An idle connection closes after a minute, not pg's default ten seconds: reopening one costs
-  // 15 to 30 ms, which the first request after a short pause would pay.
-  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL, idleTimeoutMillis: 60_000 })
-  // A workspace's token secret signs its links, so a query that answers a workspace never
-  // carries it by accident: only `findWorkspaceTokenSecret` reads it.
-  return new PrismaClient({ adapter, omit: { workspace: { tokenSecret: true } } }).$extends(
-    customIdExtension,
-  )
+export interface WorkspaceRecordKey {
+  workspaceId: string
+  id: string
 }
 
-// Bun's watch mode reloads modules in the same process, so the client is kept on `globalThis`
-// in development rather than opening a new pool on every reload.
-const globalForPrisma = globalThis as unknown as {
-  prismaGlobal?: ReturnType<typeof createClient>
+interface WorkspaceTable {
+  workspaceId: AnyPgColumn<{ data: string }>
+  id: AnyPgColumn<{ data: string }>
 }
 
-const db = globalForPrisma.prismaGlobal ?? createClient()
+export type DatabaseClient = NodePgDatabase<typeof RELATIONS>
+export type Transaction = Parameters<Parameters<DatabaseClient["transaction"]>[0]>[0]
 
-if (env.NODE_ENV === "development") globalForPrisma.prismaGlobal = db
+declare global {
+  var chutePool: Pool | undefined
+}
 
-/** The client an interactive transaction hands its callback. */
-export type Transaction = Omit<
-  typeof db,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends"
->
+const RELATIONS = defineRelations({ messages, events }, relations => ({
+  messages: {
+    events: relations.many.events({
+      from: [relations.messages.workspaceId, relations.messages.id],
+      to: [relations.events.workspaceId, relations.events.messageId],
+    }),
+  },
+}))
 
-export { db }
+// Bun reloads modules in the same process during development. Reuse its connections.
+export const pool =
+  globalThis.chutePool ??
+  new Pool({
+    connectionString: getDatabaseUrl(),
+    idleTimeoutMillis: 60_000,
+  })
+if (env.NODE_ENV === "development") globalThis.chutePool = pool
+
+export const db = drizzle({ client: pool, relations: RELATIONS })
+
+export function matchesWorkspaceRecord(
+  table: WorkspaceTable,
+  { workspaceId, id }: WorkspaceRecordKey,
+) {
+  return and(eq(table.workspaceId, workspaceId), eq(table.id, id))
+}
+
+/** A write or lookup that must return a row to satisfy the caller's contract. */
+export function requireRow<T>(rows: T[]): T {
+  const [row] = rows
+  if (row === undefined) throw new Error("Expected a database row")
+  return row
+}

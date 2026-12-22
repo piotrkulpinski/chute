@@ -1,15 +1,16 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { DataTableRowLink } from "@underpin/ui/data-table"
 import { createDataTableColumnHelper } from "@underpin/ui/data-table-state"
+import { useDataTableCountLabel } from "@underpin/ui/paged-data-table"
 import { RouterPagedDataTable } from "@underpin/ui/router"
-import { TableBadgeCell, TableCell, TableDateCell, TableIdentityCell } from "@underpin/ui/table"
-import { figureColumn } from "@underpin/ui/table-columns"
-import { formatDateTime, formatNumber } from "@underpin/utils"
+import { TableBadgeCell, TableCell, TableIdentityCell } from "@underpin/ui/table"
+import { formatNumber } from "@underpin/utils"
 import { useState } from "react"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { MessageStatusBadge } from "~/components/messages/message-status-badge"
 import { MessagesToolbar } from "~/components/messages/messages-toolbar"
+import { TableTimeCell } from "~/components/table-time-cell"
 import { MessagesIcon } from "~/lib/icons"
 import { formatRecipient } from "~/lib/mailboxes"
 import {
@@ -19,13 +20,13 @@ import {
   messagesQuery,
   messagesSearchSchema,
 } from "~/lib/messages"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { TABLE_TIME_WIDTH } from "~/lib/table-time"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
-const column = createDataTableColumnHelper<Message>()
+const COLUMN = createDataTableColumnHelper<Message>()
 
-const COLUMNS = column.columns([
-  column.accessor("to", {
+const COLUMNS = COLUMN.columns([
+  COLUMN.accessor("to", {
     header: "Recipient",
     cell: ({ row: { original: message } }) => (
       <TableIdentityCell
@@ -34,29 +35,29 @@ const COLUMNS = column.columns([
       />
     ),
   }),
-  column.accessor("status", {
+  COLUMN.accessor("status", {
     header: "Status",
     meta: { width: "8.5rem" },
     cell: ({ row }) => (
       <TableBadgeCell>
-        <MessageStatusBadge status={row.original.status} />
+        <MessageStatusBadge message={row.original} />
       </TableBadgeCell>
     ),
   }),
-  column.accessor("stream", {
+  COLUMN.accessor("stream", {
     header: "Stream",
     meta: { width: "8rem", priority: "low" },
     cell: ({ row }) => <TableCell>{MESSAGE_STREAMS[row.original.stream]}</TableCell>,
   }),
-  column.accessor("templateKey", {
+  COLUMN.accessor("templateKey", {
     header: "Template",
     meta: { width: "10rem", priority: "lowest" },
     cell: ({ row }) => <TableCell>{row.original.templateKey ?? "–"}</TableCell>,
   }),
-  column.accessor("createdAt", {
+  COLUMN.accessor("createdAt", {
     header: "Created",
-    meta: { width: figureColumn("10rem"), priority: "medium" },
-    cell: ({ row }) => <TableDateCell>{formatDateTime(row.original.createdAt)}</TableDateCell>,
+    meta: { width: TABLE_TIME_WIDTH, priority: "medium" },
+    cell: ({ row }) => <TableTimeCell linked date={row.original.createdAt} />,
   }),
 ])
 
@@ -79,28 +80,29 @@ function MessagesPage() {
   const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const router = useRouter()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   // Fixed for the page's life, so "Last 7 days" names one window and the query key holds still.
   const [now] = useState(Date.now)
-  useDocumentTitle(`Messages · ${workspace.name}`)
+  useWorkspaceTitle("Messages")
 
-  const messages = useQuery({
-    ...messagesQuery(workspace.id, search, now),
-    placeholderData: keepPreviousData,
-    select: ({ data, total }) => ({ items: data, total }),
+  const messages = useQuery(messagesQuery(workspace.id, search, now))
+  const tableProps = { table: MESSAGES_TABLE, search, query: messages }
+  const count = useDataTableCountLabel({
+    ...tableProps,
+    scope: [Route.id, workspace.id],
+    getCount: data => data.total,
   })
 
   return (
     <WorkspacePage
       title="Messages"
+      count={count}
       description="Every email this workspace sent or tried to send, newest first."
     >
       <RouterPagedDataTable
         aria-label="Messages"
         columns={COLUMNS}
-        table={MESSAGES_TABLE}
-        search={search}
-        query={messages}
+        {...tableProps}
         getRowId={message => message.id}
         getRowHref={message =>
           router.buildLocation({

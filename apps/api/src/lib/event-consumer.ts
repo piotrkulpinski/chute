@@ -1,5 +1,6 @@
+import type { Stream } from "@chute/database/enums"
+import { redactQueryError } from "@chute/database/errors"
 import { recordSesEvent, recordSesSend } from "@chute/database/events"
-import type { Stream } from "@chute/database/generated/client/enums"
 import { getErrorMessage } from "@underpin/utils"
 import type { EventQueue, QueueMessage } from "./event-queue"
 import { recordSesEventOutcome, type SesEventOutcomeLabel } from "./metrics"
@@ -84,14 +85,17 @@ async function handleQueueMessage(queue: EventQueue, message: QueueMessage) {
   } catch (error) {
     if (message.receiveCount < MAX_RECEIVE_COUNT) {
       recordSesEventOutcome("error")
-      console.error(`Event queue ${queue.name} failed on message ${message.id}`, error)
+      console.error(
+        `Event queue ${queue.name} failed on message ${message.id}`,
+        redactQueryError(error),
+      )
       return
     }
 
     // The body names recipients, so the log carries only ids. The body itself is lost.
     recordSesEventOutcome("poison")
     console.error(
-      `Event queue ${queue.name} dropped message ${message.id} after ${message.receiveCount} failed receives (${describeEvent(message.body)}): ${getErrorMessage(error)}`,
+      `Event queue ${queue.name} dropped message ${message.id} after ${message.receiveCount} failed receives (${describeEvent(message.body)}): ${getErrorMessage(redactQueryError(error))}`,
     )
   }
 
@@ -100,7 +104,10 @@ async function handleQueueMessage(queue: EventQueue, message: QueueMessage) {
   } catch (error) {
     // The message comes back after its visibility timeout. An event it held is stored by then,
     // so the redelivery counts as a duplicate.
-    console.error(`Event queue ${queue.name} could not delete message ${message.id}`, error)
+    console.error(
+      `Event queue ${queue.name} could not delete message ${message.id}`,
+      redactQueryError(error),
+    )
   }
 }
 
@@ -134,7 +141,9 @@ async function runEventQueue(queue: EventQueue, signal: AbortSignal) {
     } catch (error) {
       if (signal.aborted) return
 
-      console.error(`Event queue ${queue.name} receive failed: ${getErrorMessage(error)}`)
+      console.error(
+        `Event queue ${queue.name} receive failed: ${getErrorMessage(redactQueryError(error))}`,
+      )
       await wait(RECEIVE_ERROR_DELAY_MS, signal)
     }
   }

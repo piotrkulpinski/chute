@@ -1,9 +1,10 @@
-import { DAY_MS, HOUR_MS, MINUTE_MS } from "@underpin/utils"
-import type { Prisma } from "./generated/client/client"
-import type { MessageStatus, Stream } from "./generated/client/enums"
+import { chunk, DAY_MS, HOUR_MS, MINUTE_MS } from "@underpin/utils"
+import { and, eq, like } from "drizzle-orm"
+import type { MessageStatus, Stream } from "./enums"
 import { generateId } from "./ids"
-import { db } from "./index"
-import { createWorkspace, findWorkspaceBySlug } from "./workspaces"
+import { db, pool } from "./index"
+import { events as eventTable, messages as messageTable, sesAccountSnapshots } from "./schema"
+import { getLocalWorkspace } from "./seed-workspace"
 
 /**
  * Fills the `local` workspace with 90 days of made-up mail, so the overview and the messages log
@@ -34,7 +35,6 @@ interface StreamProfile {
   failureRate: number
 }
 
-const WORKSPACE_SLUG = "local"
 const DAYS = 90
 const SEED_KEY_PREFIX = "seed:"
 
@@ -74,12 +74,6 @@ function createRandom(seed: number) {
 
 const random = createRandom(20_261_203)
 
-function getId(model: "Message" | "Event") {
-  const id = generateId(model)
-  if (id === undefined) throw new Error(`${model} has no id prefix`)
-  return id
-}
-
 function pick<T>(items: readonly T[]) {
   return items[Math.floor(random() * items.length)] as T
 }
@@ -100,7 +94,6 @@ function getRecipient() {
   return `${pick(NAMES)}.${Math.floor(random() * 5000)}@${pick(DOMAINS)}`
 }
 
-/** What became of one message, drawn from its stream's rates. */
 function getOutcome(profile: StreamProfile): SeedOutcome {
   const roll = random()
   const delivery: SeedEvent = { type: "delivery", offsetMs: 2000 + random() * 20_000 }
@@ -155,19 +148,17 @@ function getTransactionalVolume(day: Date, index: number) {
 const now = new Date()
 const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
 
-const workspace =
-  (await findWorkspaceBySlug(WORKSPACE_SLUG)) ??
-  (await createWorkspace({ name: "Local", slug: WORKSPACE_SLUG }))
+const workspace = await getLocalWorkspace()
 
-const messages: Prisma.MessageCreateManyInput[] = []
-const events: Prisma.EventCreateManyInput[] = []
+const messages: (typeof messageTable.$inferInsert)[] = []
+const events: (typeof eventTable.$inferInsert)[] = []
 
 function addMessage(stream: Stream, createdAt: Date, subject: string, templateKey: string) {
   const isRecent = now.getTime() - createdAt.getTime() < 2 * MINUTE_MS
   const outcome: SeedOutcome = isRecent
     ? { status: "queued", events: [] }
     : getOutcome(PROFILES[stream])
-  const id = getId("Message")
+  const id = generateId("Message")
   const isSent = outcome.status !== "failed" && outcome.status !== "queued"
 
   messages.push({
@@ -194,7 +185,6 @@ function addMessage(stream: Stream, createdAt: Date, subject: string, templateKe
     if (occurredAt > now) continue
 
     events.push({
-      id: getId("Event"),
       workspaceId: workspace.id,
       messageId: id,
       type: event.type,
@@ -229,15 +219,20 @@ for (let index = 0; index < DAYS; index++) {
   }
 }
 
-await db.message.deleteMany({
-  where: { workspaceId: workspace.id, dedupeKey: { startsWith: SEED_KEY_PREFIX } },
-})
+await db
+  .delete(messageTable)
+  .where(
+    and(
+      eq(messageTable.workspaceId, workspace.id),
+      like(messageTable.dedupeKey, `${SEED_KEY_PREFIX}%`),
+    ),
+  )
 
-for (let start = 0; start < messages.length; start += BATCH_SIZE) {
-  await db.message.createMany({ data: messages.slice(start, start + BATCH_SIZE) })
+for (const batch of chunk(messages, BATCH_SIZE)) {
+  await db.insert(messageTable).values(batch)
 }
-for (let start = 0; start < events.length; start += BATCH_SIZE) {
-  await db.event.createMany({ data: events.slice(start, start + BATCH_SIZE) })
+for (const batch of chunk(events, BATCH_SIZE)) {
+  await db.insert(eventTable).values(batch)
 }
 
 const sentToday = messages.filter(
@@ -249,32 +244,30 @@ const sentToday = messages.filter(
 
 // Each stream's account as SES would describe it. The marketing account is new, so it is still in
 // the SES sandbox.
-await db.sesAccountSnapshot.createMany({
-  data: [
-    {
-      stream: "transactional",
-      region: "eu-central-1",
-      sendingEnabled: true,
-      productionAccessEnabled: true,
-      enforcementStatus: "healthy",
-      max24HourSend: 50_000,
-      maxSendRate: 14,
-      sentLast24Hours: sentToday,
-    },
-    {
-      stream: "marketing",
-      region: "eu-central-1",
-      sendingEnabled: true,
-      productionAccessEnabled: false,
-      enforcementStatus: "healthy",
-      max24HourSend: 200,
-      maxSendRate: 1,
-      sentLast24Hours: 0,
-    },
-  ],
-})
+await db.insert(sesAccountSnapshots).values([
+  {
+    stream: "transactional",
+    region: "eu-central-1",
+    sendingEnabled: true,
+    productionAccessEnabled: true,
+    enforcementStatus: "healthy",
+    max24HourSend: 50_000,
+    maxSendRate: 14,
+    sentLast24Hours: sentToday,
+  },
+  {
+    stream: "marketing",
+    region: "eu-central-1",
+    sendingEnabled: true,
+    productionAccessEnabled: false,
+    enforcementStatus: "healthy",
+    max24HourSend: 200,
+    maxSendRate: 1,
+    sentLast24Hours: 0,
+  },
+])
 
 console.log(`Workspace: ${workspace.name} (${workspace.slug})`)
 console.log(`Seeded ${messages.length} messages and ${events.length} events over ${DAYS} days.`)
 
-await db.$disconnect()
+await pool.end()

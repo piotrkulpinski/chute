@@ -1,15 +1,14 @@
 import { DEFAULT_OVERVIEW_PERIOD, formatRate, RATE_THRESHOLDS } from "@chute/core/deliverability"
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
 import { RangePicker } from "@underpin/ui/range-picker"
-import { Skeleton } from "@underpin/ui/skeleton"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { AccountsCard } from "~/components/overview/accounts-card"
 import { SendsChart } from "~/components/overview/sends-chart"
 import { StreamCard } from "~/components/overview/stream-card"
-import { MESSAGE_STREAMS } from "~/lib/messages"
+import { MESSAGE_STREAMS, STREAM_OPTIONS } from "~/lib/messages"
 import {
   getRateWarnings,
   METRIC_LABELS,
@@ -18,8 +17,7 @@ import {
   overviewSearchSchema,
   PERIOD_OPTIONS,
 } from "~/lib/overview"
-import { useDocumentTitle } from "~/lib/title"
-import { workspaceQuery } from "~/lib/workspaces"
+import { useWorkspace, useWorkspaceTitle } from "~/lib/workspaces"
 
 export const Route = createFileRoute("/_authed/$workspace/overview")({
   validateSearch: overviewSearchSchema,
@@ -30,7 +28,6 @@ interface RateCalloutProps {
   overview: Overview
 }
 
-/** The rates at or past AWS's review line, the one thing on the page that asks for action. */
 function RateCallout({ overview }: RateCalloutProps) {
   const warnings = getRateWarnings(overview.streams)
   const [worst] = warnings
@@ -57,23 +54,41 @@ function RateCallout({ overview }: RateCalloutProps) {
   )
 }
 
-function OverviewSkeleton() {
+interface OverviewContentProps {
+  overview: UseQueryResult<Overview>
+}
+
+function OverviewContent({ overview }: OverviewContentProps) {
+  if (overview.isError) {
+    return <ErrorState title="Couldn’t load the overview" onRetry={() => void overview.refetch()} />
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <Skeleton className="h-80 w-full rounded-lg" />
-      <Skeleton className="h-36 w-full rounded-lg" />
-      <Skeleton className="h-36 w-full rounded-lg" />
-    </div>
+    <>
+      {overview.data && <RateCallout overview={overview.data} />}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <SendsChart overview={overview.data} />
+        <AccountsCard accounts={overview.data?.accounts} />
+      </div>
+
+      {STREAM_OPTIONS.map(({ value }) => (
+        <StreamCard
+          key={value}
+          stream={value}
+          metrics={overview.data?.streams.find(item => item.stream === value)}
+        />
+      ))}
+    </>
   )
 }
 
 function OverviewPage() {
-  const { workspace: slug } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { data: workspace } = useSuspenseQuery(workspaceQuery(slug))
+  const workspace = useWorkspace()
   const period = search.period ?? DEFAULT_OVERVIEW_PERIOD
-  useDocumentTitle(`Overview · ${workspace.name}`)
+  useWorkspaceTitle("Overview")
 
   const overview = useQuery({
     ...overviewQuery(workspace.id, period),
@@ -98,24 +113,7 @@ function OverviewPage() {
         />
       }
     >
-      {overview.isPending ? (
-        <OverviewSkeleton />
-      ) : overview.isError ? (
-        <ErrorState title="Couldn’t load the overview" onRetry={() => void overview.refetch()} />
-      ) : (
-        <>
-          <RateCallout overview={overview.data} />
-
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <SendsChart overview={overview.data} />
-            <AccountsCard accounts={overview.data.accounts} />
-          </div>
-
-          {overview.data.streams.map(stream => (
-            <StreamCard key={stream.stream} stream={stream} />
-          ))}
-        </>
-      )}
+      <OverviewContent overview={overview} />
     </WorkspacePage>
   )
 }

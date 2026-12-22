@@ -1,5 +1,5 @@
-import { ORPCError } from "@orpc/client"
-import { createFileRoute, notFound, Outlet, redirect } from "@tanstack/react-router"
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
+import { rethrowNotFound } from "~/lib/api"
 import { workspaceQuery } from "~/lib/workspaces"
 
 /**
@@ -7,19 +7,18 @@ import { workspaceQuery } from "~/lib/workspaces"
  * one named by its id moves to its slug, so the URL always reads the same.
  */
 export const Route = createFileRoute("/_authed/$workspace")({
+  // Remount the query observers so pagination and previews never carry data across workspaces.
+  remountDeps: ({ params }) => params.workspace,
   loader: async ({ params, context, location }) => {
-    try {
-      const workspace = await context.queryClient.ensureQueryData(workspaceQuery(params.workspace))
-      if (workspace.slug === params.workspace) return
+    const workspace = await context.queryClient
+      .query(workspaceQuery(params.workspace))
+      .catch(rethrowNotFound)
+    if (workspace.slug === params.workspace) return
 
-      throw redirect({
-        href: location.href.replace(`/${params.workspace}`, `/${workspace.slug}`),
-        replace: true,
-      })
-    } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") throw notFound()
-      throw error
-    }
+    throw redirect({
+      href: location.href.replace(`/${params.workspace}`, `/${workspace.slug}`),
+      replace: true,
+    })
   },
   component: Outlet,
 })

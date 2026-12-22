@@ -1,6 +1,7 @@
 import { PRODUCT_NAME } from "@chute/core/product"
 import { Link } from "@tanstack/react-router"
-import { EntityAvatar } from "@underpin/ui/entity-avatar"
+import { Avatar } from "@underpin/ui/avatar"
+import { AlertIcon, ChevronsUpDownIcon, MailIcon, PlusIcon, SettingsIcon } from "@underpin/ui/icons"
 import {
   Menu,
   MenuContent,
@@ -16,24 +17,19 @@ import { NavButton, NavButtonShell, NavButtonSkeleton } from "@underpin/ui/nav-b
 import { Tooltip } from "@underpin/ui/tooltip"
 import { useState } from "react"
 import { WorkspaceDialog } from "~/components/layout/workspace-dialog"
-import { AlertIcon, ChevronsUpDownIcon, MailIcon, PlusIcon, SettingsIcon } from "~/lib/icons"
 import { DEFAULT_WORKSPACE_SETTINGS_SECTION } from "~/lib/settings"
+import { findWorkspaceIconUrl } from "~/lib/workspace-icons"
 import { useCurrentWorkspace, useWorkspaces } from "~/lib/workspaces"
 
-// A heading's action: a square of the heading's height, the icon alone.
 const HEADER_ACTION_CLASSES = "size-6 justify-center p-0"
 
-/**
- * The workspace switcher, as wide as its trigger: every workspace by name, the way into the
- * current one's settings, and New workspace. The current workspace only closes the menu, so
- * picking it never reloads the page.
- */
+// Selecting the current workspace should close the menu without reloading the page.
 export function WorkspaceMenu() {
   const { data: workspaces, error, refetch } = useWorkspaces()
   const current = useCurrentWorkspace()
   const [isCreating, setIsCreating] = useState(false)
 
-  if (!workspaces && !error) return <NavButtonSkeleton variant="outline" />
+  if (!workspaces && !error) return <NavButtonSkeleton variant="outline" avatarShape="square" />
 
   if (!workspaces) {
     return (
@@ -55,7 +51,9 @@ export function WorkspaceMenu() {
             current ? (
               <NavButton
                 variant="outline"
+                avatarShape="square"
                 label={current.name}
+                avatar={findWorkspaceIconUrl(current)}
                 suffix={<ChevronsUpDownIcon className="text-ink-muted" />}
               />
             ) : (
@@ -103,7 +101,13 @@ export function WorkspaceMenu() {
                     )
                   }
                 >
-                  <EntityAvatar name={workspace.name} size="sm" />
+                  <Avatar
+                    src={findWorkspaceIconUrl(workspace)}
+                    name={workspace.name}
+                    shape="square"
+                    size="sm"
+                    inset
+                  />
                   <span className="truncate">{workspace.name}</span>
                 </MenuRadioItem>
               ))}

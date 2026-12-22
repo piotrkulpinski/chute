@@ -7,7 +7,6 @@ import { isHttpsUrl } from "./workspaces"
  * `parseBroadcastBody` returns, so the editor, the API and the email never read a body apart.
  */
 
-/** Where a broadcast stands, from its first draft to its last copy sent. */
 export const BROADCAST_STATUSES = [
   "draft",
   "awaiting_approval",
@@ -39,7 +38,7 @@ export type BroadcastSegment =
   | { kind: "tool"; name: string; url: string; description?: string; logoUrl?: string }
 
 /** A line of a body that looks like a block but is not a valid one. Lines count from 1. */
-export interface BroadcastBodyIssue {
+interface BroadcastBodyIssue {
   line: number
   message: string
 }
@@ -48,10 +47,8 @@ type BlockKind = Exclude<BroadcastSegment["kind"], "markdown">
 
 type BlockSegment = Exclude<BroadcastSegment, { kind: "markdown" }>
 
-/** A block line as read: its segment, or a message saying why it is not a valid block. */
 type BlockResult = { segment: BlockSegment } | { message: string }
 
-/** What `readBody` yields: a Markdown run, or a block line with its line number. */
 type BodyPart = { markdown: string } | { line: number; block: BlockResult }
 
 /** The blocks a body may hold, each on a line of its own, with what it writes and what it takes. */
@@ -67,7 +64,6 @@ const BROADCAST_BLOCKS: Record<BlockKind, { syntax: string; attributes: string[]
   },
 }
 
-/** How a body writes its blocks, as the API and the editor describe it. */
 export const BROADCAST_BODY_RULE = [
   "Markdown, with blocks on lines of their own:",
   ...Object.values(BROADCAST_BLOCKS).map(block => `\`${block.syntax}\``),
@@ -83,11 +79,14 @@ const ATTRIBUTE_PATTERN = /\s*([a-z]+)="([^"]*)"\s*/y
 // A line that opens or closes a fenced code block. A block inside one is code, not a block.
 const FENCE_PATTERN = /^\s{0,3}(?:```|~~~)/
 
+// A block line may be indented up to three spaces, as a Markdown paragraph may. Four or more make
+// it an indented code block, which stays Markdown.
+const BLOCK_LINE_PATTERN = /^ {0,3}::/
+
 function isBlockKind(value: string): value is BlockKind {
   return Object.hasOwn(BROADCAST_BLOCKS, value)
 }
 
-/** The attributes of a block, or a message saying what is wrong with them. */
 function parseAttributes(
   kind: BlockKind,
   source: string | undefined,
@@ -112,7 +111,6 @@ function parseAttributes(
   return { attributes }
 }
 
-/** A block line as a segment, or a message saying why it is not a valid block. */
 function parseBlock(line: string): BlockResult {
   const match = BLOCK_PATTERN.exec(line)
   if (!match) return { message: "Write a block as ::kind[text](https://…) on a line of its own." }
@@ -146,10 +144,6 @@ function parseBlock(line: string): BlockResult {
   }
 }
 
-// A block line may be indented up to three spaces, as a Markdown paragraph may. Four or more make
-// it an indented code block, which stays Markdown.
-const BLOCK_LINE_PATTERN = /^ {0,3}::/
-
 function* readBody(body: string): Generator<BodyPart> {
   const lines = body.split(/\r?\n/)
   let markdown: string[] = []
@@ -173,8 +167,8 @@ function* readBody(body: string): Generator<BodyPart> {
 
 /**
  * The body as Markdown runs and blocks, in order. A line that starts with `::` outside a fenced
- * code block, after at most three spaces, is a block. One that is not a valid block is left out here: check a body with
- * `getBroadcastBodyIssues` before storing it.
+ * code block, after at most three spaces, is a block. One that is not a valid block is left out
+ * here: check a body with `getBroadcastBodyIssues` before storing it.
  */
 export function parseBroadcastBody(body: string): BroadcastSegment[] {
   const segments: BroadcastSegment[] = []
@@ -234,12 +228,10 @@ export const SEGMENT_HOLDING_BROADCAST_STATUSES: readonly BroadcastStatus[] = [
   "paused",
 ]
 
-/** Whether a person or an agent may still change the broadcast's content and settings. */
 export function isBroadcastEditable(status: BroadcastStatus) {
   return EDITABLE_BROADCAST_STATUSES.includes(status)
 }
 
-/** Whether a person may cancel the broadcast. */
 export function isBroadcastCancellable(status: BroadcastStatus) {
   return CANCELLABLE_BROADCAST_STATUSES.includes(status)
 }

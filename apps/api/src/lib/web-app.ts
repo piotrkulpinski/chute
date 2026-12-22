@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { resolve } from "node:path"
+import { DAY_SECONDS } from "@underpin/utils"
 import type { Env, Hono } from "hono"
 import { serveStatic } from "hono/bun"
 import { etag } from "hono/etag"
@@ -9,8 +10,6 @@ import { etag } from "hono/etag"
  * production. In dev Vite serves the app and proxies the API's paths here instead.
  */
 
-const DAY_SECONDS = 24 * 60 * 60
-
 /**
  * The paths the API owns. A request under one never falls through to `index.html`, so an
  * unknown API path stays a 404 and never reads as a page. Each is anchored to a whole segment,
@@ -18,7 +17,6 @@ const DAY_SECONDS = 24 * 60 * 60
  */
 const API_PATH = /^\/(?:api|rpc|v1)(?:\/|$)|^\/(?:mcp|healthz|metrics)$/
 
-/** Whether a path belongs to the API rather than to the web app's client-side routes. */
 export function isApiPath(path: string) {
   return API_PATH.test(path)
 }

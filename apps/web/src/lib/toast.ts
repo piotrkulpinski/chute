@@ -1,3 +1,4 @@
+import { toError } from "@underpin/utils"
 import { type ExternalToast, toast } from "sonner"
 
 /**
@@ -8,7 +9,6 @@ export function toastFailure(message: string, options: ExternalToast = {}) {
   toast.error(message, { duration: Infinity, ...options })
 }
 
-/** A request's failure, as a mutation's `onError`: `onError: toastError`. */
-export function toastError(error: Error) {
-  toastFailure(error.message)
+export function toastError(error: unknown) {
+  toastFailure(toError(error).message)
 }

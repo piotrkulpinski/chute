@@ -1,11 +1,13 @@
 import { BROADCAST_BODY_RULE } from "@chute/core/broadcasts"
-import { useStore } from "@tanstack/react-form"
+import { useSelector } from "@tanstack/react-form"
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Callout, CalloutText } from "@underpin/ui/callout"
-import { Card, CardPanel } from "@underpin/ui/card"
+import { Callout } from "@underpin/ui/callout"
+import { Card, CardFooter, CardPanel } from "@underpin/ui/card"
 import { Form } from "@underpin/ui/form"
+import { useUnsavedChanges } from "@underpin/ui/unsaved-changes"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { BroadcastPreview } from "~/components/broadcasts/broadcast-preview"
@@ -17,7 +19,7 @@ import {
   getBroadcastWrite,
   invalidateBroadcasts,
 } from "~/lib/broadcasts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { topicsQuery } from "~/lib/topics"
 
 interface BroadcastEditorProps {
@@ -27,7 +29,6 @@ interface BroadcastEditorProps {
   slug: string
   /** The broadcast to change. Without one, saving drafts a new broadcast. */
   broadcast?: Broadcast
-  /** Reports whether the form holds changes not saved yet. */
   onDirtyChange?: (isDirty: boolean) => void
 }
 
@@ -67,8 +68,10 @@ export function BroadcastEditor({
         const created = await submit(formApi, () => create.mutateAsync({ workspace, ...write }))
         if (!created) return
 
+        formApi.reset(value)
         toast.success("Draft saved")
         await navigate({
+          ignoreBlocker: true,
           to: "/$workspace/broadcasts/$broadcastId",
           params: { workspace: slug, broadcastId: created.id },
         })
@@ -76,7 +79,7 @@ export function BroadcastEditor({
       }
 
       const saved = await submit(formApi, () =>
-        update.mutateAsync({ workspace, id: broadcast.id, ...write }),
+        update.mutateAsync({ workspace, broadcastId: broadcast.id, ...write }),
       )
       if (!saved) return
 
@@ -89,7 +92,8 @@ export function BroadcastEditor({
     },
   })
 
-  const isDirty = useStore(form.store, state => state.isDirty)
+  const isDirty = useSelector(form.store, state => state.isDirty)
+  useUnsavedChanges({ when: isDirty })
   const storedVersion = broadcast?.updatedAt.getTime()
   const isStale = storedVersion !== baseVersion
 
@@ -114,7 +118,7 @@ export function BroadcastEditor({
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
-      <Card>
+      <Card render={<Form form={form} />}>
         <CardPanel className="flex flex-col gap-4">
           {isStale && isDirty && (
             <Callout
@@ -125,71 +129,64 @@ export function BroadcastEditor({
                   Load it
                 </Button>
               }
-            >
-              <CalloutText>
-                Someone saved a newer version while you edited. Saving yours replaces it, and
-                loading it discards your changes.
-              </CalloutText>
-            </Callout>
+              message="Someone saved a newer version while you edited. Saving yours replaces it, and loading it discards your changes."
+            />
           )}
 
-          <Form form={form} className="flex flex-col gap-4">
-            <form.AppField name="subject">
-              {field => <field.TextField label="Subject" maxLength={200} />}
-            </form.AppField>
+          <form.AppField name="subject">
+            {field => <field.TextField label="Subject" maxLength={200} />}
+          </form.AppField>
 
-            <form.AppField name="preheader">
+          <form.AppField name="preheader">
+            {field => (
+              <field.TextField
+                label="Preheader"
+                description="Optional. The line an inbox shows after the subject."
+                maxLength={200}
+              />
+            )}
+          </form.AppField>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="topic">
               {field => (
-                <field.TextField
-                  label="Preheader"
-                  description="Optional. The line an inbox shows after the subject."
-                  maxLength={200}
+                <field.SelectField
+                  label="Topic"
+                  description="Its subscribers get the broadcast."
+                  items={marketingTopics}
+                  placeholder="Pick a marketing topic"
                 />
               )}
             </form.AppField>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <form.AppField name="topic">
-                {field => (
-                  <field.SelectField
-                    label="Topic"
-                    description="Its subscribers get the broadcast."
-                    items={marketingTopics}
-                    placeholder="Pick a marketing topic"
-                  />
-                )}
-              </form.AppField>
-
-              <form.AppField name="warmupCap">
-                {field => (
-                  <field.NumberField
-                    label="Warm-up cap"
-                    description="Optional. The most recipients this send reaches."
-                    nullable
-                    min={1}
-                  />
-                )}
-              </form.AppField>
-            </div>
-
-            <form.AppField name="body">
+            <form.AppField name="warmupCap">
               {field => (
-                <field.TextareaField
-                  label="Body"
-                  description={BROADCAST_BODY_RULE}
-                  rows={22}
-                  className="font-mono text-sm"
+                <field.NumberField
+                  label="Warm-up cap"
+                  description="Optional. The most recipients this send reaches."
+                  nullable
+                  min={1}
                 />
               )}
             </form.AppField>
+          </div>
 
-            <div className="flex justify-end">
-              <form.SubmitButton>
-                {broadcast?.status === "awaiting_approval" ? "Save as draft" : "Save draft"}
-              </form.SubmitButton>
-            </div>
-          </Form>
+          <form.AppField name="body">
+            {field => (
+              <field.TextareaField
+                label="Body"
+                description={BROADCAST_BODY_RULE}
+                rows={22}
+                className="font-mono text-sm"
+              />
+            )}
+          </form.AppField>
         </CardPanel>
+        <CardFooter>
+          <form.SubmitButton>
+            {broadcast?.status === "awaiting_approval" ? "Save as draft" : "Save draft"}
+          </form.SubmitButton>
+        </CardFooter>
       </Card>
 
       <form.Subscribe

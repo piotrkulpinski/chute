@@ -1,4 +1,6 @@
+import { deepStrictEqual } from "node:assert"
 import { HOUR_MS } from "@underpin/utils"
+import { sql } from "drizzle-orm"
 import { env } from "./env"
 import { db } from "./index"
 
@@ -11,22 +13,17 @@ const TEST_SLUG_PATTERN = "^test-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 const TEST_EMAIL_PATTERN =
   "^test-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\\.com$"
 
-/**
- * The gate the Postgres integration suites share. They skip when nothing is listening, which
- * keeps `bun test` green for someone without Postgres running.
- *
- * In CI that silence would look like a pass with nothing asserted, so there an unreachable
- * Postgres is a failure.
- */
-const isPostgresAlive = await db.$queryRaw`SELECT 1`.then(
-  () => true,
+// A malformed result must fail even when local runs can skip an unreachable database.
+const POSTGRES_READY = await db.execute<{ answer: number }>(sql`SELECT 1::int AS answer`).then(
+  ({ rows }) => {
+    deepStrictEqual(rows, [{ answer: 1 }])
+    return true
+  },
   () => false,
 )
 
-if (!isPostgresAlive && env.CI) {
-  throw new Error(
-    "Postgres is unreachable. In CI these tests must run, not skip: start the service container.",
-  )
+if (!POSTGRES_READY && env.CI) {
+  throw new Error("Postgres is unreachable. Start the service container to run the tests in CI.")
 }
 
 /**
@@ -38,20 +35,19 @@ if (!isPostgresAlive && env.CI) {
 async function deleteStaleTestRows() {
   const cutoff = new Date(Date.now() - STALE_AFTER_MS)
 
-  await db.$executeRaw`
-    DELETE FROM "Suppression" AS suppression
-    USING "Workspace" AS workspace
-    WHERE suppression."workspaceId" IS NULL
-      AND suppression."sourceWorkspaceId" = workspace.id
+  await db.execute(sql`
+    DELETE FROM suppressions AS suppression
+    USING workspaces AS workspace
+    WHERE suppression.workspace_id IS NULL
+      AND suppression.source_workspace_id = workspace.id
       AND workspace.slug ~ ${TEST_SLUG_PATTERN}
-      AND workspace."createdAt" < ${cutoff}`
-  await db.$executeRaw`
-    DELETE FROM "Workspace" WHERE slug ~ ${TEST_SLUG_PATTERN} AND "createdAt" < ${cutoff}`
-  await db.$executeRaw`
-    DELETE FROM "User" WHERE email ~ ${TEST_EMAIL_PATTERN} AND "createdAt" < ${cutoff}`
+      AND workspace.created_at < ${cutoff}`)
+  await db.execute(sql`
+    DELETE FROM workspaces WHERE slug ~ ${TEST_SLUG_PATTERN} AND created_at < ${cutoff}`)
+  await db.execute(sql`
+    DELETE FROM users WHERE email ~ ${TEST_EMAIL_PATTERN} AND created_at < ${cutoff}`)
 }
 
-if (isPostgresAlive) await deleteStaleTestRows()
+if (POSTGRES_READY) await deleteStaleTestRows()
 
-/** What a Postgres integration suite passes as `test`'s `skip` option. */
-export const skipWithoutPostgres = !isPostgresAlive
+export const skipWithoutPostgres = !POSTGRES_READY

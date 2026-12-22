@@ -1,3 +1,4 @@
+import type { Transaction } from "@chute/database"
 import {
   markMessageFailed,
   markMessageSent,
@@ -12,7 +13,8 @@ import {
   isRetryable,
 } from "@underpin/email"
 import { SECOND_MS } from "@underpin/utils"
-import { fromPrisma } from "pg-boss"
+import { sql } from "drizzle-orm"
+import { fromDrizzle } from "pg-boss"
 import { z } from "zod"
 import { type CopyLinks, fillClickUrls } from "../lib/click-links"
 import {
@@ -32,11 +34,7 @@ import {
  * A message on a stream that is off fails with the reason and never reaches another account.
  */
 
-/** A message a send attempt took, with its broadcast's bodies when it is a broadcast's copy. */
-export type SendingMessage = NonNullable<Awaited<ReturnType<typeof startMessageAttempt>>>
-
-/** A transaction pg-boss can write a job in, from `createTransactionalMessage`. */
-type QueueTransaction = Parameters<typeof fromPrisma>[0]
+type SendingMessage = NonNullable<Awaited<ReturnType<typeof startMessageAttempt>>>
 
 type SendEmailInput = z.infer<typeof SEND_EMAIL_INPUT>
 
@@ -47,6 +45,9 @@ interface SendEmailJobOptions {
 }
 
 const SEND_EMAIL_INPUT = z.object({ messageId: z.string() })
+
+/** How far ahead `POST /emails/send` may schedule a send. */
+export const MAX_SCHEDULE_DAYS = 30
 
 /**
  * How long a send waits for SES. Well under the queue's `expireInSeconds`, so a hung call ends
@@ -62,7 +63,6 @@ const TIMED_OUT: EmailSendResult = {
   },
 }
 
-/** A reason a person reads on the message, such as `ses-rejected (MessageRejected): …`. */
 export function formatSendError({ code, providerCode, message }: EmailErrorDetails) {
   return `${code}${providerCode === undefined ? "" : ` (${providerCode})`}: ${message}`
 }
@@ -215,7 +215,19 @@ const sendEmailJob = defineJob(
   }),
 )
 
-/** Queues the send of a stored message, inside the transaction that stored it. */
-export async function enqueueSendEmail(transaction: QueueTransaction, messageId: string) {
-  return await enqueue(sendEmailJob, { messageId }, { db: fromPrisma(transaction) })
+/**
+ * Queues the send of a stored message, inside the transaction that stored it. A scheduled send
+ * waits for `startAfter`. pg-boss counts a job's retention from it, so the job outlives the wait
+ * (`emails.test.ts` checks this).
+ */
+export async function enqueueSendEmail(
+  transaction: Transaction,
+  messageId: string,
+  startAfter?: Date,
+) {
+  return await enqueue(
+    sendEmailJob,
+    { messageId },
+    { db: fromDrizzle(transaction, sql), startAfter },
+  )
 }

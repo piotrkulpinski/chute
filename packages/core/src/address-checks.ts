@@ -1,12 +1,7 @@
 import { getParentDomains } from "@underpin/utils"
 import { isDomainName, isEmailAddress, normalizeEmail } from "./email"
 
-/**
- * The checks every address passes before Chute sends to it or stores it as a contact: a format a
- * mail server accepts, a domain with a mail host, a domain that hands out lasting addresses, and
- * no block on the address or its domain. Every workspace sends through one SES account, so one bad
- * address costs every app's reputation.
- */
+// Workspaces share each stream's SES account, so a bad address can hurt other senders.
 
 /** Why Chute refuses an address, in the order the checks run. */
 export const REJECT_REASONS = ["invalid_format", "blocked", "disposable", "no_mail_host"] as const
@@ -23,7 +18,11 @@ const REJECT_REASON_TEXT: Record<RejectReason, string> = {
   no_mail_host: "The address's domain has no mail server.",
 }
 
-/** The sentence a person reads for a reason, such as on a failed message. */
+export const BLOCK_VALUE_RULE: Record<BlockKind, string> = {
+  address: "Enter an email address, such as jane@example.com.",
+  domain: "Enter a domain without the @, such as example.com.",
+}
+
 export function formatRejectReason(reason: RejectReason) {
   return REJECT_REASON_TEXT[reason]
 }
@@ -39,10 +38,4 @@ export function parseBlockValue(kind: BlockKind, value: string) {
 
   if (kind === "address") return isEmailAddress(normalized) ? normalized : undefined
   return isDomainName(normalized) ? normalized : undefined
-}
-
-/** What a block's value must look like, for an input that refuses it. */
-export const BLOCK_VALUE_RULE: Record<BlockKind, string> = {
-  address: "Enter an email address, such as jane@example.com.",
-  domain: "Enter a domain without the @, such as example.com.",
 }

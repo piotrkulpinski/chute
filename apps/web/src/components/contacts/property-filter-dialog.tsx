@@ -3,20 +3,19 @@ import {
   getContactPropertyOperators,
   isValueOperator,
 } from "@chute/core/contact-properties"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
+import { FilterIcon } from "@underpin/ui/icons"
 import { z } from "zod"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import type { ContactProperty } from "~/lib/contact-properties"
 import { type ContactCondition, formatDay, getOperatorLabel } from "~/lib/contacts"
-import { useAppForm } from "~/lib/forms"
-import { FilterIcon } from "~/lib/icons"
 
 const BOOLEAN_ITEMS = { true: "Yes", false: "No" }
 
-const conditionFormSchema = z
+const CONDITION_FORM_SCHEMA = z
   .object({
     property: z.string().min(1, "Pick a property."),
     operator: z.enum(CONTACT_PROPERTY_OPERATORS),
@@ -32,7 +31,6 @@ interface PropertyFilterFormProps {
   onAdd: (condition: ContactCondition) => void
 }
 
-/** The Filter by property dialog's body: a property, how to compare it, and the value. */
 function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
   const first = properties[0]
 
@@ -42,9 +40,9 @@ function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
       operator: "eq" as ContactCondition["operator"],
       value: "",
     },
-    validators: { onDynamic: conditionFormSchema },
+    validators: { onDynamic: CONDITION_FORM_SCHEMA },
     onSubmit: ({ value }) => {
-      const condition = conditionFormSchema.parse(value)
+      const condition = CONDITION_FORM_SCHEMA.parse(value)
       onAdd({
         property: condition.property,
         operator: condition.operator,
@@ -61,7 +59,6 @@ function PropertyFilterForm({ properties, onAdd }: PropertyFilterFormProps) {
     <Form form={form} className="contents">
       <FormDialogBody
         title="Filter by property"
-        description="Show only the contacts whose property matches."
         submit={<form.SubmitButton>Add filter</form.SubmitButton>}
       >
         <form.AppField
@@ -142,32 +139,24 @@ interface PropertyFilterButtonProps {
   onAdd: (condition: ContactCondition) => void
 }
 
-/** The toolbar's Property button, which adds one property condition to the table's filters. */
 export function PropertyFilterButton({ properties, onAdd }: PropertyFilterButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button
-        variant="secondary"
-        prefix={<FilterIcon />}
-        disabled={properties.length === 0}
-        onClick={() => setOpen(true)}
-      >
-        Property…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <PropertyFilterForm
-            properties={properties}
-            onAdd={condition => {
-              onAdd(condition)
-              setOpen(false)
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton
+      trigger={
+        <Button variant="secondary" prefix={<FilterIcon />} disabled={properties.length === 0}>
+          Property…
+        </Button>
+      }
+    >
+      {close => (
+        <PropertyFilterForm
+          properties={properties}
+          onAdd={condition => {
+            onAdd(condition)
+            close()
+          }}
+        />
+      )}
+    </FormDialogButton>
   )
 }

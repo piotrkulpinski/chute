@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { db } from "@chute/database"
+import { blocks, workspaces } from "@chute/database/schema"
 import { createTestDomain } from "@chute/database/test-address-checks"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp, signUpTestPerson } from "../test-api"
+import { and, eq, inArray } from "drizzle-orm"
+import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface BlockBody {
   id: string
-  action: string
+  rule: string
   kind: string
   value: string
   note: string | null
@@ -21,11 +23,10 @@ async function createAdmin() {
     const created: string[] = []
 
     async function postBlock(body: object) {
-      const response = await requestApp("/v1/blocks", { method: "POST", token, body })
-      const block = (await response.json()) as BlockBody
-      if (response.ok) created.push(block.id)
+      const response = await requestJson<BlockBody>("/v1/blocks", { method: "POST", token, body })
+      if (response.status < 300) created.push(response.body.id)
 
-      return { status: response.status, body: block }
+      return response
     }
 
     return {
@@ -33,7 +34,7 @@ async function createAdmin() {
       token,
       postBlock,
       [Symbol.asyncDispose]: async () => {
-        await db.block.deleteMany({ where: { id: { in: created } } })
+        await db.delete(blocks).where(inArray(blocks.id, created))
         await fixture[Symbol.asyncDispose]()
       },
     }
@@ -79,47 +80,47 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
     expect(refused.status).toBe(403)
   })
 
-  test("lets only a person allow a domain beside its block, and filters the list by action", async () => {
+  test("lets only a person allow a domain beside its block, and filters the list by rule", async () => {
     await using admin = await createAdmin()
     await using person = await signUpTestPerson()
     const domain = createTestDomain()
 
     const blocked = await admin.postBlock({ kind: "domain", value: domain })
-    const refused = await admin.postBlock({ action: "allow", kind: "domain", value: domain })
-    const allowed = await requestApp("/rpc/blocks/create", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { action: "allow", kind: "domain", value: domain } },
+    const refused = await admin.postBlock({ rule: "allow", kind: "domain", value: domain })
+    const allowed = await requestRpc("blocks/create", person.cookie, {
+      rule: "allow",
+      kind: "domain",
+      value: domain,
     })
-    const allows = await requestApp(`/v1/blocks?query=${domain}&action=allow`, {
+    const allows = await requestApp(`/v1/blocks?query=${domain}&rule=allow`, {
       token: admin.token,
     })
 
     try {
-      expect(blocked.body.action).toBe("block")
+      expect(blocked.body.rule).toBe("block")
       expect(refused.status).toBe(403)
       expect(allowed.status).toBe(200)
       expect(await allows.json()).toMatchObject({
         total: 1,
-        data: [{ action: "allow", kind: "domain", value: domain }],
+        data: [{ rule: "allow", kind: "domain", value: domain }],
       })
     } finally {
-      await db.block.deleteMany({ where: { value: domain, action: "allow" } })
+      await db.delete(blocks).where(and(eq(blocks.value, domain), eq(blocks.rule, "allow")))
     }
   })
 
   test("blocks a send from every workspace", async () => {
     await using admin = await createAdmin()
     await using other = await createTestWorkspace()
-    await db.workspace.update({
-      where: { id: other.workspace.id },
-      data: { transactionalFrom: "Other <team@example.com>" },
-    })
+    await db
+      .update(workspaces)
+      .set({ transactionalFrom: "Other <team@example.com>" })
+      .where(eq(workspaces.id, other.workspace.id))
     const { token } = await createTestKey(other.workspace.id, ["send"])
     const domain = createTestDomain()
     await admin.postBlock({ kind: "domain", value: domain })
 
-    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails`, {
+    const response = await requestApp(`/v1/workspaces/${other.workspace.slug}/emails/send`, {
       method: "POST",
       token,
       body: { to: `jane@${domain}`, subject: "Hello", text: "Hello" },
@@ -141,34 +142,28 @@ describe.skipIf(skipWithoutPostgres)("blocks", () => {
       method: "DELETE",
       token: admin.token,
     })
-    const removed = await requestApp("/rpc/blocks/remove", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { id: block.id } },
-    })
+    const removed = await requestRpc("blocks/delete", person.cookie, { blockId: block.id })
 
     expect(refused.status).toBe(403)
     expect(removed.status).toBe(200)
-    expect(await db.block.count({ where: { id: block.id } })).toBe(0)
+    expect(await db.$count(blocks, eq(blocks.id, block.id))).toBe(0)
   })
 
   test("records the person who added a block", async () => {
     await using person = await signUpTestPerson()
     const value = `jane@${createTestDomain()}`
 
-    const response = await requestApp("/rpc/blocks/create", {
-      method: "POST",
-      headers: { cookie: person.cookie, "x-csrf-token": "orpc" },
-      body: { json: { kind: "address", value } },
-    })
+    const response = await requestRpc("blocks/create", person.cookie, { kind: "address", value })
 
     try {
       expect(response.status).toBe(200)
-      expect(await db.block.findFirst({ where: { value } })).toMatchObject({
+      expect(
+        (await db.select().from(blocks).where(eq(blocks.value, value)).limit(1))[0],
+      ).toMatchObject({
         createdById: person.user.id,
       })
     } finally {
-      await db.block.deleteMany({ where: { value } })
+      await db.delete(blocks).where(eq(blocks.value, value))
     }
   })
 })

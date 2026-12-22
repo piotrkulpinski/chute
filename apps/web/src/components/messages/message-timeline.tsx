@@ -1,13 +1,33 @@
 import { Badge } from "@underpin/ui/badge"
-import { Card, CardHeader } from "@underpin/ui/card"
+import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
+import type { IconComponent } from "@underpin/ui/icon"
+import {
+  AlertCircleIcon,
+  AlertIcon,
+  ArrowUpRightIcon,
+  CancelCircleIcon,
+  CheckIcon,
+  DashIcon,
+} from "@underpin/ui/icons"
 import { formatDateTime } from "@underpin/utils"
-import { getTimeline, type MessageDetail } from "~/lib/messages"
+import { ClockIcon, PaperPlaneIcon } from "~/lib/icons"
+import { getTimeline, type MessageDetail, type TimelineEntry } from "~/lib/messages"
+
+const EVENT_ICONS = {
+  queued: ClockIcon,
+  sent: PaperPlaneIcon,
+  delivery: CheckIcon,
+  bounce: AlertCircleIcon,
+  complaint: AlertIcon,
+  click: ArrowUpRightIcon,
+  failed: CancelCircleIcon,
+  skipped: DashIcon,
+} satisfies Record<TimelineEntry["type"], IconComponent>
 
 interface MessageTimelineProps {
   message: MessageDetail
 }
 
-/** What happened to the message, oldest first: stored, accepted by SES, then each event. */
 export function MessageTimeline({ message }: MessageTimelineProps) {
   const entries = getTimeline(message)
   const isWaiting = message.status === "sent" && message.events.length === 0
@@ -18,32 +38,40 @@ export function MessageTimeline({ message }: MessageTimelineProps) {
         size="panel"
         title="Timeline"
         description={isWaiting ? "SES has not reported a delivery or a bounce yet." : undefined}
-        className="px-5 pt-4"
       />
-
-      <ol className="flex flex-col px-5 pt-2 pb-4">
-        {entries.map(entry => (
-          <li
-            key={entry.id}
-            className="flex items-start justify-between gap-4 border-t py-3 first:border-t-0"
-          >
-            <div className="flex min-w-0 flex-col gap-1">
-              <Badge tone={entry.tone} variant="outline" size="sm" dot className="self-start">
-                {entry.label}
-              </Badge>
-              {entry.detail && (
-                <span className="break-words text-ink-muted text-xs">{entry.detail}</span>
-              )}
-            </div>
-            <time
-              dateTime={entry.date.toISOString()}
-              className="shrink-0 text-ink-muted text-xs tabular-nums"
+      <CardPanel render={<ol />} className="@container">
+        {entries.map(entry => {
+          const Icon = EVENT_ICONS[entry.type]
+          return (
+            <li
+              key={entry.id}
+              className="relative flex items-start gap-3 pb-5 last:pb-0 after:absolute after:start-3 after:top-7 after:-bottom-1 after:w-px after:bg-edge last:after:hidden"
             >
-              {formatDateTime(entry.date, { timeStyle: "medium", dateStyle: "medium" })}
-            </time>
-          </li>
-        ))}
-      </ol>
+              <Badge
+                tone={entry.tone}
+                className="size-6 shrink-0 justify-center rounded-full p-0"
+                aria-hidden="true"
+              >
+                <Icon className="size-3.5" />
+              </Badge>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-h-6 flex-col justify-center gap-x-4 gap-y-0.5 @sm:flex-row @sm:items-center @sm:justify-between">
+                  <span className="font-medium text-copy">{entry.label}</span>
+                  <time
+                    dateTime={entry.date.toISOString()}
+                    className="text-ink-muted text-xs tabular-nums"
+                  >
+                    {formatDateTime(entry.date, { timeStyle: "medium", dateStyle: "medium" })}
+                  </time>
+                </div>
+                {entry.detail && (
+                  <p className="mt-1 text-ink-muted text-xs wrap-anywhere">{entry.detail}</p>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </CardPanel>
     </Card>
   )
 }

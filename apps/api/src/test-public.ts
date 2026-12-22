@@ -1,10 +1,11 @@
 import { db } from "@chute/database"
+import { contacts, subscriptions } from "@chute/database/schema"
+import { insertTestRow } from "@chute/database/test-rows"
 import { findWorkspaceTokenSecret } from "@chute/database/workspaces"
+import { and, eq } from "drizzle-orm"
 import { app } from "./app"
 import { createPreferencesToken, createUnsubscribeToken } from "./lib/link-tokens"
 import { createSubscribeClient } from "./test-subscribe"
-
-/** A workspace with a public domain, two topics and an active contact, for the public suites. */
 
 interface PublicRequestOptions {
   method?: string
@@ -24,21 +25,14 @@ const EMAIL = "reader@example.com"
  */
 export async function createPublicClient() {
   const client = await createSubscribeClient()
-  const { workspaceId, publicDomain } = client
-
-  const [newsletter, report] = await Promise.all([
-    db.topic.findFirstOrThrow({ where: { workspaceId, key: "newsletter" } }),
-    db.topic.findFirstOrThrow({ where: { workspaceId, key: "weekly-report" } }),
-  ])
-  const contact = await db.contact.create({ data: { workspaceId, email: EMAIL } })
-  await db.subscription.create({
-    data: {
-      workspaceId,
-      contactId: contact.id,
-      topicId: newsletter.id,
-      status: "subscribed",
-      source: "api",
-    },
+  const { workspaceId, publicDomain, newsletter } = client
+  const contact = await insertTestRow(contacts, { workspaceId, email: EMAIL })
+  await db.insert(subscriptions).values({
+    workspaceId,
+    contactId: contact.id,
+    topicId: newsletter.id,
+    status: "subscribed",
+    source: "api",
   })
 
   const storedSecret = await findWorkspaceTokenSecret(workspaceId)
@@ -68,18 +62,18 @@ export async function createPublicClient() {
     })
   }
 
-  /** The contact's row for a topic, or null. */
   async function findSubscription(topicId: string) {
-    return await db.subscription.findUnique({
-      where: { contactId_topicId: { contactId: contact.id, topicId } },
-    })
+    const [subscription] = await db
+      .select()
+      .from(subscriptions)
+      .where(and(eq(subscriptions.contactId, contact.id), eq(subscriptions.topicId, topicId)))
+      .limit(1)
+    return subscription ?? null
   }
 
   return {
     ...client,
     contact,
-    newsletter,
-    report,
     signUnsubscribe,
     signPreferences,
     requestPublic,

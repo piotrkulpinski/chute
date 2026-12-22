@@ -1,13 +1,14 @@
 import { useMutation } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Button } from "@underpin/ui/button"
-import { Dialog, DialogContent } from "@underpin/ui/dialog"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { Form } from "@underpin/ui/form"
-import { useState } from "react"
+import { pluralize } from "@underpin/utils"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
+import { FormDialogButton } from "~/components/form-dialog-button"
 import { orpc } from "~/lib/api"
 import { parseAddresses, testSendSchema } from "~/lib/broadcasts"
-import { submit, useAppForm } from "~/lib/forms"
+import { submit } from "~/lib/forms"
 import { SendingIcon } from "~/lib/icons"
 
 interface TestSendFormProps {
@@ -16,11 +17,10 @@ interface TestSendFormProps {
   onDone: () => void
 }
 
-/** How the toast sums up the copies: how many went out, and how many were held back. */
 function formatTestOutcome(statuses: string[]) {
   const queued = statuses.filter(status => status === "queued").length
   const held = statuses.length - queued
-  const sent = `${queued} test ${queued === 1 ? "copy" : "copies"} sent`
+  const sent = `${queued} test ${pluralize(queued, "copy", "copies")} sent`
 
   return held === 0
     ? sent
@@ -35,7 +35,7 @@ function TestSendForm({ workspace, broadcastId, onDone }: TestSendFormProps) {
     validators: { onDynamic: testSendSchema },
     onSubmit: async ({ value, formApi }) => {
       const sent = await submit(formApi, () =>
-        sendTest.mutateAsync({ workspace, id: broadcastId, to: parseAddresses(value.to) }),
+        sendTest.mutateAsync({ workspace, broadcastId, to: parseAddresses(value.to) }),
       )
       if (!sent) return
 
@@ -71,25 +71,16 @@ interface TestSendButtonProps {
   broadcastId: string
 }
 
-/** The Send test button and the dialog it opens. */
 export function TestSendButton({ workspace, broadcastId }: TestSendButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button variant="secondary" prefix={<SendingIcon />} onClick={() => setOpen(true)}>
-        Send test…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <TestSendForm
-            workspace={workspace}
-            broadcastId={broadcastId}
-            onDone={() => setOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton
+      trigger={
+        <Button variant="secondary" prefix={<SendingIcon />}>
+          Send test…
+        </Button>
+      }
+    >
+      {close => <TestSendForm workspace={workspace} broadcastId={broadcastId} onDone={close} />}
+    </FormDialogButton>
   )
 }

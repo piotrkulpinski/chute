@@ -1,3 +1,4 @@
+import { redactQueryError } from "@chute/database/errors"
 import { PgBoss, type QueuePolicy, type SendOptions } from "pg-boss"
 import type { z } from "zod"
 import { env } from "../env"
@@ -8,7 +9,6 @@ import { env } from "../env"
  */
 
 export interface JobRun {
-  /** The pg-boss job id. */
   jobId: string
   attempt: number
   /** True when a throw from this run fails the job for good instead of retrying it. */
@@ -52,7 +52,6 @@ export interface JobDefinition<TInput> {
   policy?: QueuePolicy
 }
 
-/** A definition with its payload type erased, which is what the registry holds. */
 interface RegisteredJob {
   name: string
   input: { parse: (data: unknown) => unknown }
@@ -63,7 +62,7 @@ interface RegisteredJob {
   policy?: QueuePolicy
 }
 
-export interface StartJobsOptions {
+interface StartJobsOptions {
   /** Postgres schema for pg-boss's own tables. Defaults to `pgboss`. Tests use a throwaway. */
   schema?: string
   /** Whether scheduled jobs run on their cron. Tests turn it off and call the handlers. */
@@ -73,8 +72,7 @@ export interface StartJobsOptions {
 // Below pg-boss's default of 2 seconds, so a queued email waits at most a second for a worker.
 const POLLING_INTERVAL_SECONDS = 1
 
-// Its own pool, never Prisma's: a burst of API requests that exhausts Prisma's pool would
-// otherwise stall every job.
+// A separate pool lets jobs keep running when API requests use every app connection.
 const POOL_SIZE = 5
 
 const REGISTRY = new Map<string, RegisteredJob>()
@@ -132,7 +130,10 @@ async function runFinalFailureHook(definition: RegisteredJob, data: unknown, err
   try {
     await definition.onFinalFailure?.(data, error)
   } catch (hookError) {
-    console.error(`The final failure hook of ${definition.name} failed`, hookError)
+    console.error(
+      `The final failure hook of ${definition.name} failed`,
+      redactQueryError(hookError),
+    )
   }
 }
 
@@ -180,7 +181,8 @@ export async function startJobs(options: StartJobsOptions = {}) {
 
         try {
           await definition.handler(definition.input.parse(job.data) as never, run)
-        } catch (error) {
+        } catch (failure) {
+          const error = redactQueryError(failure)
           console.error(`Job ${definition.name} ${job.id} failed on attempt ${run.attempt}`, error)
           if (run.isFinalAttempt) await runFinalFailureHook(definition, job.data, error)
           throw error

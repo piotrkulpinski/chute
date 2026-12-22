@@ -1,4 +1,5 @@
 import { slugify } from "@underpin/utils"
+import { DOMAIN_LABEL_SOURCE, findMailboxDomain } from "./email"
 
 /**
  * The rules for a workspace's slug, the short name an agent or a URL uses for it, for the
@@ -33,6 +34,25 @@ export interface WorkspaceBranding {
   footerAddress?: string
 }
 
+/** A workspace's branding with a name always: the branding's own, or the workspace's. */
+export interface NamedWorkspaceBranding extends WorkspaceBranding {
+  name: string
+}
+
+interface BrandedWorkspace {
+  name: string
+  /** The stored value, which `readWorkspaceBranding` checks. */
+  branding: unknown
+}
+
+interface WorkspaceSenders {
+  transactionalFrom: string | null
+  marketingFrom: string | null
+}
+
+// Leaves room for base64 and the rest of the settings in a 64 KiB request.
+export const WORKSPACE_ICON_MAX_BYTES = 42 * 1024
+
 export const BRANDING_NAME_MAX_LENGTH = 100
 
 export const BRANDING_URL_MAX_LENGTH = 2048
@@ -50,7 +70,6 @@ const ACCENT_COLOR_MAX_LENGTH = 7
 
 const ACCENT_COLOR_PATTERN = /^#(?:[\da-f]{3}|[\da-f]{6})$/i
 
-/** What a valid accent color is, as a form or an API refusal says it. */
 export const ACCENT_COLOR_RULE = "Use a hex color such as #0f766e."
 
 /**
@@ -92,8 +111,8 @@ const RESERVED_SLUGS = new Set([
   "v1",
 ])
 
-// A DNS label: letters, digits and inner hyphens, 63 characters at most.
-const DOMAIN_LABEL_PATTERN = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/
+// One DNS label, lowercase only.
+const DOMAIN_LABEL_PATTERN = new RegExp(`^${DOMAIN_LABEL_SOURCE}$`)
 
 const PUBLIC_DOMAIN_MAX_LENGTH = 253
 
@@ -103,11 +122,9 @@ const NUMERIC_LABEL_PATTERN = /^\d+$/
 /** The top-level domain that always resolves to this machine. */
 const LOCALHOST_LABEL = "localhost"
 
-/** What a valid public domain is, as a form or an API refusal says it. */
 export const PUBLIC_DOMAIN_RULE =
   "Use a host name with at least two parts, such as news.example.com, without https://, a path or an IP address."
 
-/** What a valid slug is, as a form or an API refusal says it. */
 export const WORKSPACE_SLUG_RULE =
   "Use 2 to 48 lowercase letters and digits, in runs joined by hyphens. A name the app uses for its own pages, such as api or login, is taken."
 
@@ -151,7 +168,6 @@ export function isPublicDomain(value: string, { allowLocalhost = true }: PublicD
   return labels.length >= 2 && labels.every(label => DOMAIN_LABEL_PATTERN.test(label))
 }
 
-/** Whether a value is a hex color an email client can show, such as `#0f766e` or `#fff`. */
 export function isAccentColor(value: string) {
   return ACCENT_COLOR_PATTERN.test(value)
 }
@@ -229,4 +245,17 @@ export function readWorkspaceBranding(value: unknown): WorkspaceBranding {
   return Object.fromEntries(
     Object.entries(branding).filter(entry => entry[1] !== undefined),
   ) as WorkspaceBranding
+}
+
+/** The branding a workspace's emails and pages show, named after the workspace by default. */
+export function getWorkspaceBranding(workspace: BrandedWorkspace): NamedWorkspaceBranding {
+  const branding = readWorkspaceBranding(workspace.branding)
+  return { ...branding, name: branding.name ?? workspace.name }
+}
+
+export function findWorkspaceSenderDomain(workspace: WorkspaceSenders) {
+  const sender = workspace.transactionalFrom ?? workspace.marketingFrom
+  if (sender) return findMailboxDomain(sender)
+
+  return
 }

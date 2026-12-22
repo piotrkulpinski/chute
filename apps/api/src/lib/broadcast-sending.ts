@@ -1,5 +1,5 @@
 import { getBroadcastBodyIssues } from "@chute/core/broadcasts"
-import { readWorkspaceBranding } from "@chute/core/workspaces"
+import { getWorkspaceBranding } from "@chute/core/workspaces"
 import { getBroadcastLinks } from "@chute/database/broadcast-results"
 import {
   type BroadcastRecipientPlan,
@@ -21,11 +21,10 @@ import { getUnsubscribeHeaders, getUnsubscribeUrl } from "./unsubscribe-links"
  * writing anything or calling SES.
  */
 
-export type SendWorkspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>>>
+type SendWorkspace = NonNullable<Awaited<ReturnType<typeof findWorkspace>>>
 
-export type SendBroadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
+type SendBroadcast = NonNullable<Awaited<ReturnType<typeof findBroadcast>>>
 
-/** A broadcast ready to send: its topic, its sender and domain, and the copy each reader gets. */
 interface BroadcastSend {
   topic: { id: string; defaultSubscribed: boolean }
   from: string
@@ -35,8 +34,7 @@ interface BroadcastSend {
   plan: BroadcastRecipientPlan
 }
 
-/** What a dry run found: the counts, and the time the send takes at the account's rate. */
-export interface DryRunResult {
+interface DryRunResult {
   issues: string[]
   audience: number
   previous: number
@@ -51,12 +49,6 @@ export interface DryRunResult {
 
 /** The placeholder the frozen copy keeps for each reader's unsubscribe link. */
 const UNSUBSCRIBE_PLACEHOLDER = "{{unsubscribe_url}}"
-
-/** The workspace's branding for a broadcast, named after the workspace unless it sets a name. */
-function getCopyBranding(workspace: { name: string; branding: unknown }) {
-  const branding = readWorkspaceBranding(workspace.branding)
-  return { ...branding, name: branding.name ?? workspace.name }
-}
 
 /** The broadcast's web version on the marketing domain. Every copy of one send shares it. */
 function getWebVersionUrl(domain: string, secret: string, broadcastId: string) {
@@ -159,7 +151,7 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   const tracker = createLinkTracker(await getBroadcastLinks(broadcast.id))
   const copy = await renderBroadcastEmail({
     layoutKey: workspace.layoutKey,
-    branding: getCopyBranding(workspace),
+    branding: getWorkspaceBranding(workspace),
     subject: broadcast.subject,
     preheader: broadcast.preheader,
     body: broadcast.body,
@@ -171,9 +163,6 @@ async function renderCopy(workspace: SendWorkspace, broadcast: SendBroadcast, se
   return { ...copy, links: tracker.links }
 }
 
-/** What happened when the sender's tick tried to start a due broadcast. */
-export type StartOutcome = "started" | "paused" | "not_due"
-
 /**
  * Starts a due broadcast: freezes its recipients, one queued message each, with its copy rendered
  * once. A broadcast something stops (a segment deleted since approval, a sender removed) pauses
@@ -183,7 +172,7 @@ export type StartOutcome = "started" | "paused" | "not_due"
 export async function startBroadcast(
   workspaceId: string,
   broadcastId: string,
-): Promise<StartOutcome> {
+): Promise<"started" | "paused" | "not_due"> {
   const [workspace, broadcast] = await Promise.all([
     findWorkspace(workspaceId),
     findBroadcast({ workspaceId, id: broadcastId }),
@@ -270,7 +259,6 @@ export async function dryRunBroadcast(
   }
 }
 
-/** What the web version page needs of the workspace whose domain it answers on. */
 interface WebVersionWorkspace {
   id: string
   name: string
@@ -295,7 +283,7 @@ export async function renderWebVersion(workspace: WebVersionWorkspace, token: st
 
   const email = await renderBroadcastEmail({
     layoutKey: workspace.layoutKey,
-    branding: getCopyBranding(workspace),
+    branding: getWorkspaceBranding(workspace),
     subject: broadcast.subject,
     preheader: broadcast.preheader,
     body: broadcast.body,

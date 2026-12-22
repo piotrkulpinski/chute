@@ -1,14 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useAppForm } from "@underpin/ui/app-form"
 import { Badge } from "@underpin/ui/badge"
 import { Button } from "@underpin/ui/button"
 import { ConfirmItemDialog } from "@underpin/ui/confirm-dialog"
-import { Dialog, DialogContent, useDialogValue } from "@underpin/ui/dialog"
+import { FormDialogBody } from "@underpin/ui/dialog"
 import { EmptyState } from "@underpin/ui/empty-state"
 import { Form } from "@underpin/ui/form"
+import { DeleteIcon, PlusIcon } from "@underpin/ui/icons"
+import { RowAction } from "@underpin/ui/row-action"
 import { useState } from "react"
 import { toast } from "sonner"
-import { FormDialogBody } from "~/components/form-dialog-body"
-import { RowAction } from "~/components/row-action"
+import { FormDialogButton } from "~/components/form-dialog-button"
+import { FormItemDialog } from "~/components/form-item-dialog"
 import { SettingsList, SettingsListRow } from "~/components/settings-list"
 import { orpc } from "~/lib/api"
 import {
@@ -21,8 +24,8 @@ import {
   parseOptions,
   PROPERTY_TYPE_LABELS,
 } from "~/lib/contact-properties"
-import { submit, useAppForm } from "~/lib/forms"
-import { ContactsIcon, DeleteIcon, EditIcon, PlusIcon } from "~/lib/icons"
+import { submit } from "~/lib/forms"
+import { ContactsIcon, EditIcon } from "~/lib/icons"
 import { toastError } from "~/lib/toast"
 import type { Workspace } from "~/lib/workspaces"
 
@@ -129,22 +132,11 @@ interface NewPropertyButtonProps {
   workspace: Workspace
 }
 
-/** The page header's New property button and the dialog it opens. */
 export function NewPropertyButton({ workspace }: NewPropertyButtonProps) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <Button prefix={<PlusIcon />} onClick={() => setOpen(true)}>
-        New property…
-      </Button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <NewPropertyForm workspace={workspace} onDone={() => setOpen(false)} />
-        </DialogContent>
-      </Dialog>
-    </>
+    <FormDialogButton trigger={<Button prefix={<PlusIcon />}>New property…</Button>}>
+      {close => <NewPropertyForm workspace={workspace} onDone={close} />}
+    </FormDialogButton>
   )
 }
 
@@ -154,7 +146,6 @@ interface EditPropertyFormProps {
   onDone: () => void
 }
 
-/** The Edit property dialog's body: the label, and an `enum` property's options. */
 function EditPropertyForm({ workspace, property, onDone }: EditPropertyFormProps) {
   const queryClient = useQueryClient()
   const update = useMutation(
@@ -172,7 +163,7 @@ function EditPropertyForm({ workspace, property, onDone }: EditPropertyFormProps
       const saved = await submit(formApi, () =>
         update.mutateAsync({
           workspace: workspace.id,
-          id: property.id,
+          contactPropertyId: property.id,
           label: input.label,
           options: isEnum ? parseOptions(input.options) : undefined,
         }),
@@ -262,7 +253,6 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<ContactProperty | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ContactProperty | null>(null)
-  const shownEditing = useDialogValue(editing)
   const properties = useQuery(contactPropertiesQuery(workspace.id))
 
   const remove = useMutation(
@@ -298,18 +288,15 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
         )}
       </SettingsList>
 
-      <Dialog open={editing !== null} onOpenChange={open => !open && setEditing(null)}>
-        <DialogContent>
-          {shownEditing && (
-            <EditPropertyForm
-              key={shownEditing.id}
-              workspace={workspace}
-              property={shownEditing}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <FormItemDialog item={editing} onClose={() => setEditing(null)}>
+        {property => (
+          <EditPropertyForm
+            workspace={workspace}
+            property={property}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </FormItemDialog>
 
       <ConfirmItemDialog
         item={pendingDelete}
@@ -319,7 +306,9 @@ export function PropertiesSection({ workspace }: PropertiesSectionProps) {
         }
         action="Delete property"
         onClose={() => setPendingDelete(null)}
-        onConfirm={property => remove.mutateAsync({ workspace: workspace.id, id: property.id })}
+        onConfirm={property =>
+          remove.mutateAsync({ workspace: workspace.id, contactPropertyId: property.id })
+        }
       />
     </>
   )
