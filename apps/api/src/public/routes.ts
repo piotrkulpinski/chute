@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { hasOptedOut } from "@chute/core/topics"
 import { listContactSubscriptions, unsubscribeFromEverything } from "@chute/database/topics"
 import { type Context, Hono } from "hono"
@@ -16,6 +17,7 @@ import {
 } from "../lib/preferences"
 import { getRequestHost } from "../lib/public-host"
 import {
+  CONFIRM_SCRIPT,
   type PageWorkspace,
   type PreferencesNotice,
   renderConfirmPage,
@@ -30,7 +32,7 @@ import {
  * workspace. The signed token in the path is the credential, so no cookie or session is read.
  *
  * A GET changes no subscription or consent, since mail scanners open every link: the
- * confirmation link opens a page whose button posts the confirmation. The click redirect is the
+ * confirmation link opens a page whose script posts the confirmation. The click redirect is the
  * one GET that writes, a click event and the contact's last click, so a scanner that follows a
  * tracked link counts as a click.
  */
@@ -46,6 +48,8 @@ interface PublicEnv {
   Variables: {
     /** Another origin the page's form may reach, through the redirect that follows its post. */
     formActionOrigin?: string
+    /** The CSP source of the page's inline script. Without one, no script runs. */
+    scriptSource?: string
   }
 }
 
@@ -60,16 +64,20 @@ interface MessagePage {
 /** The largest form body a public route reads. A form of 100 topics is a few kilobytes. */
 const MAX_PUBLIC_BODY_BYTES = 64 * 1024
 
+const CONFIRM_SCRIPT_SOURCE = `'sha256-${createHash("sha256").update(CONFIRM_SCRIPT).digest("base64")}'`
+
 /**
- * The page's own CSS is inline and the logo may come from any HTTPS host. Nothing else loads,
- * and a form may post only to this host, plus `formActionOrigin` when a route names one: a
- * browser checks `form-action` on each redirect that follows a form post too.
+ * The page's own CSS is inline and the logo may come from any HTTPS host. Nothing else loads
+ * but the inline script `scriptSource` names, and a form may post only to this host, plus
+ * `formActionOrigin` when a route names one: a browser checks `form-action` on each redirect that
+ * follows a form post too.
  */
-function getContentSecurityPolicy(formActionOrigin: string | undefined) {
+function getContentSecurityPolicy(formActionOrigin: string | undefined, scriptSource = "'none'") {
   const formAction = formActionOrigin ? `'self' ${formActionOrigin}` : "'self'"
 
   return [
     "default-src 'none'",
+    `script-src ${scriptSource}`,
     "style-src 'unsafe-inline'",
     "img-src https:",
     `form-action ${formAction}`,
@@ -206,7 +214,7 @@ publicApp.use(async (context, next) => {
 
   context.header(
     "Content-Security-Policy",
-    getContentSecurityPolicy(context.get("formActionOrigin")),
+    getContentSecurityPolicy(context.get("formActionOrigin"), context.get("scriptSource")),
   )
   // The token in the URL is a credential, so it never leaves in a `Referer`.
   context.header("Referrer-Policy", "same-origin")
@@ -220,13 +228,14 @@ publicApp.post(
   bodyLimit({ maxSize: MAX_PUBLIC_BODY_BYTES, onError: context => context.body(null, 413) }),
 )
 
-// A link that can no longer be confirmed shows its outcome page instead of the button.
+// A link that can no longer be confirmed shows its outcome page instead of the form.
 publicApp.get("/confirm/:token", async context => {
   const { workspace } = context.env
   const token = context.req.param("token")
   const check = await checkConfirmLink({ workspaceId: workspace.id, token })
 
   if (check.result === "pending") {
+    context.set("scriptSource", CONFIRM_SCRIPT_SOURCE)
     // The post redirects to the thank-you URL, which the page's CSP must then allow.
     if (workspace.confirmRedirectUrl !== null) {
       context.set("formActionOrigin", new URL(workspace.confirmRedirectUrl).origin)

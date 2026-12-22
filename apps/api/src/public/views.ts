@@ -4,8 +4,8 @@ import { getAccentColors, PAGE_COLORS } from "./colors"
 
 /**
  * The pages a recipient sees on a workspace's public domain, rendered on the server in the
- * workspace's branding. They load no script and no outside style: the only remote file is the
- * logo, which `readWorkspaceBranding` allows from HTTPS alone. Every value is escaped by `html`.
+ * workspace's branding. They load no outside script or style: the only remote file is the logo,
+ * which `readWorkspaceBranding` allows from HTTPS alone. Every value is escaped by `html`.
  */
 
 export interface PageWorkspace {
@@ -51,6 +51,9 @@ interface PreferencesPageOptions {
 }
 
 const DEFAULT_ACCENT_COLOR = "#0f766e"
+
+/** Posts the confirm page's form as it loads. The page's CSP allows this exact text by hash. */
+export const CONFIRM_SCRIPT = "document.forms[0].submit()"
 
 const NOTICES: Record<PreferencesNotice, string> = {
   saved: "Your preferences are saved.",
@@ -141,9 +144,9 @@ export function renderMessagePage({ workspace, title, message }: MessagePageOpti
 }
 
 /**
- * The page a confirmation link opens: one button that posts to the link. Opening the page
- * changes nothing, so a mail scanner that opens the link confirms nothing, and the form works
- * without JavaScript.
+ * The page a confirmation link opens. Its script posts the form at once, so the click in the
+ * email is enough. The request for the page changes nothing, so a mail scanner that only fetches
+ * the link confirms nothing. The button is for a browser without JavaScript.
  */
 export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageOptions) {
   const { name } = getWorkspaceBranding(workspace)
@@ -161,7 +164,8 @@ export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageO
       </form>
       <p class="muted small">
         If you didn’t ask for this, close this page. You won’t get anything else from ${name}.
-      </p>`,
+      </p>
+      ${raw(`<script>${CONFIRM_SCRIPT}</script>`)}`,
   )
 }
 

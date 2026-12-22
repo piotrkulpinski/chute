@@ -1,6 +1,5 @@
 import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import { Button, Heading, render, Text } from "@react-email/components"
-import { joinAsSentence } from "@underpin/utils"
 import { DEFAULT_ACCENT_COLOR, DefaultLayout } from "./default-layout"
 
 /** The email that asks a person to confirm a subscription, the second step of double opt-in. */
@@ -9,36 +8,35 @@ interface ConfirmSubscriptionEmailProps {
   branding: NamedWorkspaceBranding
   /** The confirmation link. It opens a page whose button confirms the subscription. */
   confirmUrl: string
-  /** The names of the topics the person asked for, in the order they were asked. */
-  topicNames: string[]
   expiresInDays: number
 }
 
 const TEXT_STYLE = { color: "#27272a", fontSize: "15px", lineHeight: "24px", margin: "0 0 16px" }
 
-function getRequestSentence(name: string, topicNames: string[]) {
-  const topics = topicNames.length > 0 ? ` (${joinAsSentence(topicNames)})` : ""
-  return `Someone, probably you, asked to get email from ${name}${topics}. To confirm it's you, open the confirmation page below and press Confirm subscription there.`
+function getRequestSentence(name: string) {
+  return `You signed up for emails from ${name}. Confirm your subscription to start getting them.`
 }
 
 function getIgnoreSentence(expiresInDays: number) {
-  return `The link works for ${expiresInDays} days. If you didn't ask for this, ignore this email and you won't get anything else from us.`
+  return `This link expires in ${expiresInDays} days. If you didn't sign up, ignore this email and you won't be subscribed.`
 }
 
 function ConfirmSubscriptionEmail({
   branding,
   confirmUrl,
-  topicNames,
   expiresInDays,
 }: ConfirmSubscriptionEmailProps) {
   const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
 
   return (
-    <DefaultLayout preview="Confirm your subscription on the next page." branding={branding}>
+    <DefaultLayout
+      preview={`Confirm to start getting emails from ${branding.name}.`}
+      branding={branding}
+    >
       <Heading as="h1" style={{ fontSize: "22px", margin: "0 0 16px" }}>
         Confirm your subscription
       </Heading>
-      <Text style={TEXT_STYLE}>{getRequestSentence(branding.name, topicNames)}</Text>
+      <Text style={TEXT_STYLE}>{getRequestSentence(branding.name)}</Text>
       <Button
         href={confirmUrl}
         style={{
@@ -51,7 +49,7 @@ function ConfirmSubscriptionEmail({
           padding: "12px 20px",
         }}
       >
-        Open confirmation page
+        Confirm subscription
       </Button>
       <Text style={{ ...TEXT_STYLE, color: "#71717a", fontSize: "13px" }}>
         {getIgnoreSentence(expiresInDays)}
@@ -65,11 +63,11 @@ function ConfirmSubscriptionEmail({
  * than derived from the HTML, so the link stands on its own line.
  */
 export async function renderConfirmSubscriptionEmail(props: ConfirmSubscriptionEmailProps) {
-  const { branding, confirmUrl, topicNames, expiresInDays } = props
+  const { branding, confirmUrl, expiresInDays } = props
   const html = await render(<ConfirmSubscriptionEmail {...props} />)
   const text = [
-    getRequestSentence(branding.name, topicNames),
-    `Open the confirmation page: ${confirmUrl}`,
+    getRequestSentence(branding.name),
+    `Confirm your subscription: ${confirmUrl}`,
     getIgnoreSentence(expiresInDays),
     [branding.name, branding.footerAddress].filter(Boolean).join("\n"),
   ].join("\n\n")

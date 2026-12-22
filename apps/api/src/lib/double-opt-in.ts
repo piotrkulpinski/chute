@@ -10,7 +10,7 @@ import { createConfirmToken, verifyConfirmToken } from "./link-tokens"
 /**
  * The two ends of double opt-in: the confirmation email a request sends, and the confirmation
  * its link leads to. The link opens a page (`checkConfirmLink`) that changes nothing, since mail
- * scanners open links, and its button posts to `POST /confirm/:token`, which calls
+ * scanners open links, and its script posts to `POST /confirm/:token`, which calls
  * `confirmSubscription`. Every surface confirms the same way.
  */
 
@@ -36,7 +36,6 @@ interface SendConfirmationEmailOptions {
   workspace: ConfirmationWorkspace
   to: string
   consent: { id: string; requestedAt: Date }
-  topicNames: string[]
 }
 
 interface ConfirmSubscriptionOptions {
@@ -61,7 +60,7 @@ type ConfirmSubscriptionResult =
   | { result: "already_confirmed" | "expired" | "invalid" | "suppressed" }
 
 /**
- * What a check of a confirmation link found. `pending`: the button would confirm the request for
+ * What a check of a confirmation link found. `pending`: the form would confirm the request for
  * `email`. Every other result is what confirming would answer.
  */
 type ConfirmLinkCheck =
@@ -81,7 +80,6 @@ export async function sendConfirmationEmail({
   workspace,
   to,
   consent,
-  topicNames,
 }: SendConfirmationEmailOptions) {
   const secret = await findWorkspaceTokenSecret(workspace.id)
   if (secret === undefined) throw new Error(`The workspace ${workspace.id} is gone`)
@@ -92,7 +90,6 @@ export async function sendConfirmationEmail({
   const email = await renderConfirmSubscriptionEmail({
     branding: getWorkspaceBranding(workspace),
     confirmUrl: getConfirmUrl(workspace.publicDomain, token),
-    topicNames,
     expiresInDays: CONFIRMATION_DAYS,
   })
 
@@ -128,8 +125,8 @@ async function findConsentTarget(
 }
 
 /**
- * Answers what confirming a link would do, and changes nothing. The page the link opens shows a
- * confirm button only for `pending`, and the outcome page for every other result.
+ * Answers what confirming a link would do, and changes nothing. The page the link opens shows the
+ * confirm form only for `pending`, and the outcome page for every other result.
  */
 export async function checkConfirmLink({
   workspaceId,

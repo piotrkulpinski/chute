@@ -586,8 +586,8 @@ export const contactsRouter = {
       summary: "Subscribe a contact, with or without double opt-in",
       description: [
         "Call it after a person submits a signup form. With `doubleOptIn` true, the default, Chute",
-        "emails a confirmation link, and the contact is subscribed only once the person presses",
-        "the confirm button on the linked page, within 7 days. Opening the link confirms nothing.",
+        "emails a confirmation link, and the contact is subscribed only once the person opens it",
+        "in a browser, within 7 days.",
         "A new address is created as `pending`, and a pending",
         "contact that never confirms is deleted after 7 days. A stored contact keeps its fields",
         "and its status until it confirms, so a contact who unsubscribed can opt in again only by",
@@ -698,7 +698,6 @@ export const contactsRouter = {
         workspace: { ...workspace, publicDomain, transactionalFrom },
         to: request.contact.email,
         consent: request.consent,
-        topicNames: topics.map(topic => topic.name),
       })
 
       return { result: request.result, contact: request.contact, messageId: message.id }
