@@ -398,7 +398,7 @@ async function checkPendingConsent(
 
 /**
  * Answers what confirming a request would do, and changes nothing. The page a confirmation link
- * opens calls it, so a mail scanner that opens the link confirms nothing.
+ * opens calls it, so a mail scanner that only fetches the link confirms nothing.
  */
 export async function checkConsent(options: ConfirmConsentOptions): Promise<ConsentCheck> {
   const check = await checkPendingConsent(db, options, false)

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
+import { createHash } from "node:crypto"
 import { db } from "@chute/database"
 import {
   consents,
@@ -198,6 +199,7 @@ describe.skipIf(skipWithoutPostgres)("the host mapping", () => {
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'")
     expect(response.headers.get("content-security-policy")).toContain("form-action 'self'")
+    expect(response.headers.get("content-security-policy")).toContain("script-src 'none'")
     expect(await response.text()).not.toContain("<script")
   })
 })
@@ -245,7 +247,7 @@ describe.skipIf(skipWithoutPostgres)("GET /confirm/:token", () => {
     await stopTestJobs()
   })
 
-  test("shows a confirm button and confirms nothing, as mail scanners open links", async () => {
+  test("confirms nothing when a mail scanner only fetches the link", async () => {
     await using client = await createPublicClient()
     const { token, contactId } = await createConfirmRequest(client)
 
@@ -259,9 +261,22 @@ describe.skipIf(skipWithoutPostgres)("GET /confirm/:token", () => {
     expect(page).toContain("new@example.com")
     expect(page).toContain(`<form method="post" action="/confirm/${token}">`)
     expect(page).toContain(`<button type="submit" class="primary">`)
-    expect(page).not.toContain("<script")
     expect(second.status).toBe(200)
     await expectUnconfirmed(contactId)
+  })
+
+  test("allows the script that posts the form, and no other", async () => {
+    await using client = await createPublicClient()
+    const { token } = await createConfirmRequest(client)
+
+    const response = await client.requestPublic(`/confirm/${token}`)
+
+    const script = /<script>(.*?)<\/script>/s.exec(await response.text())?.[1] ?? ""
+    const hash = createHash("sha256").update(script).digest("base64")
+    expect(script).toContain("submit()")
+    expect(response.headers.get("content-security-policy")).toContain(
+      `script-src 'sha256-${hash}';`,
+    )
   })
 
   test("lets the form follow the redirect to the thank-you URL's origin, and no other", async () => {
@@ -377,13 +392,13 @@ describe.skipIf(skipWithoutPostgres)("POST /confirm/:token", () => {
     await stopTestJobs()
   })
 
-  test("confirms from the page's form, which needs no script", async () => {
+  test("confirms from the page's form", async () => {
     await using client = await createPublicClient()
     const { token, contactId } = await createConfirmRequest(client)
     const page = await readPage(await client.requestPublic(`/confirm/${token}`))
     const action = /<form method="post" action="([^"]+)">/.exec(page)?.[1] ?? ""
 
-    // A browser posts the form with the page's own origin and no field but the button.
+    // A browser posts the form with the page's own origin and no fields.
     const response = await client.requestPublic(action, {
       method: "POST",
       form: [],
