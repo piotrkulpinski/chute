@@ -15,10 +15,8 @@ describe("renderConfirmSubscriptionEmail", () => {
     expect(email.subject).toBe("Confirm your subscription to Example News")
     expect(email.html).toContain(`href="${CONFIRM_URL}"`)
     expect(email.html).toContain("#0f766e")
-    expect(email.html).toContain("Newsletter, Product updates, and Deals")
-    expect(email.html).toContain("Open confirmation page")
-    expect(email.text).toContain(`Open the confirmation page: ${CONFIRM_URL}`)
-    expect(email.text).toContain("press Confirm subscription there")
+    expect(email.html).toContain("Example News: Newsletter, Product updates, and Deals.")
+    expect(email.text).toContain(`Confirm your subscription: ${CONFIRM_URL}`)
     expect(email.text).toContain("7 days")
     expect(email.text).toEndWith("Example News\n1 Example St")
   })
@@ -31,6 +29,6 @@ describe("renderConfirmSubscriptionEmail", () => {
       expiresInDays: 7,
     })
 
-    expect(email.text).toContain("get email from Example News. To confirm")
+    expect(email.text).toContain("emails from Example News. Confirm")
   })
 })

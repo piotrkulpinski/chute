@@ -153,7 +153,7 @@ export function renderConfirmPage({ workspace, email, formAction }: ConfirmPageO
     workspace,
     title,
     html`<h1>${title}</h1>
-      <p class="muted">Confirm that ${email} should get email from ${name}.</p>
+      <p class="muted">One last step: confirm that ${email} should get emails from ${name}.</p>
       <form method="post" action="${formAction}">
         <div class="actions">
           <button type="submit" class="primary">Confirm subscription</button>
