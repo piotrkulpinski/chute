@@ -56,33 +56,62 @@ describe("renderBroadcastEmail", () => {
   })
 
   test("links the web version above the unsubscribe link in both bodies", async () => {
-    for (const layoutKey of ["default", "openalternative"]) {
-      const email = await renderBroadcastEmail({
-        layoutKey,
-        branding: BRANDING,
-        subject: "Issue 1",
-        body: "Hello",
-        unsubscribeUrl: "{{unsubscribe_url}}",
-        webVersionUrl: "https://news.example.com/view/token",
-      })
+    const email = await renderBroadcastEmail({
+      layoutKey: "default",
+      branding: BRANDING,
+      subject: "Issue 1",
+      body: "Hello",
+      unsubscribeUrl: "{{unsubscribe_url}}",
+      webVersionUrl: "https://news.example.com/view/token",
+    })
 
-      const webVersion = email.html.indexOf('href="https://news.example.com/view/token"')
-      expect(webVersion).toBeGreaterThan(-1)
-      expect(webVersion).toBeLessThan(email.html.indexOf('href="{{unsubscribe_url}}"'))
-      expect(email.text).toEndWith(
-        "View in your browser: https://news.example.com/view/token\nUnsubscribe: {{unsubscribe_url}}",
-      )
-    }
+    const webVersion = email.html.indexOf('href="https://news.example.com/view/token"')
+    expect(webVersion).toBeGreaterThan(-1)
+    expect(webVersion).toBeLessThan(email.html.indexOf('href="{{unsubscribe_url}}"'))
+    expect(email.text).toEndWith(
+      "View in your browser: https://news.example.com/view/token\nUnsubscribe: {{unsubscribe_url}}",
+    )
   })
 
-  test("renders the OpenAlternative layout by its key, and the default for an unknown key", async () => {
-    const options = { branding: BRANDING, subject: "Issue 1", body: "Hello" }
-    const openAlternative = await renderBroadcastEmail({ ...options, layoutKey: "openalternative" })
-    const unknown = await renderBroadcastEmail({ ...options, layoutKey: "missing" })
+  test("takes the logo, site link, colors and font from the branding", async () => {
+    const email = await renderBroadcastEmail({
+      layoutKey: null,
+      branding: {
+        ...BRANDING,
+        logoUrl: "https://example.com/logo.png",
+        logoHeight: 24,
+        siteUrl: "https://example.com",
+        accentColor: "#0f766e",
+        textColor: "#1c1917",
+        headingColor: "#0c0a09",
+        buttonColor: "#111827",
+        buttonTextColor: "#f9fafb",
+        backgroundColor: "#fefce8",
+        fontFamily: "'Example Sans', Helvetica, sans-serif",
+      },
+      subject: "Issue 1",
+      body: "# Hello\n\nRead [the post](https://example.com/post).\n\n::button[Open](https://example.com/open)",
+    })
 
-    expect(openAlternative.html).toContain("https://openalternative.co/logo.png")
-    expect(openAlternative.html).toContain("subscribed to the Example News newsletter")
-    expect(unknown.html).not.toContain("openalternative.co")
+    expect(email.html).toContain('href="https://example.com"')
+    expect(email.html).toContain('src="https://example.com/logo.png"')
+    expect(email.html).toContain("height:24px")
+    expect(email.html).toContain("background-color:#fefce8")
+    expect(email.html).toContain("font-family:&#x27;Example Sans&#x27;, Helvetica, sans-serif")
+    expect(email.html).toContain("color:#0c0a09")
+    expect(email.html).toContain("color:#1c1917")
+    expect(email.html).toMatch(/href="https:\/\/example.com\/post" style="color:#0f766e/)
+    expect(email.html).toContain("background-color:#111827")
+    expect(email.html).toContain("color:#f9fafb")
+    expect(email.html).toContain("subscribed to the Example News newsletter")
+  })
+
+  test("renders the default layout for an unknown layout key", async () => {
+    const options = { branding: BRANDING, subject: "Issue 1", body: "Hello" }
+    const unknown = await renderBroadcastEmail({ ...options, layoutKey: "missing" })
+    const fallback = await renderBroadcastEmail({ ...options, layoutKey: null })
+
+    expect(unknown.html).toBe(fallback.html)
   })
 
   test("tracks every web link of the body and its blocks, and leaves mailto and the footer alone", async () => {

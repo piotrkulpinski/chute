@@ -150,9 +150,43 @@
                                 "maxLength": 2048,
                                 "description": "An HTTPS URL of the logo the email header shows."
                               },
+                              "logoHeight": {
+                                "type": "number",
+                                "description": "The logo's height in pixels. Its width follows the file's proportions."
+                              },
+                              "siteUrl": {
+                                "type": "string",
+                                "maxLength": 2048,
+                                "description": "An HTTPS URL the email header's logo or name links to."
+                              },
                               "accentColor": {
                                 "type": "string",
-                                "description": "A hex color for buttons and links, such as `#0f766e`."
+                                "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                              },
+                              "textColor": {
+                                "type": "string",
+                                "description": "A hex color for body text."
+                              },
+                              "headingColor": {
+                                "type": "string",
+                                "description": "A hex color for headings."
+                              },
+                              "buttonColor": {
+                                "type": "string",
+                                "description": "A hex color for the background of buttons."
+                              },
+                              "buttonTextColor": {
+                                "type": "string",
+                                "description": "A hex color for the label of buttons."
+                              },
+                              "backgroundColor": {
+                                "type": "string",
+                                "description": "A hex color for the page around the email's content."
+                              },
+                              "fontFamily": {
+                                "type": "string",
+                                "maxLength": 200,
+                                "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                               },
                               "footerAddress": {
                                 "type": "string",
@@ -352,9 +386,43 @@
                           "maxLength": 2048,
                           "description": "An HTTPS URL of the logo the email header shows."
                         },
+                        "logoHeight": {
+                          "type": "number",
+                          "description": "The logo's height in pixels. Its width follows the file's proportions."
+                        },
+                        "siteUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "description": "An HTTPS URL the email header's logo or name links to."
+                        },
                         "accentColor": {
                           "type": "string",
-                          "description": "A hex color for buttons and links, such as `#0f766e`."
+                          "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                        },
+                        "textColor": {
+                          "type": "string",
+                          "description": "A hex color for body text."
+                        },
+                        "headingColor": {
+                          "type": "string",
+                          "description": "A hex color for headings."
+                        },
+                        "buttonColor": {
+                          "type": "string",
+                          "description": "A hex color for the background of buttons."
+                        },
+                        "buttonTextColor": {
+                          "type": "string",
+                          "description": "A hex color for the label of buttons."
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "description": "A hex color for the page around the email's content."
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                         },
                         "footerAddress": {
                           "type": "string",
@@ -532,9 +600,43 @@
                           "maxLength": 2048,
                           "description": "An HTTPS URL of the logo the email header shows."
                         },
+                        "logoHeight": {
+                          "type": "number",
+                          "description": "The logo's height in pixels. Its width follows the file's proportions."
+                        },
+                        "siteUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "description": "An HTTPS URL the email header's logo or name links to."
+                        },
                         "accentColor": {
                           "type": "string",
-                          "description": "A hex color for buttons and links, such as `#0f766e`."
+                          "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                        },
+                        "textColor": {
+                          "type": "string",
+                          "description": "A hex color for body text."
+                        },
+                        "headingColor": {
+                          "type": "string",
+                          "description": "A hex color for headings."
+                        },
+                        "buttonColor": {
+                          "type": "string",
+                          "description": "A hex color for the background of buttons."
+                        },
+                        "buttonTextColor": {
+                          "type": "string",
+                          "description": "A hex color for the label of buttons."
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "description": "A hex color for the page around the email's content."
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                         },
                         "footerAddress": {
                           "type": "string",
@@ -673,9 +775,43 @@
                             "maxLength": 2048,
                             "description": "An HTTPS URL of the logo the email header shows."
                           },
+                          "logoHeight": {
+                            "type": "number",
+                            "description": "The logo's height in pixels. Its width follows the file's proportions."
+                          },
+                          "siteUrl": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "description": "An HTTPS URL the email header's logo or name links to."
+                          },
                           "accentColor": {
                             "type": "string",
-                            "description": "A hex color for buttons and links, such as `#0f766e`."
+                            "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                          },
+                          "textColor": {
+                            "type": "string",
+                            "description": "A hex color for body text."
+                          },
+                          "headingColor": {
+                            "type": "string",
+                            "description": "A hex color for headings."
+                          },
+                          "buttonColor": {
+                            "type": "string",
+                            "description": "A hex color for the background of buttons."
+                          },
+                          "buttonTextColor": {
+                            "type": "string",
+                            "description": "A hex color for the label of buttons."
+                          },
+                          "backgroundColor": {
+                            "type": "string",
+                            "description": "A hex color for the page around the email's content."
+                          },
+                          "fontFamily": {
+                            "type": "string",
+                            "maxLength": 200,
+                            "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                           },
                           "footerAddress": {
                             "type": "string",
@@ -708,8 +844,7 @@
                     "anyOf": [
                       {
                         "enum": [
-                          "default",
-                          "openalternative"
+                          "default"
                         ],
                         "type": "string"
                       },
@@ -836,9 +971,43 @@
                           "maxLength": 2048,
                           "description": "An HTTPS URL of the logo the email header shows."
                         },
+                        "logoHeight": {
+                          "type": "number",
+                          "description": "The logo's height in pixels. Its width follows the file's proportions."
+                        },
+                        "siteUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "description": "An HTTPS URL the email header's logo or name links to."
+                        },
                         "accentColor": {
                           "type": "string",
-                          "description": "A hex color for buttons and links, such as `#0f766e`."
+                          "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                        },
+                        "textColor": {
+                          "type": "string",
+                          "description": "A hex color for body text."
+                        },
+                        "headingColor": {
+                          "type": "string",
+                          "description": "A hex color for headings."
+                        },
+                        "buttonColor": {
+                          "type": "string",
+                          "description": "A hex color for the background of buttons."
+                        },
+                        "buttonTextColor": {
+                          "type": "string",
+                          "description": "A hex color for the label of buttons."
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "description": "A hex color for the page around the email's content."
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                         },
                         "footerAddress": {
                           "type": "string",
@@ -1073,9 +1242,43 @@
                           "maxLength": 2048,
                           "description": "An HTTPS URL of the logo the email header shows."
                         },
+                        "logoHeight": {
+                          "type": "number",
+                          "description": "The logo's height in pixels. Its width follows the file's proportions."
+                        },
+                        "siteUrl": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "description": "An HTTPS URL the email header's logo or name links to."
+                        },
                         "accentColor": {
                           "type": "string",
-                          "description": "A hex color for buttons and links, such as `#0f766e`."
+                          "description": "A hex color for links, and for buttons without `buttonColor`, such as `#0f766e`."
+                        },
+                        "textColor": {
+                          "type": "string",
+                          "description": "A hex color for body text."
+                        },
+                        "headingColor": {
+                          "type": "string",
+                          "description": "A hex color for headings."
+                        },
+                        "buttonColor": {
+                          "type": "string",
+                          "description": "A hex color for the background of buttons."
+                        },
+                        "buttonTextColor": {
+                          "type": "string",
+                          "description": "A hex color for the label of buttons."
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "description": "A hex color for the page around the email's content."
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "description": "A CSS font stack, such as `'Inter', Helvetica, Arial, sans-serif`."
                         },
                         "footerAddress": {
                           "type": "string",

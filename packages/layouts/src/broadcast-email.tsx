@@ -11,7 +11,6 @@ import {
   type TrackLink,
 } from "./broadcast-markdown"
 import { type BroadcastLayoutProps, DefaultLayout, getDefaultTheme } from "./default-layout"
-import { getOpenAlternativeTheme, OpenAlternativeLayout } from "./openalternative-layout"
 
 /**
  * A broadcast as email: its Markdown and blocks in the layout the workspace's layout key names,
@@ -43,9 +42,22 @@ interface BroadcastEmailOptions {
   trackLink?: TrackLink
 }
 
+/** The default layout, with the reason the reader gets the email as its footer note. */
+function BroadcastDefaultLayout(props: BroadcastLayoutProps) {
+  return (
+    <DefaultLayout
+      {...props}
+      footerNote={`You get this email because you subscribed to the ${props.branding.name} newsletter.`}
+    />
+  )
+}
+
+/**
+ * The layouts a workspace's layout key can name. A layout takes its look from the workspace's
+ * branding, so none is tied to one brand.
+ */
 const BROADCAST_LAYOUTS = {
-  default: { Layout: DefaultLayout, getTheme: getDefaultTheme },
-  openalternative: { Layout: OpenAlternativeLayout, getTheme: getOpenAlternativeTheme },
+  default: { Layout: BroadcastDefaultLayout, getTheme: getDefaultTheme },
 } satisfies Record<string, BroadcastLayout>
 
 type BroadcastLayoutKey = keyof typeof BROADCAST_LAYOUTS

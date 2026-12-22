@@ -184,6 +184,9 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     for (const branding of [
       { logoUrl: "http://example.com/logo.png" },
       { accentColor: "teal" },
+      { siteUrl: "http://example.com" },
+      { logoHeight: 500 },
+      { fontFamily: '"Inter"; color: red' },
       { headerColor: "#fff" },
     ]) {
       const response = await requestApp(path, { method: "PATCH", token, body: { branding } })
@@ -198,7 +201,11 @@ describe.skipIf(skipWithoutPostgres)("the API on /v1", () => {
     const branding = {
       name: "Example News",
       logoUrl: "https://example.com/logo.png",
+      logoHeight: 24,
+      siteUrl: "https://example.com",
       accentColor: "#0f766e",
+      buttonColor: "#111827",
+      fontFamily: "'Example Sans', Helvetica, sans-serif",
       footerAddress: "1 Example Street, Warsaw",
     }
 
