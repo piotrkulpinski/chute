@@ -698,7 +698,6 @@ export const contactsRouter = {
         workspace: { ...workspace, publicDomain, transactionalFrom },
         to: request.contact.email,
         consent: request.consent,
-        topicNames: topics.map(topic => topic.name),
       })
 
       return { result: request.result, contact: request.contact, messageId: message.id }

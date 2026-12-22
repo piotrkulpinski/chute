@@ -36,7 +36,6 @@ interface SendConfirmationEmailOptions {
   workspace: ConfirmationWorkspace
   to: string
   consent: { id: string; requestedAt: Date }
-  topicNames: string[]
 }
 
 interface ConfirmSubscriptionOptions {
@@ -81,7 +80,6 @@ export async function sendConfirmationEmail({
   workspace,
   to,
   consent,
-  topicNames,
 }: SendConfirmationEmailOptions) {
   const secret = await findWorkspaceTokenSecret(workspace.id)
   if (secret === undefined) throw new Error(`The workspace ${workspace.id} is gone`)
@@ -92,7 +90,6 @@ export async function sendConfirmationEmail({
   const email = await renderConfirmSubscriptionEmail({
     branding: getWorkspaceBranding(workspace),
     confirmUrl: getConfirmUrl(workspace.publicDomain, token),
-    topicNames,
     expiresInDays: CONFIRMATION_DAYS,
   })
 

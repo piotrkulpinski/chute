@@ -1,6 +1,5 @@
 import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
 import { Button, Heading, render, Text } from "@react-email/components"
-import { joinAsSentence } from "@underpin/utils"
 import { DEFAULT_ACCENT_COLOR, DefaultLayout } from "./default-layout"
 
 /** The email that asks a person to confirm a subscription, the second step of double opt-in. */
@@ -9,16 +8,13 @@ interface ConfirmSubscriptionEmailProps {
   branding: NamedWorkspaceBranding
   /** The confirmation link. It opens a page whose button confirms the subscription. */
   confirmUrl: string
-  /** The names of the topics the person asked for, in the order they were asked. */
-  topicNames: string[]
   expiresInDays: number
 }
 
 const TEXT_STYLE = { color: "#27272a", fontSize: "15px", lineHeight: "24px", margin: "0 0 16px" }
 
-function getRequestSentence(name: string, topicNames: string[]) {
-  const topics = topicNames.length > 0 ? `: ${joinAsSentence(topicNames)}` : ""
-  return `You signed up for emails from ${name}${topics}. Confirm your subscription to start getting them.`
+function getRequestSentence(name: string) {
+  return `You signed up for emails from ${name}. Confirm your subscription to start getting them.`
 }
 
 function getIgnoreSentence(expiresInDays: number) {
@@ -28,7 +24,6 @@ function getIgnoreSentence(expiresInDays: number) {
 function ConfirmSubscriptionEmail({
   branding,
   confirmUrl,
-  topicNames,
   expiresInDays,
 }: ConfirmSubscriptionEmailProps) {
   const accentColor = branding.accentColor ?? DEFAULT_ACCENT_COLOR
@@ -41,7 +36,7 @@ function ConfirmSubscriptionEmail({
       <Heading as="h1" style={{ fontSize: "22px", margin: "0 0 16px" }}>
         Confirm your subscription
       </Heading>
-      <Text style={TEXT_STYLE}>{getRequestSentence(branding.name, topicNames)}</Text>
+      <Text style={TEXT_STYLE}>{getRequestSentence(branding.name)}</Text>
       <Button
         href={confirmUrl}
         style={{
@@ -68,10 +63,10 @@ function ConfirmSubscriptionEmail({
  * than derived from the HTML, so the link stands on its own line.
  */
 export async function renderConfirmSubscriptionEmail(props: ConfirmSubscriptionEmailProps) {
-  const { branding, confirmUrl, topicNames, expiresInDays } = props
+  const { branding, confirmUrl, expiresInDays } = props
   const html = await render(<ConfirmSubscriptionEmail {...props} />)
   const text = [
-    getRequestSentence(branding.name, topicNames),
+    getRequestSentence(branding.name),
     `Confirm your subscription: ${confirmUrl}`,
     getIgnoreSentence(expiresInDays),
     [branding.name, branding.footerAddress].filter(Boolean).join("\n"),
