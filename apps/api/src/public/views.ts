@@ -82,6 +82,11 @@ main { max-width: 480px; margin: 0 auto; padding: 32px; background: var(--surfac
   border: 1px solid var(--border); border-radius: 12px; }
 .brand { display: block; margin-bottom: 24px; font-weight: 600; }
 .brand img { display: block; max-height: 40px; max-width: 200px; }
+/* A logo is drawn for a light page, so a dark one shows it on a white plate. */
+@media (prefers-color-scheme: dark) {
+  .brand img { max-height: 56px; max-width: 224px; padding: 8px 12px; border-radius: 8px;
+    background: #fff; }
+}
 h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
 p { margin: 0 0 16px; }
 .muted { color: var(--muted); }
