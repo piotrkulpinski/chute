@@ -52,7 +52,7 @@ const CONTAINER_STYLE = {
   padding: "32px",
 }
 
-const NAME_STYLE = { fontSize: "18px", fontWeight: "600", margin: "0 0 24px" }
+const NAME_STYLE = { fontSize: "18px", fontWeight: "600", margin: "0" }
 
 const FOOTER_STYLE = { color: MUTED_COLOR, fontSize: "12px", lineHeight: "18px", margin: "0" }
 
@@ -94,7 +94,7 @@ function Brand({ branding }: BrandProps) {
       src={branding.logoUrl}
       alt={branding.name}
       height={height}
-      style={{ height: `${height}px`, marginBottom: "24px", width: "auto" }}
+      style={{ height: `${height}px`, width: "auto" }}
     />
   ) : (
     <Text style={{ ...NAME_STYLE, color }}>{branding.name}</Text>
@@ -132,7 +132,8 @@ export function DefaultLayout({
       <Body style={bodyStyle}>
         <Container style={CONTAINER_STYLE}>
           {branding && (
-            <Section>
+            // The margin sits outside the section, so it overlaps the margin of a heading below it.
+            <Section style={{ marginBottom: "24px" }}>
               <Brand branding={branding} />
             </Section>
           )}
