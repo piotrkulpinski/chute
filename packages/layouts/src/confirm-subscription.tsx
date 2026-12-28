@@ -1,5 +1,5 @@
 import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
-import { Button, Heading, render, Text } from "@react-email/components"
+import { Button, Heading, render, Text } from "react-email"
 import { DEFAULT_ACCENT_COLOR, DefaultLayout } from "./default-layout"
 
 /** The email that asks a person to confirm a subscription, the second step of double opt-in. */
