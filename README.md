@@ -28,7 +28,7 @@ Locally no email leaves the machine: without `TRANSACTIONAL_SES_REGION` and `MAR
 Send a test email with the seeded key:
 
 ```sh
-curl -X POST http://localhost:6971/v1/workspaces/<workspace slug>/emails \
+curl -X POST http://localhost:6971/v1/workspaces/<workspace slug>/emails/send \
   -H "Authorization: Bearer <key>" \
   -H "Content-Type: application/json" \
   -d '{"from":"hello@<workspace domain>","to":"someone@example.com","subject":"Hi","html":"<p>Hi</p>","text":"Hi"}'
