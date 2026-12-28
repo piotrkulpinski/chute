@@ -140,18 +140,7 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
     expect(body.streams.find(stream => stream.stream === "marketing")?.sends).toBe(0)
   })
 
-  test("keeps the shared SES account figures from an API key", async () => {
-    await using reader = await createReader()
-
-    const { body } = await requestJson<OverviewBody>(`${reader.path}/overview`, {
-      token: reader.token,
-    })
-
-    expect(body.period).toBe(30)
-    expect(body.accounts).toEqual([])
-  })
-
-  test("gives a signed-in person each account's rates from AWS and where they stand", async () => {
+  test("gives AWS's account rates to a signed-in person and never to an API key", async () => {
     await using reader = await createReader()
     await using person = await signUpTestPerson()
     const snapshot = await insertTestRow(sesAccountSnapshots, {
@@ -183,6 +172,12 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
         complaintRate: null,
         complaintLevel: null,
       })
+
+      const { body } = await requestJson<OverviewBody>(`${reader.path}/overview`, {
+        token: reader.token,
+      })
+      expect(body.period).toBe(30)
+      expect(body.accounts).toEqual([])
     } finally {
       await db.delete(sesAccountSnapshots).where(eq(sesAccountSnapshots.id, snapshot.id))
     }

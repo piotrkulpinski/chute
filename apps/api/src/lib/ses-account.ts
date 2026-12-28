@@ -6,7 +6,7 @@ import {
 import { GetAccountCommand, type GetAccountResponse, SESv2Client } from "@aws-sdk/client-sesv2"
 import type { SesAccountSnapshotInput } from "@chute/database/deliverability"
 import { type Stream, STREAMS } from "@chute/database/enums"
-import { DAY_MS, isKeyInObject } from "@underpin/utils"
+import { compact, DAY_MS, isKeyInObject, sortBy } from "@underpin/utils"
 import { env, findReaderKeyPair } from "../env"
 
 type SesAccountRates = Pick<
@@ -86,12 +86,10 @@ async function findLatestRate(cloudWatch: CloudWatchSender, metricName: string) 
   )
 
   // CloudWatch answers the hours in no particular order.
-  return (response.Datapoints ?? [])
-    .flatMap(({ Maximum: rate, Timestamp: measuredAt }) =>
-      rate === undefined || measuredAt === undefined ? [] : [{ rate, measuredAt }],
-    )
-    .toSorted((first, second) => second.measuredAt.getTime() - first.measuredAt.getTime())
-    .at(0)
+  const rates = (response.Datapoints ?? []).flatMap(({ Maximum: rate, Timestamp: measuredAt }) =>
+    rate === undefined || measuredAt === undefined ? [] : [{ rate, measuredAt }],
+  )
+  return sortBy(rates, ({ measuredAt }) => measuredAt).at(-1)
 }
 
 async function readRates(cloudWatch: CloudWatchSender): Promise<SesAccountRates> {
@@ -99,13 +97,12 @@ async function readRates(cloudWatch: CloudWatchSender): Promise<SesAccountRates>
     findLatestRate(cloudWatch, "Reputation.BounceRate"),
     findLatestRate(cloudWatch, "Reputation.ComplaintRate"),
   ])
-  const measured = [bounce, complaint].flatMap(latest => (latest ? [latest.measuredAt] : []))
+  const [older] = sortBy(compact([bounce, complaint]), ({ measuredAt }) => measuredAt)
 
   return {
     bounceRate: bounce?.rate ?? null,
     complaintRate: complaint?.rate ?? null,
-    ratesMeasuredAt:
-      measured.toSorted((first, second) => first.getTime() - second.getTime()).at(0) ?? null,
+    ratesMeasuredAt: older?.measuredAt ?? null,
   }
 }
 

@@ -70,8 +70,9 @@ function findKeyPair(accessKeyId: string | undefined, secretAccessKey: string | 
 }
 
 /**
- * The key pair that reads a stream's account: its SES event queue and `GetAccount`. Nothing when
- * it is unset, and the AWS SDK then resolves credentials from its usual chain.
+ * The key pair that reads a stream's account: its SES event queue, `GetAccount` and the reputation
+ * metrics in CloudWatch. Nothing when it is unset, and the AWS SDK then resolves credentials from
+ * its usual chain.
  */
 export function findReaderKeyPair(values: StreamVariables, stream: Stream) {
   const prefix = getPrefix(stream)

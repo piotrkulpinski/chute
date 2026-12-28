@@ -36,7 +36,15 @@ function createTestAccount({
     region: "eu-central-1",
     client,
     cloudWatch: {
-      send: async ({ input }) => ({ Datapoints: datapoints[input.MetricName ?? ""] }),
+      send: async ({ input }) => {
+        // CloudWatch answers an unknown metric with no data and no error.
+        expect(input).toMatchObject({
+          Namespace: "AWS/SES",
+          Statistics: ["Maximum"],
+          Period: 3600,
+        })
+        return { Datapoints: datapoints[input.MetricName ?? ""] }
+      },
     },
   })
 }

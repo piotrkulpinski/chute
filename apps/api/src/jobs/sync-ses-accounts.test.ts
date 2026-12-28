@@ -62,18 +62,15 @@ describe.skipIf(skipWithoutPostgres)("syncSesAccounts", () => {
     ])
   })
 
-  test("stores the status without rates when CloudWatch fails, then throws to be retried", async () => {
-    const account = createAccount(
-      async () => ({ SendingEnabled: false }),
-      "marketing",
-      async () => {
-        throw new Error("AccessDenied")
-      },
-    )
+  test.each<[string, CloudWatchSender["send"]]>([
+    ["fails", () => Promise.reject(new Error("AccessDenied"))],
+    ["never answers", () => new Promise(() => {})],
+  ])("stores the status without rates when CloudWatch %s, then throws", async (_, send) => {
+    const account = createAccount(async () => ({ SendingEnabled: false }), "marketing", send)
 
     const errors = spyOn(console, "error").mockImplementation(() => {})
     try {
-      expect(await findRejection(syncSesAccounts([account]))).toContain("marketing rates")
+      expect(await findRejection(syncSesAccounts([account], 10))).toContain("marketing rates")
     } finally {
       errors.mockRestore()
     }
