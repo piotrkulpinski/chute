@@ -16,8 +16,8 @@ export const overviewRouter = {
         "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days,",
         "day by day, with the workspace's own rates. Every workspace on a stream shares its SES",
         "account, and AWS judges the whole account. For a signed-in person, also the account's",
-        "figures over the same period, where its rates stand against AWS's review and pause lines,",
-        "and its latest sending status, enforcement status and quota. Needs the `send` scope.",
+        "figures over the same period, which estimate the rates AWS enforces, and its latest",
+        "sending status, enforcement status and quota. Needs the `send` scope.",
       ].join(" "),
     })
     .input(

@@ -141,7 +141,7 @@ describe("summarizeCounts", () => {
 })
 
 describe("summarizeAccountCounts", () => {
-  test("places each rate against AWS's lines", () => {
+  test("places each rate against the review and pause lines", () => {
     expect(
       summarizeAccountCounts({ sends: 2000, deliveries: 1790, hardBounces: 200, complaints: 4 }),
     ).toMatchObject({

@@ -266,7 +266,7 @@ const rateLevel = z
   .enum(RATE_LEVELS)
   .nullable()
   .describe(
-    `Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under ${LEVEL_MIN_SENDS.bounce} for bounces and ${LEVEL_MIN_SENDS.complaint} for complaints.`,
+    `Where Chute's estimate stands against approximate review and pause lines. It is not the account's status, which is \`enforcementStatus\` in \`accounts\`. Null with too few sends to judge: under ${LEVEL_MIN_SENDS.bounce} for bounces and ${LEVEL_MIN_SENDS.complaint} for complaints.`,
   )
 
 const dailyCounts = z.object({
@@ -295,7 +295,7 @@ export const overviewOutput = z.object({
         .extend({ bounceLevel: rateLevel, complaintLevel: rateLevel })
         .nullable()
         .describe(
-          "The same figures for the stream's SES account, every workspace included. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key.",
+          "The same figures for the stream's SES account, every workspace included. The rates are Chute's estimate for the period: the ones AWS enforces are `Reputation.BounceRate` and `Reputation.ComplaintRate` in CloudWatch. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key.",
         ),
     }),
   ),

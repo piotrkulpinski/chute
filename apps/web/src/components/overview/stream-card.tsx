@@ -43,7 +43,7 @@ interface AccountMetricsProps {
   account: StreamOverview["account"] | undefined
 }
 
-/** AWS judges the whole account, so only its rates show their review and pause lines. */
+/** AWS judges the whole account, so only its rates are compared with the review and pause lines. */
 function AccountMetrics({ account }: AccountMetricsProps) {
   if (account === null) return
   const hasSends = account && account.sends > 0
@@ -53,10 +53,11 @@ function AccountMetrics({ account }: AccountMetricsProps) {
       <CardHeader size="panel">
         <SectionHeaderBody>
           <SectionHeaderTitle as="h3" size="h6">
-            Whole SES account
+            Whole SES account (estimate)
           </SectionHeaderTitle>
           <SectionHeaderDescription>
-            AWS judges the account as a whole. These rates cover every workspace.
+            Chute’s count for this period, across every workspace. AWS calculates its own rates:
+            Reputation.BounceRate and Reputation.ComplaintRate in CloudWatch.
           </SectionHeaderDescription>
         </SectionHeaderBody>
       </CardHeader>

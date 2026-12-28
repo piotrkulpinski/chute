@@ -18,11 +18,11 @@ export type StreamOverview = Overview["streams"][number]
 export type SesAccount = Overview["accounts"][number]
 
 /**
- * Each level as its badge reads. The badge places the rate against AWS's lines and claims
- * nothing about the account: only AWS decides whether it is under review.
+ * Each level as its badge reads. The badge places Chute's estimate against the lines and never
+ * reads as the account's status, which `ENFORCEMENT_STATUSES` shows.
  */
 export const RATE_LEVEL_COPY = {
-  healthy: { label: "Healthy", tone: "success" },
+  healthy: { label: "Below review line", tone: "success" },
   review: { label: "Past review line", tone: "warning" },
   pause: { label: "Past pause line", tone: "danger" },
 } as const satisfies Record<RateLevel, ToneLabel>
@@ -70,7 +70,7 @@ interface RateWarning {
   level: Exclude<RateLevel, "healthy">
 }
 
-/** Every account rate at or past AWS's review line, the worst first, for the page's callout. */
+/** Every estimated account rate at or past the review line, the worst first, for the callout. */
 export function getRateWarnings(streams: StreamOverview[]): RateWarning[] {
   const warnings = streams.flatMap(({ stream, account }) => {
     if (!account) return []

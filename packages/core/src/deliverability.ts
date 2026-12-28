@@ -1,24 +1,29 @@
 import { formatNumber, MINUTE_MS } from "@underpin/utils"
 
 /**
- * The rates that decide whether SES keeps sending for an account, and the lines they are judged
- * against. AWS reviews an account whose hard bounce rate reaches 5% and may pause it at 10%. For
- * complaints the lines are 0.1% and 0.5%. Chute alerts well before either review, at 2% and 0.05%.
+ * Hard bounce and complaint rates as Chute counts them, and the lines they are compared with.
+ * They only estimate the rates AWS enforces: AWS measures over a "representative volume" instead
+ * of a fixed period, leaves out mail to verified domains, and counts complaints only against
+ * mail to providers that report them. Its own figures are `Reputation.BounceRate` and
+ * `Reputation.ComplaintRate` in CloudWatch.
+ *
+ * The review and pause lines are approximate too: AWS's docs recommend staying below 2% and 0.1%
+ * and give no exact rate for a review or a pause. Chute alerts at 2% and 0.05%.
  */
 
 export type DeliverabilityMetric = "bounce" | "complaint"
 
-/** Where a rate stands against AWS's lines: fine, under review, or at risk of a pause. */
+/** Where an estimated rate stands: under the review line, past it, or past the pause line. */
 export const RATE_LEVELS = ["healthy", "review", "pause"] as const
 
 export type RateLevel = (typeof RATE_LEVELS)[number]
 
 interface RateThresholds {
-  /** Chute's own early warning, below AWS's review line. */
+  /** Chute's own early warning, below the review line. */
   alert: number
-  /** AWS puts the account under review. */
+  /** Around where AWS puts an account under review. */
   review: number
-  /** AWS may pause sending for the account. */
+  /** Around where AWS may pause an account's sending. */
   pause: number
 }
 
@@ -35,8 +40,9 @@ export const RATE_THRESHOLDS = {
 export const ALERT_MIN_SENDS = 100
 
 /**
- * The fewest sends an account needs before a rate is placed against AWS's lines. Complaints need
- * more: their lines are so low that a single one in 1,000 sends already reaches the review line.
+ * The fewest sends an account needs before a rate is compared with the review and pause lines.
+ * Complaints need more: their lines are so low that a single one in 1,000 sends already reaches
+ * the review line.
  */
 export const LEVEL_MIN_SENDS = {
   bounce: ALERT_MIN_SENDS,
@@ -165,8 +171,8 @@ export function summarizeCounts(counts: DeliverabilityCounts) {
 }
 
 /**
- * The summary of a whole SES account, with where each rate stands against AWS's lines. AWS judges
- * an account and never one workspace, so pass the counts of every workspace that sends through it.
+ * The summary of a whole SES account, with where each estimated rate stands. AWS judges an account
+ * and never one workspace, so pass the counts of every workspace that sends through it.
  */
 export function summarizeAccountCounts(counts: DeliverabilityCounts) {
   const summary = summarizeCounts(counts)

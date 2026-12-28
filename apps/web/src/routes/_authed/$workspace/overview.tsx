@@ -44,9 +44,9 @@ function RateCallout({ overview }: RateCalloutProps) {
 
         return (
           <CalloutText key={`${warning.stream}:${warning.metric}`}>
-            The {MESSAGE_STREAMS[warning.stream].toLowerCase()} account’s{" "}
-            {METRIC_LABELS[warning.metric].toLowerCase()} is {formatRate(warning.rate)} across every
-            workspace, at or past AWS’s {line}.
+            Chute estimates the {MESSAGE_STREAMS[warning.stream].toLowerCase()} account’s{" "}
+            {METRIC_LABELS[warning.metric].toLowerCase()} at {formatRate(warning.rate)} across every
+            workspace, at or past the {line}.
           </CalloutText>
         )
       })}
@@ -98,7 +98,7 @@ function OverviewPage() {
   return (
     <WorkspacePage
       title="Overview"
-      description="Sends and the rates AWS judges each sending account by."
+      description="Sends, deliveries, hard bounces and complaints per stream."
       actions={
         <RangePicker
           value={period}
