@@ -1,4 +1,10 @@
-import { formatRate, type RateLevel } from "@chute/core/deliverability"
+import {
+  type DeliverabilityMetric,
+  formatRate,
+  isHighRate,
+  RATE_THRESHOLDS,
+  type RateLevel,
+} from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader } from "@underpin/ui/card"
 import {
@@ -80,6 +86,23 @@ function AccountMetrics({ account }: AccountMetricsProps) {
   )
 }
 
+interface HighRateBadgeProps {
+  metric: DeliverabilityMetric
+  count: number
+  sends: number
+}
+
+/** Marks a workspace's own rate past Chute's alert line, whatever the account's rate is. */
+function HighRateBadge({ metric, count, sends }: HighRateBadgeProps) {
+  if (!isHighRate(metric, count, sends)) return
+
+  return (
+    <Badge tone="warning" size="sm" dot>
+      Above {formatRate(RATE_THRESHOLDS[metric].alert)}
+    </Badge>
+  )
+}
+
 function formatShareOfSends(count: number, sends: number) {
   return `${formatNumber(count)} of ${formatNumber(sends)} sends`
 }
@@ -123,12 +146,22 @@ export function StreamCard({ stream, metrics }: StreamCardProps) {
           label={METRIC_LABELS.bounce}
           value={hasSends ? formatRate(metrics.bounceRate) : "–"}
           hint={metrics && formatShareOfSends(metrics.hardBounces, metrics.sends)}
+          trend={
+            metrics && (
+              <HighRateBadge metric="bounce" count={metrics.hardBounces} sends={metrics.sends} />
+            )
+          }
         />
         <StatStripItem
           loading={!metrics}
           label={METRIC_LABELS.complaint}
           value={hasSends ? formatRate(metrics.complaintRate) : "–"}
           hint={metrics && formatShareOfSends(metrics.complaints, metrics.sends)}
+          trend={
+            metrics && (
+              <HighRateBadge metric="complaint" count={metrics.complaints} sends={metrics.sends} />
+            )
+          }
         />
       </CardMetrics>
       <AccountMetrics account={metrics?.account} />

@@ -8,6 +8,7 @@ import {
   findRateLevel,
   getSesAccountStaleAt,
   isAlertRate,
+  isHighRate,
   isResolvedRate,
   LEVEL_MIN_SENDS,
   RATE_THRESHOLDS,
@@ -77,6 +78,20 @@ describe("isAlertRate", () => {
   test("stays quiet below the minimum volume, whatever the rate", () => {
     expect(isAlertRate("bounce", 0.5, ALERT_MIN_SENDS - 1)).toBe(false)
     expect(isAlertRate("bounce", 0.5, ALERT_MIN_SENDS)).toBe(true)
+  })
+})
+
+describe("isHighRate", () => {
+  test("marks a rate past the alert line on few sends, once it has three events", () => {
+    expect(isHighRate("bounce", 13, 67)).toBe(true)
+    expect(isHighRate("bounce", 3, 10)).toBe(true)
+    expect(isHighRate("bounce", 2, 10)).toBe(false)
+    expect(isHighRate("complaint", 3, 5000)).toBe(true)
+  })
+
+  test("leaves a rate at or under the line alone", () => {
+    expect(isHighRate("bounce", 20, 1000)).toBe(false)
+    expect(isHighRate("complaint", 3, 6000)).toBe(false)
   })
 })
 

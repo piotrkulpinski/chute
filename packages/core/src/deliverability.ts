@@ -122,6 +122,17 @@ export function isAlertRate(metric: DeliverabilityMetric, rate: number, sends: n
   return sends >= ALERT_MIN_SENDS && rate > RATE_THRESHOLDS[metric].alert
 }
 
+/** The fewest hard bounces or complaints a high rate needs, so one bad address never makes one. */
+const HIGH_RATE_MIN_EVENTS = 3
+
+/**
+ * Whether a workspace's own rate stands out: past Chute's alert line on several events. It has no
+ * minimum volume, so it also marks a workspace that sends too little to raise an alert.
+ */
+export function isHighRate(metric: DeliverabilityMetric, count: number, sends: number) {
+  return count >= HIGH_RATE_MIN_EVENTS && getRate(count, sends) > RATE_THRESHOLDS[metric].alert
+}
+
 /**
  * Whether a rate has fallen far enough under Chute's alert line to resolve an open alert. A
  * period with fewer than `ALERT_MIN_SENDS` sends never resolves one: too few sends say nothing
