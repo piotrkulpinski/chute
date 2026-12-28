@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
 import { createTestWorkspace } from "@chute/database/test-workspace"
-import { createTestKey, requestApp, requestJson } from "../test-api"
+import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface ListBody {
   data: { id: string; status: string }[]
@@ -23,8 +23,8 @@ interface OverviewBody {
     sends: number
     hardBounces: number
     bounceRate: number
-    bounceLevel: string
     daily: { sends: number }[]
+    account: { sends: number; bounceRate: number } | null
   }[]
   accounts: unknown[]
 }
@@ -130,7 +130,6 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
       sends: 20,
       hardBounces: 1,
       bounceRate: 0.05,
-      bounceLevel: "review",
     })
     expect(transactional?.daily).toHaveLength(7)
     expect(transactional?.daily.at(-1)?.sends).toBe(20)
@@ -146,6 +145,30 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
 
     expect(body.period).toBe(30)
     expect(body.accounts).toEqual([])
+    expect(body.streams.map(stream => stream.account)).toEqual([null, null])
+  })
+
+  test("gives a signed-in person the account's figures, every workspace included", async () => {
+    await using reader = await createReader()
+    await using other = await createTestWorkspace()
+    await using person = await signUpTestPerson()
+    await createTestMessage(reader.workspace.id, {
+      status: "bounced",
+      events: [{ type: "bounce", bounceType: "permanent" }],
+    })
+    await createTestMessage(other.workspace.id, { events: [{ type: "delivery" }] })
+
+    const response = await requestRpc("overview/get", person.cookie, {
+      workspace: reader.workspace.id,
+      period: 7,
+    })
+    const { json } = (await response.json()) as { json: OverviewBody }
+    const transactional = json.streams.find(stream => stream.stream === "transactional")
+
+    expect(transactional).toMatchObject({ sends: 1, hardBounces: 1, bounceRate: 1 })
+    // Other test files send at the same time, so the account holds at least these two messages.
+    expect(transactional?.account?.sends).toBeGreaterThanOrEqual(2)
+    expect(transactional?.account?.bounceRate).toBeLessThan(1)
   })
 
   test("refuses a period the overview does not offer", async () => {

@@ -15332,7 +15332,7 @@
       "get": {
         "operationId": "getOverview",
         "summary": "Get a workspace's deliverability overview",
-        "description": "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days, day by day, with the rates AWS judges an account by and where they stand against its review and pause lines. For a signed-in person, also the latest sending status, enforcement status and quota of each stream's SES account, which every workspace on the stream shares. Needs the `send` scope.",
+        "description": "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days, day by day, with the workspace's own rates. Every workspace on a stream shares its SES account, and AWS judges the whole account. For a signed-in person, also the account's figures over the same period, where its rates stand against AWS's review and pause lines, and its latest sending status, enforcement status and quota. Needs the `send` scope.",
         "tags": [
           "overview"
         ],
@@ -15408,13 +15408,6 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
-                          "stream": {
-                            "enum": [
-                              "transactional",
-                              "marketing"
-                            ],
-                            "type": "string"
-                          },
                           "deliveryRate": {
                             "type": "number"
                           },
@@ -15426,23 +15419,12 @@
                             "type": "number",
                             "description": "Complaints as a fraction of sends."
                           },
-                          "bounceLevel": {
+                          "stream": {
                             "enum": [
-                              "healthy",
-                              "review",
-                              "pause"
+                              "transactional",
+                              "marketing"
                             ],
-                            "type": "string",
-                            "description": "Where the rate stands against AWS's review and pause lines."
-                          },
-                          "complaintLevel": {
-                            "enum": [
-                              "healthy",
-                              "review",
-                              "pause"
-                            ],
-                            "type": "string",
-                            "description": "Where the rate stands against AWS's review and pause lines."
+                            "type": "string"
                           },
                           "daily": {
                             "type": "array",
@@ -15484,6 +15466,93 @@
                                 "complaints"
                               ]
                             }
+                          },
+                          "account": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "sends": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "deliveries": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "hardBounces": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "complaints": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "deliveryRate": {
+                                    "type": "number"
+                                  },
+                                  "bounceRate": {
+                                    "type": "number",
+                                    "description": "Hard bounces as a fraction of sends."
+                                  },
+                                  "complaintRate": {
+                                    "type": "number",
+                                    "description": "Complaints as a fraction of sends."
+                                  },
+                                  "bounceLevel": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "healthy",
+                                          "review",
+                                          "pause"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under 100 for bounces and 2000 for complaints."
+                                  },
+                                  "complaintLevel": {
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "healthy",
+                                          "review",
+                                          "pause"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under 100 for bounces and 2000 for complaints."
+                                  }
+                                },
+                                "required": [
+                                  "sends",
+                                  "deliveries",
+                                  "hardBounces",
+                                  "complaints",
+                                  "deliveryRate",
+                                  "bounceRate",
+                                  "complaintRate",
+                                  "bounceLevel",
+                                  "complaintLevel"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The same figures for the stream's SES account, every workspace included. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key."
                           }
                         },
                         "required": [
@@ -15491,13 +15560,12 @@
                           "deliveries",
                           "hardBounces",
                           "complaints",
-                          "stream",
                           "deliveryRate",
                           "bounceRate",
                           "complaintRate",
-                          "bounceLevel",
-                          "complaintLevel",
-                          "daily"
+                          "stream",
+                          "daily",
+                          "account"
                         ]
                       }
                     },

@@ -27,6 +27,9 @@ export const RATE_LEVEL_COPY = {
   pause: { label: "Past pause line", tone: "danger" },
 } as const satisfies Record<RateLevel, ToneLabel>
 
+/** The badge of an account that sent too little for its rates to mean anything. */
+export const TOO_FEW_SENDS_COPY: ToneLabel = { label: "Too few sends", tone: "neutral" }
+
 export const METRIC_LABELS = {
   bounce: "Hard bounce rate",
   complaint: "Complaint rate",
@@ -67,16 +70,17 @@ interface RateWarning {
   level: Exclude<RateLevel, "healthy">
 }
 
-/** Every rate at or past AWS's review line, the worst first, for the callout over the page. */
+/** Every account rate at or past AWS's review line, the worst first, for the page's callout. */
 export function getRateWarnings(streams: StreamOverview[]): RateWarning[] {
-  const warnings = streams.flatMap(stream => {
+  const warnings = streams.flatMap(({ stream, account }) => {
+    if (!account) return []
     const rates = [
-      { metric: "bounce" as const, rate: stream.bounceRate, level: stream.bounceLevel },
-      { metric: "complaint" as const, rate: stream.complaintRate, level: stream.complaintLevel },
+      { metric: "bounce" as const, rate: account.bounceRate, level: account.bounceLevel },
+      { metric: "complaint" as const, rate: account.complaintRate, level: account.complaintLevel },
     ]
 
     return rates.flatMap(({ metric, rate, level }) =>
-      level === "healthy" ? [] : [{ stream: stream.stream, metric, rate, level }],
+      level === null || level === "healthy" ? [] : [{ stream, metric, rate, level }],
     )
   })
 

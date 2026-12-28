@@ -14,10 +14,10 @@ export const overviewRouter = {
       summary: "Get a workspace's deliverability overview",
       description: [
         "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days,",
-        "day by day, with the rates AWS judges an account by and where they stand against its",
-        "review and pause lines. For a signed-in person, also the latest sending status,",
-        "enforcement status and quota of each stream's SES account, which every workspace on the",
-        "stream shares. Needs the `send` scope.",
+        "day by day, with the workspace's own rates. Every workspace on a stream shares its SES",
+        "account, and AWS judges the whole account. For a signed-in person, also the account's",
+        "figures over the same period, where its rates stand against AWS's review and pause lines,",
+        "and its latest sending status, enforcement status and quota. Needs the `send` scope.",
       ].join(" "),
     })
     .input(

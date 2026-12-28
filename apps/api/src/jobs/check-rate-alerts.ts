@@ -53,7 +53,7 @@ export function formatAlert(counts: WorkspaceStreamCounts, metric: Deliverabilit
   return [
     `${counts.workspaceName} (${counts.stream}): the ${METRIC_NAMES[metric]} is ${formatRate(rate)}`,
     `over the last ${ALERT_WINDOW_DAYS} days, ${count} of ${counts.sends} sends.`,
-    `Chute alerts above ${formatRate(alert)}, and AWS reviews the account at ${formatRate(review)}.`,
+    `Chute alerts above ${formatRate(alert)}. AWS reviews the whole SES account, every workspace together, at ${formatRate(review)}.`,
   ].join(" ")
 }
 

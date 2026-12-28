@@ -35,6 +35,15 @@ export const RATE_THRESHOLDS = {
 export const ALERT_MIN_SENDS = 100
 
 /**
+ * The fewest sends an account needs before a rate is placed against AWS's lines. Complaints need
+ * more: their lines are so low that a single one in 1,000 sends already reaches the review line.
+ */
+export const LEVEL_MIN_SENDS = {
+  bounce: ALERT_MIN_SENDS,
+  complaint: 2000,
+} as const satisfies Record<DeliverabilityMetric, number>
+
+/**
  * How far under the alert line a rate must fall before its alert resolves, as a share of the
  * line. A rate that hovers at the line would otherwise open and resolve an alert on every check.
  */
@@ -91,7 +100,14 @@ export function formatRate(rate: number) {
   return formatNumber(rate, { style: "percent", maximumFractionDigits: 2 })
 }
 
-export function getRateLevel(metric: DeliverabilityMetric, rate: number): RateLevel {
+/** Where an account's rate stands, or null with fewer than `LEVEL_MIN_SENDS` sends. */
+export function findRateLevel(
+  metric: DeliverabilityMetric,
+  rate: number,
+  sends: number,
+): RateLevel | null {
+  if (sends < LEVEL_MIN_SENDS[metric]) return null
+
   const { review, pause } = RATE_THRESHOLDS[metric]
   if (rate >= pause) return "pause"
   if (rate >= review) return "review"
@@ -104,6 +120,17 @@ export function getRateLevel(metric: DeliverabilityMetric, rate: number): RateLe
  */
 export function isAlertRate(metric: DeliverabilityMetric, rate: number, sends: number) {
   return sends >= ALERT_MIN_SENDS && rate > RATE_THRESHOLDS[metric].alert
+}
+
+/** The fewest hard bounces or complaints a high rate needs, so one bad address never makes one. */
+const HIGH_RATE_MIN_EVENTS = 3
+
+/**
+ * Whether a workspace's own rate stands out: past Chute's alert line on several events. It has no
+ * minimum volume, so it also marks a workspace that sends too little to raise an alert.
+ */
+export function isHighRate(metric: DeliverabilityMetric, count: number, sends: number) {
+  return count >= HIGH_RATE_MIN_EVENTS && getRate(count, sends) > RATE_THRESHOLDS[metric].alert
 }
 
 /**
@@ -127,19 +154,27 @@ export function sumCounts(buckets: DeliverabilityCounts[]): DeliverabilityCounts
   )
 }
 
-/** A period's counts with its rates, as fractions of its sends, and where each rate stands. */
+/** A period's counts with its rates, as fractions of its sends. */
 export function summarizeCounts(counts: DeliverabilityCounts) {
-  const deliveryRate = getRate(counts.deliveries, counts.sends)
-  const bounceRate = getRate(counts.hardBounces, counts.sends)
-  const complaintRate = getRate(counts.complaints, counts.sends)
-
   return {
     ...counts,
-    deliveryRate,
-    bounceRate,
-    complaintRate,
-    bounceLevel: getRateLevel("bounce", bounceRate),
-    complaintLevel: getRateLevel("complaint", complaintRate),
+    deliveryRate: getRate(counts.deliveries, counts.sends),
+    bounceRate: getRate(counts.hardBounces, counts.sends),
+    complaintRate: getRate(counts.complaints, counts.sends),
+  }
+}
+
+/**
+ * The summary of a whole SES account, with where each rate stands against AWS's lines. AWS judges
+ * an account and never one workspace, so pass the counts of every workspace that sends through it.
+ */
+export function summarizeAccountCounts(counts: DeliverabilityCounts) {
+  const summary = summarizeCounts(counts)
+
+  return {
+    ...summary,
+    bounceLevel: findRateLevel("bounce", summary.bounceRate, counts.sends),
+    complaintLevel: findRateLevel("complaint", summary.complaintRate, counts.sends),
   }
 }
 

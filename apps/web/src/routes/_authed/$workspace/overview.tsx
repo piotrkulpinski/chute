@@ -44,9 +44,9 @@ function RateCallout({ overview }: RateCalloutProps) {
 
         return (
           <CalloutText key={`${warning.stream}:${warning.metric}`}>
-            The {MESSAGE_STREAMS[warning.stream].toLowerCase()}{" "}
-            {METRIC_LABELS[warning.metric].toLowerCase()} is {formatRate(warning.rate)}, at or past
-            AWS’s {line}.
+            The {MESSAGE_STREAMS[warning.stream].toLowerCase()} account’s{" "}
+            {METRIC_LABELS[warning.metric].toLowerCase()} is {formatRate(warning.rate)} across every
+            workspace, at or past AWS’s {line}.
           </CalloutText>
         )
       })}
