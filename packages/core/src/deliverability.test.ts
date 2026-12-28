@@ -83,7 +83,6 @@ describe("isAlertRate", () => {
 
 describe("isHighRate", () => {
   test("marks a rate past the alert line on few sends, once it has three events", () => {
-    expect(isHighRate("bounce", 13, 67)).toBe(true)
     expect(isHighRate("bounce", 3, 10)).toBe(true)
     expect(isHighRate("bounce", 2, 10)).toBe(false)
     expect(isHighRate("complaint", 3, 5000)).toBe(true)

@@ -88,14 +88,9 @@ function AccountMetrics({ account }: AccountMetricsProps) {
 
 interface HighRateBadgeProps {
   metric: DeliverabilityMetric
-  count: number
-  sends: number
 }
 
-/** Marks a workspace's own rate past Chute's alert line, whatever the account's rate is. */
-function HighRateBadge({ metric, count, sends }: HighRateBadgeProps) {
-  if (!isHighRate(metric, count, sends)) return
-
+function HighRateBadge({ metric }: HighRateBadgeProps) {
   return (
     <Badge tone="warning" size="sm" dot>
       Above {formatRate(RATE_THRESHOLDS[metric].alert)}
@@ -147,8 +142,9 @@ export function StreamCard({ stream, metrics }: StreamCardProps) {
           value={hasSends ? formatRate(metrics.bounceRate) : "–"}
           hint={metrics && formatShareOfSends(metrics.hardBounces, metrics.sends)}
           trend={
-            metrics && (
-              <HighRateBadge metric="bounce" count={metrics.hardBounces} sends={metrics.sends} />
+            metrics &&
+            isHighRate("bounce", metrics.hardBounces, metrics.sends) && (
+              <HighRateBadge metric="bounce" />
             )
           }
         />
@@ -158,8 +154,9 @@ export function StreamCard({ stream, metrics }: StreamCardProps) {
           value={hasSends ? formatRate(metrics.complaintRate) : "–"}
           hint={metrics && formatShareOfSends(metrics.complaints, metrics.sends)}
           trend={
-            metrics && (
-              <HighRateBadge metric="complaint" count={metrics.complaints} sends={metrics.sends} />
+            metrics &&
+            isHighRate("complaint", metrics.complaints, metrics.sends) && (
+              <HighRateBadge metric="complaint" />
             )
           }
         />
