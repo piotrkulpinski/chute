@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
 import { RangePicker } from "@underpin/ui/range-picker"
+import { RelativeTime } from "@underpin/ui/relative-time"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { AccountsCard } from "~/components/overview/accounts-card"
 import { SendsChart } from "~/components/overview/sends-chart"
@@ -46,7 +47,13 @@ function RateCallout({ overview }: RateCalloutProps) {
           <CalloutText key={`${warning.stream}:${warning.metric}`}>
             AWS puts the {MESSAGE_STREAMS[warning.stream].toLowerCase()} SES account’s{" "}
             {METRIC_LABELS[warning.metric].toLowerCase()} at {formatRate(warning.rate)}, at or past
-            the {line}.
+            the {line}
+            {warning.measuredAt && (
+              <>
+                , measured <RelativeTime date={warning.measuredAt} />
+              </>
+            )}
+            .
           </CalloutText>
         )
       })}

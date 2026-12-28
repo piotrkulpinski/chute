@@ -66,12 +66,13 @@ interface RateWarning {
   metric: DeliverabilityMetric
   rate: number
   level: HighRateLevel
+  measuredAt: Date | null
 }
 
 /** Every account rate at or past the review line, the worst first, for the page's callout. */
 export function getRateWarnings(accounts: SesAccount[]): RateWarning[] {
   const warnings = accounts.flatMap(account => {
-    const { stream } = account
+    const { stream, ratesMeasuredAt: measuredAt } = account
     const rates = [
       { metric: "bounce" as const, rate: account.bounceRate, level: account.bounceLevel },
       { metric: "complaint" as const, rate: account.complaintRate, level: account.complaintLevel },
@@ -80,7 +81,7 @@ export function getRateWarnings(accounts: SesAccount[]): RateWarning[] {
     return rates.flatMap(({ metric, rate, level }) =>
       rate === null || level === null || level === "healthy"
         ? []
-        : [{ stream, metric, rate, level }],
+        : [{ stream, metric, rate, level, measuredAt }],
     )
   })
 
