@@ -3,9 +3,9 @@ import { formatNumber, MINUTE_MS } from "@underpin/utils"
 /**
  * Hard bounce and complaint rates as Chute counts them, and the lines they are compared with.
  * They only estimate the rates AWS enforces: AWS measures over a "representative volume" instead
- * of a fixed period, leaves out mail to verified domains, and counts complaints only against
- * mail to providers that report them. Its own figures are `Reputation.BounceRate` and
- * `Reputation.ComplaintRate` in CloudWatch.
+ * of a fixed period, leaves mail to verified domains out of the bounce rate, and counts complaints
+ * only against mail to providers that report them. Its own figures are `Reputation.BounceRate`
+ * and `Reputation.ComplaintRate` in CloudWatch.
  *
  * The review and pause lines are approximate too: AWS's docs recommend staying below 2% and 0.1%
  * and give no exact rate for a review or a pause. Chute alerts at 2% and 0.05%.

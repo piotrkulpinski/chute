@@ -110,7 +110,7 @@ function getBounceKey(workspaceId: string) {
 }
 
 describe("formatAlert", () => {
-  test("names the workspace, the rate, the figures and AWS's next line", () => {
+  test("names the workspace, the rate, the figures and AWS's own metric", () => {
     const text = formatAlert(
       {
         workspaceId: "ws_1",

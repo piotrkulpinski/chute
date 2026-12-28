@@ -56,7 +56,7 @@ export const overviewSearchSchema = z.object({
 
 export function formatThresholds(metric: DeliverabilityMetric) {
   const { review, pause } = RATE_THRESHOLDS[metric]
-  return `Review at ${formatRate(review)}, pause at ${formatRate(pause)}`
+  return `Review near ${formatRate(review)}, pause near ${formatRate(pause)}`
 }
 
 export function overviewQuery(workspace: string, period = DEFAULT_OVERVIEW_PERIOD) {
