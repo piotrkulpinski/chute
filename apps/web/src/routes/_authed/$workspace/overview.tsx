@@ -29,7 +29,7 @@ interface RateCalloutProps {
 }
 
 function RateCallout({ overview }: RateCalloutProps) {
-  const warnings = getRateWarnings(overview.streams)
+  const warnings = getRateWarnings(overview.accounts)
   const [worst] = warnings
   if (!worst) return
 
@@ -39,14 +39,14 @@ function RateCallout({ overview }: RateCalloutProps) {
         const { review, pause } = RATE_THRESHOLDS[warning.metric]
         const line =
           warning.level === "pause"
-            ? `pause line of ${formatRate(pause)}`
-            : `review line of ${formatRate(review)}`
+            ? `pause line near ${formatRate(pause)}`
+            : `review line near ${formatRate(review)}`
 
         return (
           <CalloutText key={`${warning.stream}:${warning.metric}`}>
-            Chute estimates the {MESSAGE_STREAMS[warning.stream].toLowerCase()} account’s{" "}
-            {METRIC_LABELS[warning.metric].toLowerCase()} at {formatRate(warning.rate)} across every
-            workspace, at or past the {line}.
+            AWS puts the {MESSAGE_STREAMS[warning.stream].toLowerCase()} SES account’s{" "}
+            {METRIC_LABELS[warning.metric].toLowerCase()} at {formatRate(warning.rate)}, at or past
+            the {line}.
           </CalloutText>
         )
       })}

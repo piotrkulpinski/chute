@@ -6,25 +6,42 @@ import { defineJob } from "../lib/jobs"
 import { getSesAccounts, type SesAccount } from "../lib/ses-account"
 
 /**
- * Reads each stream's SES account (sending status, enforcement status and quota) through the SES
- * v2 API every `SES_ACCOUNT_SYNC_MINUTES` minutes, and stores a snapshot for the overview. Without
+ * Reads each stream's SES account every `SES_ACCOUNT_SYNC_MINUTES` minutes and stores a snapshot for
+ * the overview: the sending status, enforcement status and quota through the SES v2 API, and the
+ * bounce and complaint rates AWS judges the account by from CloudWatch. Without
  * an SES region no account is configured and the job does nothing, so local dev and the tests
  * never reach AWS.
  */
 
 const SES_ACCOUNTS = getSesAccounts()
 
+const NO_RATES = { bounceRate: null, complaintRate: null, ratesMeasuredAt: null }
+
 /**
  * Stores a snapshot of every account. One account that fails is logged and the others are still
- * read. The job throws after the loop when any failed, so pg-boss retries it.
+ * read. When only the rates fail, the snapshot is stored without them: a broadcast reads it to see
+ * that SES paused the account. The job throws after the loop when any read failed, so pg-boss
+ * retries it.
  */
 export async function syncSesAccounts(accounts: SesAccount[] = SES_ACCOUNTS) {
   const failures: string[] = []
 
   for (const account of accounts) {
     try {
-      const status = await account.getStatus()
-      await recordSesAccountSnapshot({ stream: account.stream, region: account.region, ...status })
+      const [status, rates] = await Promise.all([
+        account.getStatus(),
+        account.getRates().catch((error: unknown) => {
+          console.error(`Reading the ${account.stream} SES account's rates failed`, error)
+          failures.push(`${account.stream} rates`)
+          return NO_RATES
+        }),
+      ])
+      await recordSesAccountSnapshot({
+        stream: account.stream,
+        region: account.region,
+        ...status,
+        ...rates,
+      })
     } catch (error) {
       console.error(`Reading the ${account.stream} SES account failed`, redactQueryError(error))
       failures.push(account.stream)

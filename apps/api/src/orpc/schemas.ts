@@ -1,6 +1,6 @@
 import { API_KEY_SCOPES } from "@chute/core/api-keys"
 import { CONTACT_PROPERTY_TYPES } from "@chute/core/contact-properties"
-import { LEVEL_MIN_SENDS, RATE_LEVELS } from "@chute/core/deliverability"
+import { RATE_LEVELS } from "@chute/core/deliverability"
 import { isMailbox } from "@chute/core/email"
 import {
   ACCENT_COLOR_RULE,
@@ -266,7 +266,7 @@ const rateLevel = z
   .enum(RATE_LEVELS)
   .nullable()
   .describe(
-    `Where Chute's estimate stands against approximate review and pause lines. It is not the account's status, which is \`enforcementStatus\` in \`accounts\`. Null with too few sends to judge: under ${LEVEL_MIN_SENDS.bounce} for bounces and ${LEVEL_MIN_SENDS.complaint} for complaints.`,
+    "Where the rate stands against approximate review and pause lines, since AWS publishes no exact ones. The account's status is `enforcementStatus`. Null without a rate.",
   )
 
 const dailyCounts = z.object({
@@ -277,26 +277,17 @@ const dailyCounts = z.object({
   complaints: z.number().int(),
 })
 
-const countsSummary = dailyCounts.omit({ day: true }).extend({
-  deliveryRate: z.number(),
-  bounceRate: z.number().describe("Hard bounces as a fraction of sends."),
-  complaintRate: z.number().describe("Complaints as a fraction of sends."),
-})
-
 export const overviewOutput = z.object({
   period: z.number().int().describe("The number of days covered, today included."),
   since: z.date(),
   until: z.date(),
   streams: z.array(
-    countsSummary.extend({
+    dailyCounts.omit({ day: true }).extend({
       stream,
+      deliveryRate: z.number(),
+      bounceRate: z.number().describe("Hard bounces as a fraction of sends."),
+      complaintRate: z.number().describe("Complaints as a fraction of sends."),
       daily: z.array(dailyCounts),
-      account: countsSummary
-        .extend({ bounceLevel: rateLevel, complaintLevel: rateLevel })
-        .nullable()
-        .describe(
-          "The same figures for the stream's SES account, every workspace included. The rates are Chute's estimate for the period: the ones AWS enforces are `Reputation.BounceRate` and `Reputation.ComplaintRate` in CloudWatch. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key.",
-        ),
     }),
   ),
   accounts: z
@@ -310,11 +301,29 @@ export const overviewOutput = z.object({
         max24HourSend: z.number(),
         maxSendRate: z.number(),
         sentLast24Hours: z.number(),
+        bounceRate: z
+          .number()
+          .nullable()
+          .describe(
+            "The hard bounce rate AWS judges the account by, as a fraction: `Reputation.BounceRate` in CloudWatch. It covers every workspace and no fixed period. Null when AWS published none in the last 14 days or the read failed.",
+          ),
+        complaintRate: z
+          .number()
+          .nullable()
+          .describe(
+            "The complaint rate AWS judges the account by, as `bounceRate`: `Reputation.ComplaintRate` in CloudWatch.",
+          ),
+        ratesMeasuredAt: z
+          .date()
+          .nullable()
+          .describe("When AWS measured the older of the two rates. Null without a rate."),
+        bounceLevel: rateLevel,
+        complaintLevel: rateLevel,
         checkedAt: z.date(),
       }),
     )
     .describe(
-      "The latest status of each stream's SES account. Empty until the first check, and always for an API key.",
+      "The latest status of each stream's SES account, with the rates AWS judges it by. Empty until the first check, and always for an API key.",
     ),
 })
 

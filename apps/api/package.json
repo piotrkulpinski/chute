@@ -11,6 +11,7 @@
     "openapi:write": "bun --preload ../../packages/database/src/test-preload.ts --preload ./src/test-preload.ts scripts/write-openapi.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cloudwatch": "^3.1184.0",
     "@aws-sdk/client-sesv2": "^3.1184.0",
     "@aws-sdk/client-sqs": "^3.1184.0",
     "@better-auth/utils": "^0.5.1",

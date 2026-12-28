@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
+import { db } from "@chute/database"
+import { sesAccountSnapshots } from "@chute/database/schema"
 import { createTestMessage } from "@chute/database/test-messages"
 import { skipWithoutPostgres } from "@chute/database/test-postgres"
+import { insertTestRow } from "@chute/database/test-rows"
 import { createTestWorkspace } from "@chute/database/test-workspace"
+import { DAY_MS } from "@underpin/utils"
+import { eq } from "drizzle-orm"
 import { createTestKey, requestApp, requestJson, requestRpc, signUpTestPerson } from "../test-api"
 
 interface ListBody {
@@ -24,9 +29,8 @@ interface OverviewBody {
     hardBounces: number
     bounceRate: number
     daily: { sends: number }[]
-    account: { sends: number; bounceRate: number } | null
   }[]
-  accounts: unknown[]
+  accounts: { stream: string }[]
 }
 
 async function createReader() {
@@ -145,30 +149,43 @@ describe.skipIf(skipWithoutPostgres)("GET /v1/workspaces/{workspace}/overview", 
 
     expect(body.period).toBe(30)
     expect(body.accounts).toEqual([])
-    expect(body.streams.map(stream => stream.account)).toEqual([null, null])
   })
 
-  test("gives a signed-in person the account's figures, every workspace included", async () => {
+  test("gives a signed-in person each account's rates from AWS and where they stand", async () => {
     await using reader = await createReader()
-    await using other = await createTestWorkspace()
     await using person = await signUpTestPerson()
-    await createTestMessage(reader.workspace.id, {
-      status: "bounced",
-      events: [{ type: "bounce", bounceType: "permanent" }],
+    const snapshot = await insertTestRow(sesAccountSnapshots, {
+      stream: "marketing",
+      region: "eu-central-1",
+      sendingEnabled: true,
+      productionAccessEnabled: true,
+      enforcementStatus: "healthy",
+      max24HourSend: 50_000,
+      maxSendRate: 14,
+      sentLast24Hours: 1200,
+      bounceRate: 0.06,
+      complaintRate: null,
+      ratesMeasuredAt: new Date("2026-12-01T10:00:00Z"),
+      // Ahead of any snapshot another run stored, so this one is the latest.
+      checkedAt: new Date(Date.now() + DAY_MS),
     })
-    await createTestMessage(other.workspace.id, { events: [{ type: "delivery" }] })
 
-    const response = await requestRpc("overview/get", person.cookie, {
-      workspace: reader.workspace.id,
-      period: 7,
-    })
-    const { json } = (await response.json()) as { json: OverviewBody }
-    const transactional = json.streams.find(stream => stream.stream === "transactional")
+    try {
+      const response = await requestRpc("overview/get", person.cookie, {
+        workspace: reader.workspace.id,
+        period: 7,
+      })
+      const { json } = (await response.json()) as { json: OverviewBody }
 
-    expect(transactional).toMatchObject({ sends: 1, hardBounces: 1, bounceRate: 1 })
-    // Other test files send at the same time, so the account holds at least these two messages.
-    expect(transactional?.account?.sends).toBeGreaterThanOrEqual(2)
-    expect(transactional?.account?.bounceRate).toBeLessThan(1)
+      expect(json.accounts.find(account => account.stream === "marketing")).toMatchObject({
+        bounceRate: 0.06,
+        bounceLevel: "review",
+        complaintRate: null,
+        complaintLevel: null,
+      })
+    } finally {
+      await db.delete(sesAccountSnapshots).where(eq(sesAccountSnapshots.id, snapshot.id))
+    }
   })
 
   test("refuses a period the overview does not offer", async () => {

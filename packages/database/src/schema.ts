@@ -762,6 +762,12 @@ export const sesAccountSnapshots = snakeCase.table(
     // The most emails the account may send per second.
     maxSendRate: doublePrecision().notNull(),
     sentLast24Hours: doublePrecision().notNull(),
+    // The rates AWS judges the account by, as fractions, from CloudWatch. Null when AWS published
+    // none lately or the read failed.
+    bounceRate: doublePrecision(),
+    complaintRate: doublePrecision(),
+    // When AWS measured the older of the two rates.
+    ratesMeasuredAt: instant(),
     checkedAt: instant().notNull().defaultNow(),
   },
   table => [index("ses_account_snapshots_stream_checked_at_idx").on(table.stream, table.checkedAt)],

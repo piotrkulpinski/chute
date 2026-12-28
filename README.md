@@ -95,7 +95,7 @@ gunzip -c <dump>.sql.gz | docker exec -i <postgres container> \
 
 ### SES events
 
-SES publishes delivery, bounce and complaint events to an SNS topic. The topic delivers them to an SQS queue, with or without raw message delivery, and Chute long-polls that queue. Give the queue a redrive policy to a dead-letter queue with a `maxReceiveCount` of 5 or lower. The keys in `TRANSACTIONAL_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_AWS_SECRET_ACCESS_KEY` need permission to read the account (`GetAccount`) and to receive and delete messages on the queue.
+SES publishes delivery, bounce and complaint events to an SNS topic. The topic delivers them to an SQS queue, with or without raw message delivery, and Chute long-polls that queue. Give the queue a redrive policy to a dead-letter queue with a `maxReceiveCount` of 5 or lower. The keys in `TRANSACTIONAL_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_AWS_SECRET_ACCESS_KEY` need permission to read the account (`ses:GetAccount`) and its reputation metrics (`cloudwatch:GetMetricStatistics`), and to receive and delete messages on the queue.
 
 Sending can use its own keys, `TRANSACTIONAL_SEND_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_SEND_AWS_SECRET_ACCESS_KEY`, which need only `ses:SendEmail` and `ses:SendRawEmail` on the identities the workspaces send from and the configuration sets those sends use. Without them, Chute sends with the reader keys, and those then need the send permission too. Set the send keys first, then take the send permission off the reader: in that order no send fails.
 

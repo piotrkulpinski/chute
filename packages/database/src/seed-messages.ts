@@ -254,6 +254,9 @@ await db.insert(sesAccountSnapshots).values([
     max24HourSend: 50_000,
     maxSendRate: 14,
     sentLast24Hours: sentToday,
+    bounceRate: 0.011,
+    complaintRate: 0,
+    ratesMeasuredAt: now,
   },
   {
     stream: "marketing",
@@ -264,6 +267,9 @@ await db.insert(sesAccountSnapshots).values([
     max24HourSend: 200,
     maxSendRate: 1,
     sentLast24Hours: 0,
+    bounceRate: 0.031,
+    complaintRate: 0.0021,
+    ratesMeasuredAt: now,
   },
 ])
 

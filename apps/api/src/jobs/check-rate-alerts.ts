@@ -41,12 +41,6 @@ const METRIC_NAMES = {
   complaint: "complaint rate",
 } as const satisfies Record<DeliverabilityMetric, string>
 
-/** The CloudWatch metrics that hold the rates AWS enforces. */
-const REPUTATION_METRICS = {
-  bounce: "Reputation.BounceRate",
-  complaint: "Reputation.ComplaintRate",
-} as const satisfies Record<DeliverabilityMetric, string>
-
 function getMetricCount(counts: WorkspaceStreamCounts, metric: DeliverabilityMetric) {
   return metric === "bounce" ? counts.hardBounces : counts.complaints
 }
@@ -59,7 +53,7 @@ export function formatAlert(counts: WorkspaceStreamCounts, metric: Deliverabilit
   return [
     `${counts.workspaceName} (${counts.stream}): the ${METRIC_NAMES[metric]} is ${formatRate(rate)}`,
     `over the last ${ALERT_WINDOW_DAYS} days, ${count} of ${counts.sends} sends.`,
-    `Chute alerts above ${formatRate(alert)}. AWS judges the whole SES account by its own rate, ${REPUTATION_METRICS[metric]} in CloudWatch.`,
+    `Chute alerts above ${formatRate(alert)}. AWS judges the whole SES account by its own rate, which the overview shows.`,
   ].join(" ")
 }
 
