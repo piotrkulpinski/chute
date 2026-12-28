@@ -1,6 +1,6 @@
 import {
+  getRateLevel,
   type OverviewPeriod,
-  summarizeAccountCounts,
   summarizeCounts,
   sumCounts,
 } from "@chute/core/deliverability"
@@ -8,7 +8,6 @@ import {
   type DailyCounts,
   listDailyCounts,
   listLatestSesAccountSnapshots,
-  listWorkspaceStreamCounts,
 } from "@chute/database/deliverability"
 import { type Stream, STREAMS } from "@chute/database/enums"
 import { DAY_MS } from "@underpin/utils"
@@ -67,20 +66,21 @@ export async function getOverview({
   now = new Date(),
 }: OverviewOptions) {
   const window = getOverviewWindow(period, now)
-  const [rows, accounts, accountRows] = await Promise.all([
+  const [rows, snapshots] = await Promise.all([
     listDailyCounts(workspaceId, window),
     withAccounts ? listLatestSesAccountSnapshots() : [],
-    withAccounts ? listWorkspaceStreamCounts(window) : null,
   ])
 
   const streams = STREAMS.map(stream => {
     const daily = fillDays(rows, stream, window.days)
-    const account =
-      accountRows &&
-      summarizeAccountCounts(sumCounts(accountRows.filter(row => row.stream === stream)))
-
-    return { stream, ...summarizeCounts(sumCounts(daily)), daily, account }
+    return { stream, ...summarizeCounts(sumCounts(daily)), daily }
   })
+  const accounts = snapshots.map(snapshot => ({
+    ...snapshot,
+    bounceLevel: snapshot.bounceRate === null ? null : getRateLevel("bounce", snapshot.bounceRate),
+    complaintLevel:
+      snapshot.complaintRate === null ? null : getRateLevel("complaint", snapshot.complaintRate),
+  }))
 
   return { period, since: window.since, until: window.until, streams, accounts }
 }

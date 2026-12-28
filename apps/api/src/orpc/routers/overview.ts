@@ -15,9 +15,9 @@ export const overviewRouter = {
       description: [
         "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days,",
         "day by day, with the workspace's own rates. Every workspace on a stream shares its SES",
-        "account, and AWS judges the whole account. For a signed-in person, also the account's",
-        "figures over the same period, where its rates stand against AWS's review and pause lines,",
-        "and its latest sending status, enforcement status and quota. Needs the `send` scope.",
+        "account, and AWS judges the whole account. For a signed-in person, also each account's",
+        "latest sending status, enforcement status and quota, and the bounce and complaint rates",
+        "AWS judges it by. Needs the `send` scope.",
       ].join(" "),
     })
     .input(

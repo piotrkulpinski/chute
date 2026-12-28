@@ -165,6 +165,9 @@ describe.skipIf(skipWithoutPostgres)("SES account snapshots", () => {
       max24HourSend: 50_000,
       maxSendRate: 14,
       sentLast24Hours: 1200,
+      bounceRate: 0.012,
+      complaintRate: null,
+      ratesMeasuredAt: new Date("2026-12-01T10:00:00Z"),
     } as const
 
     // Ahead of any snapshot another run stored, so this test's rows are the latest.

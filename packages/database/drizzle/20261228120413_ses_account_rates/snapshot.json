@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f9f5bc70-69d6-43e2-abf7-fe960c5659a7",
+  "prevIds": ["369f0bb3-3d95-4097-aec9-c57948b40cf3"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "ses_account_snapshots", "bounce_rate"],
+      "writes": [
+        "s|col|public.ses_account_snapshots.bounce_rate",
+        "n|col|public.ses_account_snapshots.bounce_rate",
+        "e|col|public.ses_account_snapshots.bounce_rate"
+      ],
+      "reads": ["n|tbl|public.ses_account_snapshots", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "ses_account_snapshots", "complaint_rate"],
+      "writes": [
+        "s|col|public.ses_account_snapshots.complaint_rate",
+        "n|col|public.ses_account_snapshots.complaint_rate",
+        "e|col|public.ses_account_snapshots.complaint_rate"
+      ],
+      "reads": ["n|tbl|public.ses_account_snapshots", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "ses_account_snapshots", "rates_measured_at"],
+      "writes": [
+        "s|col|public.ses_account_snapshots.rates_measured_at",
+        "n|col|public.ses_account_snapshots.rates_measured_at",
+        "e|col|public.ses_account_snapshots.rates_measured_at"
+      ],
+      "reads": ["n|tbl|public.ses_account_snapshots", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ses_account_snapshots",
+        "name": "bounce_rate",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ses_account_snapshots",
+        "name": "complaint_rate",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ses_account_snapshots",
+        "name": "rates_measured_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

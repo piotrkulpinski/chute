@@ -28,7 +28,7 @@ Locally no email leaves the machine: without `TRANSACTIONAL_SES_REGION` and `MAR
 Send a test email with the seeded key:
 
 ```sh
-curl -X POST http://localhost:6971/v1/workspaces/<workspace slug>/emails \
+curl -X POST http://localhost:6971/v1/workspaces/<workspace slug>/emails/send \
   -H "Authorization: Bearer <key>" \
   -H "Content-Type: application/json" \
   -d '{"from":"hello@<workspace domain>","to":"someone@example.com","subject":"Hi","html":"<p>Hi</p>","text":"Hi"}'
@@ -95,13 +95,13 @@ gunzip -c <dump>.sql.gz | docker exec -i <postgres container> \
 
 ### SES events
 
-SES publishes delivery, bounce and complaint events to an SNS topic. The topic delivers them to an SQS queue, with or without raw message delivery, and Chute long-polls that queue. Give the queue a redrive policy to a dead-letter queue with a `maxReceiveCount` of 5 or lower. The keys in `TRANSACTIONAL_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_AWS_SECRET_ACCESS_KEY` need permission to read the account (`GetAccount`) and to receive and delete messages on the queue.
+SES publishes delivery, bounce and complaint events to an SNS topic. The topic delivers them to an SQS queue, with or without raw message delivery, and Chute long-polls that queue. Give the queue a redrive policy to a dead-letter queue with a `maxReceiveCount` of 5 or lower. The keys in `TRANSACTIONAL_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_AWS_SECRET_ACCESS_KEY` need permission to read the account (`ses:GetAccount`) and its reputation metrics (`cloudwatch:GetMetricStatistics`), and to receive and delete messages on the queue.
 
 Sending can use its own keys, `TRANSACTIONAL_SEND_AWS_ACCESS_KEY_ID` and `TRANSACTIONAL_SEND_AWS_SECRET_ACCESS_KEY`, which need only `ses:SendEmail` and `ses:SendRawEmail` on the identities the workspaces send from and the configuration sets those sends use. Without them, Chute sends with the reader keys, and those then need the send permission too. Set the send keys first, then take the send permission off the reader: in that order no send fails.
 
 ### The marketing stream
 
-Marketing email goes through a second AWS account, so a bad broadcast cannot pause password resets. The `MARKETING_*` variables mirror the transactional ones: `MARKETING_SES_REGION` turns the stream on, `MARKETING_AWS_ACCESS_KEY_ID` and `MARKETING_AWS_SECRET_ACCESS_KEY` read its queue (`MARKETING_SQS_QUEUE_URL`) and its account, and `MARKETING_SEND_AWS_ACCESS_KEY_ID` and `MARKETING_SEND_AWS_SECRET_ACCESS_KEY` send. With the region set, Chute refuses to start without the reader keys and, in production, without the queue, and refuses a key or a queue the transactional stream uses. Without the region, the marketing stream is off: nothing polls its queue, and a marketing send fails with the reason. A marketing send never goes through the transactional account, and a transactional send never goes through the marketing one. Each event records the stream of the queue it arrived on, and the overview shows both accounts.
+Marketing email goes through a second AWS account, so a bad broadcast cannot pause password resets. The `MARKETING_*` variables mirror the transactional ones: `MARKETING_SES_REGION` turns the stream on, `MARKETING_AWS_ACCESS_KEY_ID` and `MARKETING_AWS_SECRET_ACCESS_KEY` read its queue (`MARKETING_SQS_QUEUE_URL`), its account and its reputation metrics, and `MARKETING_SEND_AWS_ACCESS_KEY_ID` and `MARKETING_SEND_AWS_SECRET_ACCESS_KEY` send. With the region set, Chute refuses to start without the reader keys and, in production, without the queue, and refuses a key or a queue the transactional stream uses. Without the region, the marketing stream is off: nothing polls its queue, and a marketing send fails with the reason. A marketing send never goes through the transactional account, and a transactional send never goes through the marketing one. Each event records the stream of the queue it arrived on, and the overview shows both accounts.
 
 ### Public domains
 

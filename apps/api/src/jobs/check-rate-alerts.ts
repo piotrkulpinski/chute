@@ -48,12 +48,12 @@ function getMetricCount(counts: WorkspaceStreamCounts, metric: DeliverabilityMet
 export function formatAlert(counts: WorkspaceStreamCounts, metric: DeliverabilityMetric) {
   const count = getMetricCount(counts, metric)
   const rate = getRate(count, counts.sends)
-  const { alert, review } = RATE_THRESHOLDS[metric]
+  const { alert } = RATE_THRESHOLDS[metric]
 
   return [
     `${counts.workspaceName} (${counts.stream}): the ${METRIC_NAMES[metric]} is ${formatRate(rate)}`,
     `over the last ${ALERT_WINDOW_DAYS} days, ${count} of ${counts.sends} sends.`,
-    `Chute alerts above ${formatRate(alert)}. AWS reviews the whole SES account, every workspace together, at ${formatRate(review)}.`,
+    `Chute alerts above ${formatRate(alert)}. AWS judges the whole SES account by its own rate, which the overview shows.`,
   ].join(" ")
 }
 

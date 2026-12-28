@@ -15332,7 +15332,7 @@
       "get": {
         "operationId": "getOverview",
         "summary": "Get a workspace's deliverability overview",
-        "description": "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days, day by day, with the workspace's own rates. Every workspace on a stream shares its SES account, and AWS judges the whole account. For a signed-in person, also the account's figures over the same period, where its rates stand against AWS's review and pause lines, and its latest sending status, enforcement status and quota. Needs the `send` scope.",
+        "description": "Sends, deliveries, hard bounces and complaints per stream over the last 7, 30 or 90 days, day by day, with the workspace's own rates. Every workspace on a stream shares its SES account, and AWS judges the whole account. For a signed-in person, also each account's latest sending status, enforcement status and quota, and the bounce and complaint rates AWS judges it by. Needs the `send` scope.",
         "tags": [
           "overview"
         ],
@@ -15408,6 +15408,13 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "stream": {
+                            "enum": [
+                              "transactional",
+                              "marketing"
+                            ],
+                            "type": "string"
+                          },
                           "deliveryRate": {
                             "type": "number"
                           },
@@ -15418,13 +15425,6 @@
                           "complaintRate": {
                             "type": "number",
                             "description": "Complaints as a fraction of sends."
-                          },
-                          "stream": {
-                            "enum": [
-                              "transactional",
-                              "marketing"
-                            ],
-                            "type": "string"
                           },
                           "daily": {
                             "type": "array",
@@ -15466,93 +15466,6 @@
                                 "complaints"
                               ]
                             }
-                          },
-                          "account": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "sends": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "deliveries": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "hardBounces": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "complaints": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "deliveryRate": {
-                                    "type": "number"
-                                  },
-                                  "bounceRate": {
-                                    "type": "number",
-                                    "description": "Hard bounces as a fraction of sends."
-                                  },
-                                  "complaintRate": {
-                                    "type": "number",
-                                    "description": "Complaints as a fraction of sends."
-                                  },
-                                  "bounceLevel": {
-                                    "anyOf": [
-                                      {
-                                        "enum": [
-                                          "healthy",
-                                          "review",
-                                          "pause"
-                                        ],
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ],
-                                    "description": "Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under 100 for bounces and 2000 for complaints."
-                                  },
-                                  "complaintLevel": {
-                                    "anyOf": [
-                                      {
-                                        "enum": [
-                                          "healthy",
-                                          "review",
-                                          "pause"
-                                        ],
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ],
-                                    "description": "Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under 100 for bounces and 2000 for complaints."
-                                  }
-                                },
-                                "required": [
-                                  "sends",
-                                  "deliveries",
-                                  "hardBounces",
-                                  "complaints",
-                                  "deliveryRate",
-                                  "bounceRate",
-                                  "complaintRate",
-                                  "bounceLevel",
-                                  "complaintLevel"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "The same figures for the stream's SES account, every workspace included. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key."
                           }
                         },
                         "required": [
@@ -15560,12 +15473,11 @@
                           "deliveries",
                           "hardBounces",
                           "complaints",
+                          "stream",
                           "deliveryRate",
                           "bounceRate",
                           "complaintRate",
-                          "stream",
-                          "daily",
-                          "account"
+                          "daily"
                         ]
                       }
                     },
@@ -15608,6 +15520,73 @@
                           "sentLast24Hours": {
                             "type": "number"
                           },
+                          "bounceRate": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The hard bounce rate AWS judges the account by, as a fraction: `Reputation.BounceRate` in CloudWatch. It covers every workspace and no fixed period. Null when AWS published none in the last 14 days or the read failed."
+                          },
+                          "complaintRate": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The complaint rate AWS judges the account by, as `bounceRate`: `Reputation.ComplaintRate` in CloudWatch."
+                          },
+                          "ratesMeasuredAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "x-native-type": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When AWS measured the older of the two rates. Null without a rate."
+                          },
+                          "bounceLevel": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "healthy",
+                                  "review",
+                                  "pause"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Where the rate stands against approximate review and pause lines, since AWS publishes no exact ones. The account's status is `enforcementStatus`. Null without a rate."
+                          },
+                          "complaintLevel": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "healthy",
+                                  "review",
+                                  "pause"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Where the rate stands against approximate review and pause lines, since AWS publishes no exact ones. The account's status is `enforcementStatus`. Null without a rate."
+                          },
                           "checkedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -15623,10 +15602,15 @@
                           "max24HourSend",
                           "maxSendRate",
                           "sentLast24Hours",
+                          "bounceRate",
+                          "complaintRate",
+                          "ratesMeasuredAt",
+                          "bounceLevel",
+                          "complaintLevel",
                           "checkedAt"
                         ]
                       },
-                      "description": "The latest status of each stream's SES account. Empty until the first check, and always for an API key."
+                      "description": "The latest status of each stream's SES account, with the rates AWS judges it by. Empty until the first check, and always for an API key."
                     }
                   },
                   "required": [

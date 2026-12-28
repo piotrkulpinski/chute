@@ -120,7 +120,7 @@ export async function listDailyCounts(
     .orderBy(day, messages.stream)
 }
 
-/** Every workspace's sends per stream in the window, for the rate alerts and the account figures. */
+/** Every workspace's sends per stream in the window, for the rate alerts. */
 export async function listWorkspaceStreamCounts(
   window: CountsWindow,
 ): Promise<WorkspaceStreamCounts[]> {

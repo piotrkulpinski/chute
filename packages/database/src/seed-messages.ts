@@ -10,7 +10,7 @@ import { getLocalWorkspace } from "./seed-workspace"
  * Fills the `local` workspace with 90 days of made-up mail, so the overview and the messages log
  * have something to show (`bun run db:seed:messages`). Transactional mail goes out every day with
  * low bounce and complaint rates. A weekly newsletter on the marketing stream bounces more and
- * draws complaints past AWS's review line. Every address is on a reserved domain. A run replaces
+ * draws complaints past the review line. Every address is on a reserved domain. A run replaces
  * the messages the last run made, and the random numbers come from a fixed seed, so each run
  * writes the same mix.
  */
@@ -254,6 +254,9 @@ await db.insert(sesAccountSnapshots).values([
     max24HourSend: 50_000,
     maxSendRate: 14,
     sentLast24Hours: sentToday,
+    bounceRate: 0.011,
+    complaintRate: 0,
+    ratesMeasuredAt: now,
   },
   {
     stream: "marketing",
@@ -264,6 +267,9 @@ await db.insert(sesAccountSnapshots).values([
     max24HourSend: 200,
     maxSendRate: 1,
     sentLast24Hours: 0,
+    bounceRate: 0.031,
+    complaintRate: 0.0021,
+    ratesMeasuredAt: now,
   },
 ])
 

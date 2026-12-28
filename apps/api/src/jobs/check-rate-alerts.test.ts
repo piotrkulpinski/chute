@@ -110,7 +110,7 @@ function getBounceKey(workspaceId: string) {
 }
 
 describe("formatAlert", () => {
-  test("names the workspace, the rate, the figures and AWS's next line", () => {
+  test("names the workspace, the rate, the figures and where AWS's own rate is", () => {
     const text = formatAlert(
       {
         workspaceId: "ws_1",
@@ -125,7 +125,7 @@ describe("formatAlert", () => {
     )
 
     expect(text).toBe(
-      "Acme (transactional): the hard bounce rate is 2.5% over the last 7 days, 25 of 1000 sends. Chute alerts above 2%. AWS reviews the whole SES account, every workspace together, at 5%.",
+      "Acme (transactional): the hard bounce rate is 2.5% over the last 7 days, 25 of 1000 sends. Chute alerts above 2%. AWS judges the whole SES account by its own rate, which the overview shows.",
     )
   })
 })

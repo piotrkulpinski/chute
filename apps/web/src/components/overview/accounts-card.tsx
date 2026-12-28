@@ -1,4 +1,10 @@
-import { getSesAccountStaleAt, SES_ACCOUNT_SYNC_MINUTES } from "@chute/core/deliverability"
+import {
+  type DeliverabilityMetric,
+  formatRate,
+  getSesAccountStaleAt,
+  type RateLevel,
+  SES_ACCOUNT_SYNC_MINUTES,
+} from "@chute/core/deliverability"
 import { Badge } from "@underpin/ui/badge"
 import { Card, CardHeader, CardPanel } from "@underpin/ui/card"
 import { DetailRow } from "@underpin/ui/detail-row"
@@ -16,7 +22,13 @@ import { cn } from "@underpin/ui/variants"
 import { formatNumber } from "@underpin/utils"
 import { type ReactNode, useEffect, useState } from "react"
 import { MESSAGE_STREAMS, STREAM_OPTIONS } from "~/lib/messages"
-import { ENFORCEMENT_STATUSES, type SesAccount } from "~/lib/overview"
+import {
+  ENFORCEMENT_STATUSES,
+  formatThresholds,
+  METRIC_LABELS,
+  RATE_LEVEL_COPY,
+  type SesAccount,
+} from "~/lib/overview"
 
 interface AccountDetailProps {
   label: ReactNode
@@ -53,6 +65,27 @@ function AccountStatus({ tone, label, children }: AccountStatusProps) {
       }
     >
       <span className="text-ink">{children}</span>
+    </AccountDetail>
+  )
+}
+
+interface AccountRateProps {
+  metric: DeliverabilityMetric
+  rate: number | null
+  level: RateLevel | null
+}
+
+function AccountRate({ metric, rate, level }: AccountRateProps) {
+  return (
+    <AccountDetail label={METRIC_LABELS[metric]}>
+      <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        {level && level !== "healthy" && (
+          <Badge tone={RATE_LEVEL_COPY[level].tone} size="sm">
+            {RATE_LEVEL_COPY[level].label}
+          </Badge>
+        )}
+        {rate === null ? <span className="text-ink-muted">No data</span> : formatRate(rate)}
+      </span>
     </AccountDetail>
   )
 }
@@ -122,6 +155,19 @@ function AccountRows({ account }: AccountRowsProps) {
                   {account.productionAccessEnabled ? "Production" : "Sandbox"}
                 </AccountStatus>
               </dl>
+              <div className="mt-2 grid gap-1.5 border-t pt-2 text-ink-muted">
+                <p>
+                  AWS measures the bounce and complaint rates over its own volume, so they differ
+                  from each workspace’s.
+                </p>
+                <p>Bounces: {formatThresholds("bounce")}.</p>
+                <p>Complaints: {formatThresholds("complaint")}.</p>
+                {account.ratesMeasuredAt && (
+                  <p>
+                    Measured <RelativeTime date={account.ratesMeasuredAt} agoStyle="narrow" />
+                  </p>
+                )}
+              </div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2">
                 <span
                   className={cn(
@@ -164,6 +210,12 @@ function AccountRows({ account }: AccountRowsProps) {
       </Stack>
 
       <dl className="mt-3 grid gap-1.5 text-copy">
+        <AccountRate metric="bounce" rate={account.bounceRate} level={account.bounceLevel} />
+        <AccountRate
+          metric="complaint"
+          rate={account.complaintRate}
+          level={account.complaintLevel}
+        />
         <AccountDetail label="Sent in 24 hours">
           {formatNumber(account.sentLast24Hours)}{" "}
           <span className="text-ink-muted">of {formatNumber(account.max24HourSend)}</span>
@@ -186,7 +238,7 @@ export function AccountsCard({ accounts }: AccountsCardProps) {
       <CardHeader
         size="panel"
         title="SES accounts"
-        description="Each account is shared across workspaces."
+        description="Shared across workspaces, with the rates AWS judges each account by."
       />
 
       {!accounts &&
@@ -194,6 +246,8 @@ export function AccountsCard({ accounts }: AccountsCardProps) {
           <CardPanel key={value} className="py-4">
             <Skeleton className="h-5 w-28" />
             <Skeleton className="mt-3 h-4.5 w-full" />
+            <Skeleton className="mt-1.5 h-4.5 w-full" />
+            <Skeleton className="mt-1.5 h-4.5 w-full" />
             <Skeleton className="mt-1.5 h-4.5 w-full" />
           </CardPanel>
         ))}

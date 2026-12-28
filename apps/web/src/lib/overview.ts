@@ -17,18 +17,16 @@ export type StreamOverview = Overview["streams"][number]
 
 export type SesAccount = Overview["accounts"][number]
 
+type HighRateLevel = Exclude<RateLevel, "healthy">
+
 /**
- * Each level as its badge reads. The badge places the rate against AWS's lines and claims
- * nothing about the account: only AWS decides whether it is under review.
+ * Each level past a line as its badge reads. It never reads as the account's status, which
+ * `ENFORCEMENT_STATUSES` shows.
  */
 export const RATE_LEVEL_COPY = {
-  healthy: { label: "Healthy", tone: "success" },
   review: { label: "Past review line", tone: "warning" },
   pause: { label: "Past pause line", tone: "danger" },
-} as const satisfies Record<RateLevel, ToneLabel>
-
-/** The badge of an account that sent too little for its rates to mean anything. */
-export const TOO_FEW_SENDS_COPY: ToneLabel = { label: "Too few sends", tone: "neutral" }
+} as const satisfies Record<HighRateLevel, ToneLabel>
 
 export const METRIC_LABELS = {
   bounce: "Hard bounce rate",
@@ -56,7 +54,7 @@ export const overviewSearchSchema = z.object({
 
 export function formatThresholds(metric: DeliverabilityMetric) {
   const { review, pause } = RATE_THRESHOLDS[metric]
-  return `Review at ${formatRate(review)}, pause at ${formatRate(pause)}`
+  return `review near ${formatRate(review)}, pause near ${formatRate(pause)}`
 }
 
 export function overviewQuery(workspace: string, period = DEFAULT_OVERVIEW_PERIOD) {
@@ -64,23 +62,26 @@ export function overviewQuery(workspace: string, period = DEFAULT_OVERVIEW_PERIO
 }
 
 interface RateWarning {
-  stream: StreamOverview["stream"]
+  stream: SesAccount["stream"]
   metric: DeliverabilityMetric
   rate: number
-  level: Exclude<RateLevel, "healthy">
+  level: HighRateLevel
+  measuredAt: Date | null
 }
 
-/** Every account rate at or past AWS's review line, the worst first, for the page's callout. */
-export function getRateWarnings(streams: StreamOverview[]): RateWarning[] {
-  const warnings = streams.flatMap(({ stream, account }) => {
-    if (!account) return []
+/** Every account rate at or past the review line, the worst first, for the page's callout. */
+export function getRateWarnings(accounts: SesAccount[]): RateWarning[] {
+  const warnings = accounts.flatMap(account => {
+    const { stream, ratesMeasuredAt: measuredAt } = account
     const rates = [
       { metric: "bounce" as const, rate: account.bounceRate, level: account.bounceLevel },
       { metric: "complaint" as const, rate: account.complaintRate, level: account.complaintLevel },
     ]
 
     return rates.flatMap(({ metric, rate, level }) =>
-      level === null || level === "healthy" ? [] : [{ stream, metric, rate, level }],
+      rate === null || level === null || level === "healthy"
+        ? []
+        : [{ stream, metric, rate, level, measuredAt }],
     )
   })
 

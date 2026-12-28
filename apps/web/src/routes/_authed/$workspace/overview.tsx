@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { Callout, CalloutText } from "@underpin/ui/callout"
 import { ErrorState } from "@underpin/ui/error-state"
 import { RangePicker } from "@underpin/ui/range-picker"
+import { RelativeTime } from "@underpin/ui/relative-time"
 import { WorkspacePage } from "~/components/layout/workspace-page"
 import { AccountsCard } from "~/components/overview/accounts-card"
 import { SendsChart } from "~/components/overview/sends-chart"
@@ -29,7 +30,7 @@ interface RateCalloutProps {
 }
 
 function RateCallout({ overview }: RateCalloutProps) {
-  const warnings = getRateWarnings(overview.streams)
+  const warnings = getRateWarnings(overview.accounts)
   const [worst] = warnings
   if (!worst) return
 
@@ -39,14 +40,20 @@ function RateCallout({ overview }: RateCalloutProps) {
         const { review, pause } = RATE_THRESHOLDS[warning.metric]
         const line =
           warning.level === "pause"
-            ? `pause line of ${formatRate(pause)}`
-            : `review line of ${formatRate(review)}`
+            ? `pause line near ${formatRate(pause)}`
+            : `review line near ${formatRate(review)}`
 
         return (
           <CalloutText key={`${warning.stream}:${warning.metric}`}>
-            The {MESSAGE_STREAMS[warning.stream].toLowerCase()} account’s{" "}
-            {METRIC_LABELS[warning.metric].toLowerCase()} is {formatRate(warning.rate)} across every
-            workspace, at or past AWS’s {line}.
+            AWS puts the {MESSAGE_STREAMS[warning.stream].toLowerCase()} SES account’s{" "}
+            {METRIC_LABELS[warning.metric].toLowerCase()} at {formatRate(warning.rate)}, at or past
+            the {line}
+            {warning.measuredAt && (
+              <>
+                , measured <RelativeTime date={warning.measuredAt} />
+              </>
+            )}
+            .
           </CalloutText>
         )
       })}
@@ -98,7 +105,7 @@ function OverviewPage() {
   return (
     <WorkspacePage
       title="Overview"
-      description="Sends and the rates AWS judges each sending account by."
+      description="Sends, deliveries, hard bounces and complaints per stream."
       actions={
         <RangePicker
           value={period}

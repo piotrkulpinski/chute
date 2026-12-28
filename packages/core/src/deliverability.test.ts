@@ -5,14 +5,12 @@ import {
   findSafetyStopReason,
   formatRate,
   getRate,
-  findRateLevel,
+  getRateLevel,
   getSesAccountStaleAt,
   isAlertRate,
   isHighRate,
   isResolvedRate,
-  LEVEL_MIN_SENDS,
   RATE_THRESHOLDS,
-  summarizeAccountCounts,
   summarizeCounts,
   sumCounts,
 } from "./deliverability"
@@ -30,29 +28,21 @@ describe("getRate", () => {
   })
 })
 
-describe("findRateLevel", () => {
+describe("getRateLevel", () => {
   test("places a bounce rate against the 5% review and 10% pause lines", () => {
-    expect(findRateLevel("bounce", 0, 10_000)).toBe("healthy")
-    expect(findRateLevel("bounce", 0.0499, 10_000)).toBe("healthy")
-    expect(findRateLevel("bounce", 0.05, 10_000)).toBe("review")
-    expect(findRateLevel("bounce", 0.0999, 10_000)).toBe("review")
-    expect(findRateLevel("bounce", 0.1, 10_000)).toBe("pause")
-    expect(findRateLevel("bounce", 0.4, 10_000)).toBe("pause")
+    expect(getRateLevel("bounce", 0)).toBe("healthy")
+    expect(getRateLevel("bounce", 0.0499)).toBe("healthy")
+    expect(getRateLevel("bounce", 0.05)).toBe("review")
+    expect(getRateLevel("bounce", 0.0999)).toBe("review")
+    expect(getRateLevel("bounce", 0.1)).toBe("pause")
+    expect(getRateLevel("bounce", 0.4)).toBe("pause")
   })
 
   test("places a complaint rate against the 0.1% review and 0.5% pause lines", () => {
-    expect(findRateLevel("complaint", 0.0009, 10_000)).toBe("healthy")
-    expect(findRateLevel("complaint", 0.001, 10_000)).toBe("review")
-    expect(findRateLevel("complaint", 0.0049, 10_000)).toBe("review")
-    expect(findRateLevel("complaint", 0.005, 10_000)).toBe("pause")
-  })
-
-  test("gives no level until one event stays under the review line", () => {
-    for (const metric of ["bounce", "complaint"] as const) {
-      const sends = LEVEL_MIN_SENDS[metric]
-      expect(findRateLevel(metric, 0.5, sends - 1)).toBeNull()
-      expect(findRateLevel(metric, getRate(1, sends), sends)).toBe("healthy")
-    }
+    expect(getRateLevel("complaint", 0.0009)).toBe("healthy")
+    expect(getRateLevel("complaint", 0.001)).toBe("review")
+    expect(getRateLevel("complaint", 0.0049)).toBe("review")
+    expect(getRateLevel("complaint", 0.005)).toBe("pause")
   })
 
   test("keeps the alert line below the review line for both metrics", () => {
@@ -136,19 +126,6 @@ describe("summarizeCounts", () => {
       deliveryRate: 0.93,
       bounceRate: 0.06,
       complaintRate: 0.002,
-    })
-  })
-})
-
-describe("summarizeAccountCounts", () => {
-  test("places each rate against AWS's lines", () => {
-    expect(
-      summarizeAccountCounts({ sends: 2000, deliveries: 1790, hardBounces: 200, complaints: 4 }),
-    ).toMatchObject({
-      bounceRate: 0.1,
-      complaintRate: 0.002,
-      bounceLevel: "pause",
-      complaintLevel: "review",
     })
   })
 })
