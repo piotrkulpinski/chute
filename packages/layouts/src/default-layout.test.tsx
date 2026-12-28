@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { render } from "@react-email/components"
+import { render } from "react-email"
 import { DefaultLayout } from "./default-layout"
 
 describe("DefaultLayout with branding", () => {

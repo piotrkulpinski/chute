@@ -11,10 +11,10 @@
   },
   "dependencies": {
     "@chute/core": "workspace:*",
-    "@react-email/components": "^1.0.12",
     "@underpin/utils": "^3.8.3",
     "marked": "^15.0.12",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "react-email": "^6.11.23"
   },
   "devDependencies": {
     "@chute/tsconfig": "workspace:*",

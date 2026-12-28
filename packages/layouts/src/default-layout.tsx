@@ -1,17 +1,6 @@
 import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
-import {
-  Body,
-  Container,
-  Head,
-  Hr,
-  Html,
-  Img,
-  Link,
-  Preview,
-  Section,
-  Text,
-} from "@react-email/components"
 import type { ReactNode } from "react"
+import { Body, Container, Head, Hr, Html, Img, Link, Preview, Section, Text } from "react-email"
 import type { BroadcastTheme } from "./broadcast-markdown"
 import { LayoutFooterLinks } from "./layout-footer"
 

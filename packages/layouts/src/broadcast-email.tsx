@@ -1,8 +1,8 @@
 import { type BroadcastSegment, parseBroadcastBody } from "@chute/core/broadcasts"
 import type { NamedWorkspaceBranding } from "@chute/core/workspaces"
-import { Button, Column, Img, Link, render, Row, Section, Text } from "@react-email/components"
 import { isKeyInObject } from "@underpin/utils"
 import type { ComponentType } from "react"
+import { Button, Column, Img, Link, render, Row, Section, Text } from "react-email"
 import {
   type BroadcastTheme,
   getLinkUrl,
