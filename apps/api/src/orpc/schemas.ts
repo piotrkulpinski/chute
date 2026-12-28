@@ -1,6 +1,6 @@
 import { API_KEY_SCOPES } from "@chute/core/api-keys"
 import { CONTACT_PROPERTY_TYPES } from "@chute/core/contact-properties"
-import { RATE_LEVELS } from "@chute/core/deliverability"
+import { LEVEL_MIN_SENDS, RATE_LEVELS } from "@chute/core/deliverability"
 import { isMailbox } from "@chute/core/email"
 import {
   ACCENT_COLOR_RULE,
@@ -264,7 +264,10 @@ export const messageDetailOutput = messageOutput.extend({
 
 const rateLevel = z
   .enum(RATE_LEVELS)
-  .describe("Where the rate stands against AWS's review and pause lines.")
+  .nullable()
+  .describe(
+    `Where the rate stands against AWS's review and pause lines. Null with too few sends to judge: under ${LEVEL_MIN_SENDS.bounce} for bounces and ${LEVEL_MIN_SENDS.complaint} for complaints.`,
+  )
 
 const dailyCounts = z.object({
   day: z.date().describe("Midnight UTC of the day."),
@@ -274,19 +277,26 @@ const dailyCounts = z.object({
   complaints: z.number().int(),
 })
 
+const countsSummary = dailyCounts.omit({ day: true }).extend({
+  deliveryRate: z.number(),
+  bounceRate: z.number().describe("Hard bounces as a fraction of sends."),
+  complaintRate: z.number().describe("Complaints as a fraction of sends."),
+})
+
 export const overviewOutput = z.object({
   period: z.number().int().describe("The number of days covered, today included."),
   since: z.date(),
   until: z.date(),
   streams: z.array(
-    dailyCounts.omit({ day: true }).extend({
+    countsSummary.extend({
       stream,
-      deliveryRate: z.number(),
-      bounceRate: z.number().describe("Hard bounces as a fraction of sends."),
-      complaintRate: z.number().describe("Complaints as a fraction of sends."),
-      bounceLevel: rateLevel,
-      complaintLevel: rateLevel,
       daily: z.array(dailyCounts),
+      account: countsSummary
+        .extend({ bounceLevel: rateLevel, complaintLevel: rateLevel })
+        .nullable()
+        .describe(
+          "The same figures for the stream's SES account, every workspace included. Mail that another app sends through the account from a domain no workspace lists is not counted. Always null for an API key.",
+        ),
     }),
   ),
   accounts: z

@@ -1,8 +1,14 @@
-import { type OverviewPeriod, summarizeCounts, sumCounts } from "@chute/core/deliverability"
+import {
+  type OverviewPeriod,
+  summarizeAccountCounts,
+  summarizeCounts,
+  sumCounts,
+} from "@chute/core/deliverability"
 import {
   type DailyCounts,
   listDailyCounts,
   listLatestSesAccountSnapshots,
+  listWorkspaceStreamCounts,
 } from "@chute/database/deliverability"
 import { type Stream, STREAMS } from "@chute/database/enums"
 import { DAY_MS } from "@underpin/utils"
@@ -48,7 +54,7 @@ interface OverviewOptions {
   period: OverviewPeriod
   /**
    * Whether to read the SES accounts. An account serves every workspace on its stream, so its
-   * quota and sending figures say something about the other workspaces too.
+   * quota, sending figures and rates say something about the other workspaces too.
    */
   withAccounts: boolean
   now?: Date
@@ -61,14 +67,19 @@ export async function getOverview({
   now = new Date(),
 }: OverviewOptions) {
   const window = getOverviewWindow(period, now)
-  const [rows, accounts] = await Promise.all([
+  const [rows, accounts, accountRows] = await Promise.all([
     listDailyCounts(workspaceId, window),
     withAccounts ? listLatestSesAccountSnapshots() : [],
+    withAccounts ? listWorkspaceStreamCounts(window) : null,
   ])
 
   const streams = STREAMS.map(stream => {
     const daily = fillDays(rows, stream, window.days)
-    return { stream, ...summarizeCounts(sumCounts(daily)), daily }
+    const account =
+      accountRows &&
+      summarizeAccountCounts(sumCounts(accountRows.filter(row => row.stream === stream)))
+
+    return { stream, ...summarizeCounts(sumCounts(daily)), daily, account }
   })
 
   return { period, since: window.since, until: window.until, streams, accounts }
